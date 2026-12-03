@@ -1,0 +1,86 @@
+// A short plain-English explanation of an AI ticket, built only from the numbers
+// the AI really used when it picked the matches (stored on the ticket).
+
+const pct = v => (v * 100).toFixed(v < 0.1 ? 1 : 0) + '%';
+const finite = v => typeof v === 'number' && Number.isFinite(v);
+
+function pick(leg) {
+  const s = String(leg.selection || '').replace(/^(Total goals|Goal handicap) - /, '');
+  if (leg.market === 'total') return s + ' goals';
+  if (leg.market === 'handicap') return s;
+  if (leg.market === 'double' || leg.market === 'half_or_full') return s;
+  return s === 'Draw' ? 'a draw' : s + ' to win';
+}
+
+const chance = leg => [leg.probability, leg.referenceProbability, leg.marketProbability].find(finite) ?? 1 / leg.price;
+
+const INTRO = {
+  favorites: n => 'Looks for clear favourites: the market gives each of them at least a 60% chance after removing the bookmaker margin, and our models do not strongly disagree.' +
+    (n > 1 ? ' ' + n + ' of them are combined on one ticket.' : ''),
+  favSingles: () => 'A single clear favourite: the market gives it at least a 60% chance after removing the bookmaker margin, and our models do not strongly disagree.',
+  price: () => 'Looks for prices that are higher than they should be, compared with the sharpest bookmaker.',
+  sharpSingles: () => 'A single bet on a price that is higher than it should be, compared with the sharpest bookmaker.',
+  elo: () => 'The Elo model rates every team from a year of results. These picks look more likely than the price suggests.',
+  poisson: () => 'The Poisson model estimates how many goals each team will score. These picks look more likely than the price suggests.',
+  slips: (n, t) => 'A 60/10 slip: ' + n + ' matches from the top leagues whose combined odds fit the ' + (t.totalOdds <= 3.5 ? 'lower (1.90 to 3.50)' : 'higher (3.51 to 8.00)') + ' range.',
+  reborn: (n, t) => t.tier === 'bomb'
+    ? 'The bomb: ' + n + ' favourites in good form on one small ticket. It rarely wins, so the stake is small.'
+    : 'The main ticket: ' + n + ' favourites in good form, kept to combined odds between 2.00 and 3.00.',
+};
+INTRO.skeptic = () => 'Skips almost every match. This price is better than both the sharp bookmaker and the average of all bookmakers say it should be, and not so good that it looks like a mistake.';
+INTRO.unhinged = n => 'The Skeptic\'s picks, ' + n + ' of them on one ticket. Each price is better than both the sharp bookmaker and the average of all bookmakers say it should be. Combining them multiplies the advantage if it is real, and the losses if it is not.';
+INTRO.tester = (n, t) => (t.tier === 'bomb'
+  ? 'The bomb: every tip of the week from the tipster that has not started yet, ' + n + ' matches on one small ticket.'
+  : 'The main ticket: ' + n + ' of the tipster’s tips, the mix most likely to win at combined odds between 2.00 and 3.00.') +
+  (t.estimatedPrice ? ' Some prices are estimated, because the feed does not price those markets: a bookmaker may differ.' : '');
+INTRO.slipsScaled = INTRO.slips;
+INTRO.rebornScaled = INTRO.reborn;
+INTRO.rebornPlus = (n, t) => (t.tier === 'bomb'
+  ? 'The bomb: ' + n + ' matches on one small ticket. It rarely wins, so the stake is small.'
+  : 'The main ticket: ' + n + ' matches, kept to combined odds between 2.00 and 3.00.') +
+  ' Favourites in good form, plus double chance for better teams playing away; in open games the pick is a Bet Builder with over 1.5 goals.';
+
+const STAKE = {
+  favorites: 'The stake is a flat 2% of the wallet.', favSingles: 'The stake is a flat 2% of the wallet.',
+  price: 'The stake is a quarter of the Kelly amount, at most 4% of the wallet.', sharpSingles: 'The stake is a quarter of the Kelly amount, at most 4% of the wallet.',
+  elo: 'The stake is a quarter of the Kelly amount, at most 3% of the wallet.', poisson: 'The stake is a quarter of the Kelly amount, at most 3% of the wallet.',
+  slips: 'The stake is fixed: 60 RON up to odds 3.50, 10 RON above.', slipsScaled: 'The stake is a small share of the wallet: 3% up to odds 3.50, 0.5% above.',
+  reborn: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
+  skeptic: 'The stake is a quarter of the Kelly amount, at most 2% of the wallet, worked out from the more pessimistic of the two opinions.',
+  unhinged: 'The stake is a flat 1.5% of the wallet, because long odds lose often.',
+  rebornPlus: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
+  tester: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
+  rebornScaled: 'The stake follows the wallet: 10% for the main ticket, 1% for the bomb, so it grows after wins and shrinks after losses.',
+};
+
+function reason(leg, strategy) {
+  if (strategy === 'tester' && leg.rationale) return leg.rationale.replace(/^Tip (\d+) of week [^:]+: /, 'tip $1: ');
+  if (/^reborn/.test(strategy) && leg.rationale) return /^Bet Builder/.test(leg.rationale) ? leg.rationale : leg.rationale.charAt(0).toLowerCase() + leg.rationale.slice(1);
+  const parts = [];
+  if (finite(leg.referenceProbability)) parts.push('the sharp price says ' + pct(leg.referenceProbability) +
+    (['skeptic', 'unhinged'].includes(strategy) && finite(leg.marketProbability) ? ', all bookmakers on average ' + pct(leg.marketProbability) : ''));
+  else if (finite(leg.marketProbability)) parts.push('market ' + pct(leg.marketProbability));
+  if (finite(leg.modelProbability)) parts.push('model ' + pct(leg.modelProbability));
+  if (!parts.length && finite(leg.probability)) parts.push('estimated chance ' + pct(leg.probability));
+  parts.push('the price needs ' + pct(1 / leg.price) + ' to break even');
+  return parts.join(', ');
+}
+
+/** The explanation text (paragraphs separated by blank lines), or '' for manual tickets. */
+export function explainTicket(t) {
+  const legs = t?.selections || [];
+  if (t?.source !== 'ai' || !INTRO[t.strategy] || !legs.length) return '';
+  const odds = Number(t.totalOdds);
+  const p = legs.reduce((x, l) => x * chance(l), 1);
+  const ev = p * odds - 1;
+  const lines = legs.map(l => '- ' + (l.matchTitle || '') + ': ' + pick(l) + ' at ' + Number(l.price).toFixed(2) + ' (' + reason(l, t.strategy) + ').');
+  // A Bet Builder is two picks on one match: count matches, not picks.
+  const matches = new Set(legs.map(l => l.matchId)).size;
+  const riskiest = legs.length > 1 ? legs.reduce((a, b) => chance(b) < chance(a) ? b : a) : null;
+  const closing = (legs.length > 1 ? (matches === legs.length ? 'All ' + legs.length + ' have to win' : 'All ' + legs.length + ' picks on ' + matches + ' matches have to win') : 'It has to win') + ': about a ' + pct(p) + ' chance by its own estimate, and ' +
+    pct(1 / odds) + ' is needed to break even at odds ' + odds.toFixed(2) + '. ' +
+    (ev >= 0 ? 'By that estimate the ticket is worth ' + pct(ev) + ' more than it costs, if the estimate is right.'
+      : 'By that estimate it loses about ' + pct(-ev) + ' of the stake on average, because of the bookmaker margin.') +
+    (riskiest ? ' The riskiest pick is ' + pick(riskiest) + ' (' + pct(chance(riskiest)) + ').' : '');
+  return [INTRO[t.strategy](matches, t), lines.join('\n'), closing, STAKE[t.strategy]].join('\n\n');
+}

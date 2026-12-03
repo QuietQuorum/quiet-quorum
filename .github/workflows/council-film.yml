@@ -1,0 +1,73 @@
+# The council's weekly film, made by itself. Every two hours it checks whether a
+# meeting's ticket has settled without a film yet; if so it renders the film in a
+# headless browser, encrypts it with the council code (same key as council.enc.json)
+# and saves it to the "council-film" branch. The hidden council page plays it.
+name: Council film
+
+on:
+  schedule:
+    - cron: '41 */2 * * *'
+  workflow_dispatch:
+  push:              # a change to the film code checks again straight away
+    branches: [main]
+    paths: ['film/**', '.github/workflows/council-film.yml']
+
+permissions:
+  contents: write   # save the encrypted film to the "council-film" branch
+
+concurrency:
+  group: council-film
+  cancel-in-progress: false
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COUNCIL_CODE: ${{ secrets.COUNCIL_CODE }}
+      REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Fetch the council data and the films made so far
+        run: |
+          mkdir -p council films
+          git fetch -q --depth=1 "$REMOTE" data && git archive FETCH_HEAD council.enc.json | tar -x -C council || true
+          git fetch -q --depth=1 "$REMOTE" council-film && git archive FETCH_HEAD | tar -x -C films || true
+          ls council films
+
+      - name: Is a film due?
+        id: check
+        run: |
+          if [ -f council/council.enc.json ]; then node film/make.mjs --council council/council.enc.json --films films --check; else echo "due=" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Install ffmpeg and fonts
+        if: steps.check.outputs.due != ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core > /dev/null
+          mkdir -p ~/.fonts
+          curl -fsSL -o ~/.fonts/Gelasio.ttf 'https://github.com/google/fonts/raw/main/ofl/gelasio/Gelasio%5Bwght%5D.ttf' || true
+          curl -fsSL -o ~/.fonts/Inter.ttf 'https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf' || true
+          fc-cache -f > /dev/null
+
+      - name: Render and encrypt the film
+        if: steps.check.outputs.due != ''
+        run: node film/make.mjs --council council/council.enc.json --films films --week '${{ steps.check.outputs.due }}' --width 1280
+
+      - name: Save it to the council-film branch
+        if: steps.check.outputs.due != ''
+        run: |
+          cd films && rm -rf .git && git init -q -b council-film && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Council film ${{ steps.check.outputs.due }}"
+          git push -q -f "$REMOTE" council-film
+
+      - name: Tell the owner (no details, ntfy is not encrypted)
+        if: steps.check.outputs.due != ''
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [ -n "$NTFY_TOPIC" ] && curl -fsS -H "Title: AI council" -d "The council's film of the week is ready." "https://ntfy.sh/$NTFY_TOPIC" > /dev/null || true

@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { councilUpdates, holdCouncil, weekOf, weights } from './council.js';
+import { readOptions } from './ai/strategies.js';
+import { AIS } from '../src/services/aiCatalog.js';
+
+const NOW = Date.parse('2026-12-02T12:00:00Z');
+
+test('weeks start on Monday (UTC)', () => {
+  assert.equal(weekOf(NOW), '2026-11-30');
+  assert.equal(weekOf(Date.parse('2026-11-30T00:00:00Z')), '2026-11-30');
+  assert.equal(weekOf(Date.parse('2026-11-29T23:59:00Z')), '2026-11-23');
+});
+
+test('voting weights follow the live record, and big families do not outvote small ones', () => {
+  const state = { ais: Object.fromEntries(Object.keys(AIS).map(k => [k, { season: 1 }])), tickets: [
+    { source: 'ai', strategy: 'skeptic', status: 'won', stake: 10, potentialReturn: 30 },
+    { source: 'ai', strategy: 'elo', status: 'lost', stake: 10, potentialReturn: 30 }] };
+  const w = weights(state);
+  assert.ok(w.skeptic.weight > w.unhinged.weight, 'a winning record counts more');
+  assert.ok(w.elo.weight < w.poisson.weight, 'a losing record counts less');
+  assert.ok(w.tester.weight > w.reborn.weight, 'one AI of five counts less than an AI alone');
+  assert.ok(w.sharpSingles.weight > w.elo.weight, 'long-test evidence counts');
+});
+
+test('an AI with a bad record loses its vote', () => {
+  const lost = Array.from({ length: 9 }, () => ({ source: 'ai', strategy: 'slips', status: 'lost', stake: 60, potentialReturn: 150 }));
+  const state = { ais: Object.fromEntries(Object.keys(AIS).map(k => [k, { season: 1, deposit: 20000 }])), tickets: lost };
+  const w = weights(state);
+  assert.equal(w.slips.weight, 0);
+  assert.match(w.slips.muted, /lost 100% of what it staked over 9 tickets/);
+  assert.equal(w.slips.winRate, 0);
+  assert.ok(!w.favorites.muted);
+  // Fewer settled tickets than the minimum: no mute on the record alone (but an empty wallet still counts).
+  const few = weights({ ais: state.ais, tickets: lost.slice(0, 3).map(t => ({ ...t, stake: 10 })) });
+  assert.equal(few.slips.muted, null);
+});
+
+function match(id, home, away, hours, prices) {
+  return { id, home_team: home, away_team: away, homeId: id + 'h', awayId: id + 'a', league: '700', sport_title: 'English Premier League',
+    commence_time: new Date(NOW + hours * 3600000).toISOString(), statusName: 'STATUS_SCHEDULED',
+    bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [{ name: home, price: prices[0] }, { name: 'Draw', price: prices[1] }, { name: away, price: prices[2] }] }] }] };
+}
+
+test('the council meets once a week, keeps its ticket hidden from the AIs and stays within its wallet', () => {
+  const state = { ais: Object.fromEntries(Object.keys(AIS).map(k => [k, { season: 1 }])), tickets: [] };
+  const models = { homeLeague: new Map(), records: new Map(), elo: { ratings: new Map(), games: new Map(), curve: {} }, leagues: new Map() };
+  const matches = [match('a', 'Arsenal', 'Burnley', 30, [1.35, 5, 8]), match('b', 'Liverpool', 'Luton', 50, [1.4, 4.8, 7]),
+    match('c', 'Chelsea', 'Fulham', 70, [1.6, 4, 5.5]), match('d', 'Everton', 'Spurs', 20, [2.8, 3.3, 2.5])];
+  const placed = holdCouncil(state, { now: NOW, matches, models, standings: {}, tips: null, readOptions });
+  const meeting = state.council.meetings[0];
+  assert.equal(meeting.week, '2026-11-30');
+  assert.ok(meeting.picks.length >= 2);
+  assert.ok(meeting.picks.every(p => p.opinions.filter(o => o.vote > 0).length >= 3));
+  assert.ok(meeting.transcript.length > 3 && meeting.transcript[0].who === 'Chair');
+  assert.equal(placed.length, 1);
+  assert.equal(placed[0].source, 'council');
+  assert.ok(placed[0].totalOdds >= 2 && placed[0].totalOdds <= 3.2);
+  assert.deepEqual(meeting.tickets, [placed[0].id]);
+  // Same week: no second meeting.
+  assert.deepEqual(holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions }), []);
+  assert.equal(state.council.meetings.length, 1);
+  // A meeting under older rules is held again (its ticket withdrawn) while none of its matches has started.
+  state.council.meetings[0].version = 1;
+  const again = holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions });
+  assert.equal(state.council.meetings.length, 1);
+  assert.equal(state.tickets.filter(t => t.source === 'council').length, again.length);
+  assert.ok(!state.tickets.some(t => t.id === placed[0].id));
+  // Once a match has started, the old meeting stays.
+  state.council.meetings[0].version = 1;
+  // The chair reports each finished match once, then the ticket.
+  const ticket = state.tickets.find(t => t.source === 'council');
+  ticket.selections[0].result = ticket.selections[0].side === 'home' ? '2–0' : '0–2';
+  let news = councilUpdates(state, NOW);
+  assert.equal(news.length, 1);
+  assert.match(news[0].text, /came through/);
+  assert.deepEqual(councilUpdates(state, NOW), []);
+  for (const leg of ticket.selections) leg.result ||= leg.side === 'home' ? '1–0' : '0–1';
+  ticket.status = 'won';
+  news = councilUpdates(state, NOW);
+  assert.match(news.at(-1).text, /WON/);
+  assert.match(news.at(-1).text, /Council wallet: /);
+  assert.equal(state.council.meetings[0].updates.length, ticket.selections.length + 1);
+  ticket.status = 'pending'; ticket.announced = false;
+  const first = Date.parse(ticket.matchDate);
+  assert.deepEqual(holdCouncil(state, { now: first + 60000, matches, models, standings: {}, tips: null, readOptions }), []);
+});

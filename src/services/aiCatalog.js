@@ -1,0 +1,107 @@
+// Shared by the server engine and the dashboard.
+export const STARTING_BALANCE = 200; // RON per AI per season
+
+export const AIS = {
+  favorites: {
+    name: 'Favorites',
+    short: 'FAV',
+    method: 'Favourite accumulators, flat 2% stakes',
+    description: 'Picks home or away favourites the market rates at 60% or more (margin removed with the power method), at odds 1.20–1.80, and skips any the Poisson or Elo model rates 3+ points lower. Combines 2–4 of them per ticket (combined odds up to 6.00), never a single. Flat 2% of bankroll per ticket, at most 10% at risk.',
+  },
+  price: {
+    name: 'Value hunter',
+    short: 'VAL',
+    method: 'Line shopping against sharp prices',
+    description: 'Compares each bookmaker price with the no-vig price at other bookmakers (Pinnacle alone when available) and picks outcomes with at least 3% expected return. Combines 2–4 picks per ticket (combined odds up to 12.00), never a single. Quarter-Kelly stakes on the combined ticket, 4% cap. Needs multiple bookmakers, so it only bets when an Odds API key is configured.',
+  },
+  slips: {
+    name: '60 / 10 slips',
+    short: '60/10',
+    method: '60 RON up to 3.50, 10 RON above',
+    description: 'Slips of 2–4 matches (minimum 1.30 per match) from the Premier League, LaLiga, Bundesliga, Serie A, Ligue 1 and Champions League only (no Europa or Conference League). Italian football only when Inter or Como play; never Dortmund; never PSV. Combined odds 1.90–3.50 risk 60 RON (aiming near 2.50); combined odds 3.51–8.00 risk 10 RON (aiming near 5.00). Matches are ranked by model value. At most 2 open 60 RON slips and 4 open 10 RON slips at a time.',
+  },
+  elo: {
+    name: 'Elo ratings',
+    short: 'ELO',
+    method: 'Elo team ratings vs the market',
+    description: 'Rates every team from a year of results (K=20, home advantage 60, bigger moves for wider wins) and converts rating gaps into win/draw/loss chances with a curve fitted on past games. Picks outcomes where the 50/50 blend of model and market shows a 2.5%+ edge and combines 2–4 per ticket (combined odds up to 12.00), never a single. Quarter-Kelly stakes on the combined ticket, 3% cap.',
+  },
+  poisson: {
+    name: 'Poisson model',
+    short: 'POI',
+    method: 'Dixon-Coles goal model',
+    description: 'Estimates each team’s attack and defence per league from time-weighted results (half-life 180 days), then prices every scoreline with the Dixon-Coles low-score correction. Covers results, totals and handicaps. Picks outcomes where the 50/50 blend shows a 2.5%+ edge and combines 2–4 per ticket (combined odds up to 12.00), never a single. Quarter-Kelly stakes on the combined ticket, 3% cap.',
+  },
+};
+
+Object.assign(AIS, {
+  favSingles: {
+    name: 'Favorites singles',
+    short: 'FAV1',
+    method: 'Market favourites, one match per ticket',
+    description: 'Same picks as Favorites (fair chance 60%+, odds 1.20 to 1.80, model check) but every bet is a single. Flat 2% of bankroll. In the backtest this cut the loss from -10% to about -2% ROI, because combined tickets multiply the bookmaker margin.',
+  },
+  sharpSingles: {
+    name: 'Sharp singles',
+    short: 'SHP1',
+    method: 'Beat the sharp price, singles only',
+    description: 'Bets a price that is at least 1% better than the no-vig Pinnacle (or consensus) price, one match per ticket, quarter-Kelly stakes capped at 4%. The only method with positive closing line value in the backtest. Needs an Odds API key for a second bookmaker.',
+  },
+  slipsScaled: {
+    name: '60 / 10 scaled',
+    short: '6%/1%',
+    method: '60/10 rules, 3% / 0.5% stakes',
+    description: 'Same slips and team rules as 60 / 10, but the stake grows and shrinks with the wallet: 3% of the bankroll when combined odds are up to 3.50, 0.5% above (minimum 1 RON). In the backtest this avoided bankruptcy, but the rules still lost about 9% of the money staked.',
+  },
+  reborn: {
+    name: '60/10 REBORN',
+    short: 'RBRN',
+    method: '60 RON favourites, 10 RON bombs',
+    description: 'The owner’s new rules, started on 30 Nov 2026. Only home or away wins at odds 1.18–1.75, in European top divisions, Champions, Europa and Conference League and Coppa Italia. Italian football only with Inter, Como, Lazio or Roma; never Dortmund, Sporting CP, Fenerbahce, Aston Villa, Stuttgart, Atalanta, Getafe, PSV or Tottenham. The team must have won at least 3 of its last 5 with a positive goal difference and more points than the opponent, and taken 60% of the points in its last home (or away) games. It must be above the opponent in the league table (once both have played 5 games). A team with a European game within about 4 days after a league match, when the opponent has none, is never on the main ticket and ranks lower for bombs. The same goes for a team with 3 days of rest or fewer when the opponent had at least 2 more. Main ticket: 60 RON, 2–4 matches, combined odds 2.00–3.00. Bomb: 10 RON, 6–8 matches, or 10–12 when at least 10 qualify. One of each open at a time; no ticket when too few matches qualify.',
+  },
+  rebornScaled: {
+    name: '60/10 REBORN scaled',
+    short: 'RBRN%',
+    method: 'REBORN picks, 10% / 1% stakes',
+    description: 'The same rules and picks as 60/10 REBORN, but the stake grows and shrinks with the wallet: 10% of the bankroll on the main ticket and 1% on the bomb (minimum 1 RON). Starting from 200 RON that is 20 RON and 2 RON. It cannot empty the wallet in a few bets; it does not change the chance of winning. Started on 30 Nov 2026.',
+  },
+  rebornPlus: {
+    name: '60/10 REBORN+',
+    short: 'RBRN+',
+    method: 'REBORN plus X2 and over 1.5 goals',
+    description: 'All 60/10 REBORN rules and stakes, plus two extra picks. Double chance (X2) when the better team plays away and its win is priced 1.76–2.60, with the same form and table checks. In open games (both teams had 2+ goals in at least 4 of their last 5 games, and 3+ goals a game on average) the pick becomes a Bet Builder with over 1.5 goals on the same match. At most one X2 and one Bet Builder on the main ticket, three of each on the bomb. No feed has these prices: X2 is worked out from the draw and away odds, and the Bet Builder from the result and goals odds with a little extra margin, so a bookmaker may differ. Started on 30 Nov 2026.',
+  },
+  skeptic: {
+    name: 'The Skeptic',
+    short: 'SKP',
+    method: 'Singles that two opinions agree on',
+    description: 'Passes on almost everything. Places a single (home, draw or away, odds 1.30–4.50) only when one bookmaker pays at least 1.5% more than the sharp price says is fair AND at least 1% more than the average of all bookmakers. Anything more than 8% too good is treated as a mistake and skipped, and exchanges are ignored because their prices are before commission. Quarter-Kelly stakes from the more pessimistic opinion, 2% cap, 15% of the wallet at risk at most. Rules were fixed on 2022/23 and 2023/24 and checked once on the next two seasons: they kept beating the closing price there by about 3%, but lost 4% (plus or minus 13%). Needs the Odds API and at least 5 bookmakers. Started on 30 Nov 2026.',
+  },
+  unhinged: {
+    name: 'The Skeptic Unhinged',
+    short: 'SKP!',
+    method: 'The Skeptic’s picks as parlays',
+    description: 'Exactly the same picks as The Skeptic, but 2–4 of them on one ticket at combined odds 5.00–25.00, with a flat 1.5% of the wallet (minimum 1 RON) and 10% of the wallet at risk at most. When there are too few picks, or the odds are still under 5.00, it waits. If The Skeptic’s advantage is real, combining multiplies it; if not, it multiplies the losses. Either way the balance swings much more. Started on 30 Nov 2026.',
+  },
+  tester: {
+    name: 'TESTER01',
+    short: 'T01',
+    noSim: true, // no past tips to replay
+    method: 'A tipster’s weekly tips, 60/10 style',
+    description: 'Bets only on the weekly tips of a tipster the owner follows: home or away wins, half-time or full-time, and wins with a goals line (played as a Bet Builder). Main ticket: 60 RON on 2–4 of his tips kicking off in the next 72 hours, combined odds 2.00–3.00, choosing the mix most likely to win; one open at a time, and a tip goes on at most one main ticket. Bomb: 10 RON on every tip of the week that has not started yet, once a week. Prices come from the feed when it has them; half-time or full-time, goals lines and matches without odds are estimated from the market or our models and marked “estimated”, so a bookmaker may differ. Started on 2 Dec 2026.',
+  },
+});
+
+/** Families of AIs, for the home page. Every AI belongs to exactly one. */
+export const AI_GROUPS = [
+  { key: 'sixty', name: '60/10 family', hint: 'Your rules, in five versions', ais: ['reborn', 'rebornScaled', 'rebornPlus', 'slips', 'slipsScaled'] },
+  { key: 'prices', name: 'Price hunters', hint: 'Look for prices that are too high', ais: ['skeptic', 'unhinged', 'sharpSingles', 'price'] },
+  { key: 'favourites', name: 'Favourites', hint: 'Back the market’s strong favourites', ais: ['favSingles', 'favorites'] },
+  { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo'] },
+  { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester'] },
+];
+
+/** AIs the simulator can replay on past seasons. */
+export const SIM_KEYS = Object.keys(AIS).filter(k => !AIS[k].noSim);
+
+export const MANUAL = { name: 'You (manual)', short: 'YOU' };

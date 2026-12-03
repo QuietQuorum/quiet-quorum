@@ -1,0 +1,56 @@
+# The AIs, 24/7. One run loops every 15 minutes for ~5h20m, then starts the
+# next run itself. The hourly schedule is only a safety net in case the chain
+# ever breaks (GitHub's own scheduler is too unreliable to be the main trigger).
+name: AI engine (24/7)
+
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+  push:              # new code starts (or queues) a run, so updates reach the engine
+    branches: [main]
+
+permissions:
+  contents: write   # save the encrypted state and dashboard data to the "data" branch
+  actions: write    # start the next run when this one ends
+
+concurrency:
+  group: engine     # one engine at a time; extra triggers wait instead of running twice
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restore cached match history
+        uses: actions/cache@v6
+        with:
+          path: |
+            engine-data/history
+            engine-data/odds-cache.json
+            engine-data/standings-cache.json
+          key: history-${{ github.run_id }}
+          restore-keys: history-
+
+      - name: Run the AIs every 15 minutes, then hand over
+        env:
+          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          COUNCIL_CODE: ${{ secrets.COUNCIL_CODE }}
+          NTFY_CLICK: https://quietquorum.github.io/quiet-quorum/
+          DATA_DIR: engine-data
+          TEST_PERIOD: '1'
+          GH_TOKEN: ${{ github.token }}
+        # Run from a copy: the loop updates the checkout to the newest code each pass.
+        run: cp server/pages/loop.sh "$RUNNER_TEMP/loop.sh" && bash "$RUNNER_TEMP/loop.sh"
