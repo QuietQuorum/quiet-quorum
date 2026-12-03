@@ -54,3 +54,70 @@ export async function recallKey(salt) {
 export function forgetKey() {
   try { sessionStorage.removeItem(KEY_STORE); } catch { /* ignore */ }
 }
+
+// ---- Fingerprint / face unlock (passkey with the WebAuthn PRF extension) ----
+// The passkey gives back a secret only after the phone checks the fingerprint. That secret encrypts a copy of the
+// dashboard key kept in this browser (localStorage). The password itself is never stored, and the copy is useless
+// without the fingerprint. Works on Android Chrome and iPhone Safari (iOS 18+); other browsers keep the password.
+const PASSKEY_STORE = 'abm-passkey';
+const PASSKEY_SKIP = 'abm-passkey-skip';
+const PRF_INPUT = new TextEncoder().encode('match-ledger passkey unlock v1');
+
+const loadPasskey = () => { try { return JSON.parse(localStorage.getItem(PASSKEY_STORE) || 'null'); } catch { return null; } };
+
+export async function passkeySupported() {
+  if (!window.PublicKeyCredential || !window.isSecureContext) return false;
+  try {
+    if (PublicKeyCredential.getClientCapabilities) {
+      const caps = await PublicKeyCredential.getClientCapabilities();
+      if (caps['extension:prf'] === false) return false;
+    }
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch { return false; }
+}
+
+/** True when this browser has a fingerprint unlock saved for this data (same salt = same password). */
+export const hasPasskey = salt => loadPasskey()?.salt === salt;
+export const passkeySkipped = () => { try { return localStorage.getItem(PASSKEY_SKIP) === '1'; } catch { return false; } };
+export function skipPasskey() { try { localStorage.setItem(PASSKEY_SKIP, '1'); } catch { /* ignore */ } }
+export function forgetPasskey() { try { localStorage.removeItem(PASSKEY_STORE); } catch { /* ignore */ } }
+
+async function prfSecret(credentialId) {
+  const cred = await navigator.credentials.get({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, userVerification: 'required', timeout: 60000,
+    allowCredentials: [{ type: 'public-key', id: bytes(credentialId) }],
+    extensions: { prf: { eval: { first: PRF_INPUT } } } } });
+  const out = cred?.getClientExtensionResults?.().prf?.results?.first;
+  if (!out) throw new Error('This browser cannot unlock with a fingerprint here.');
+  return crypto.subtle.importKey('raw', out, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/** Creates a passkey on this phone and saves the dashboard key encrypted with its secret. Needs a tap (user gesture). */
+export async function enrollPasskey(key, salt) {
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { id: location.hostname, name: 'Match ledger' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Dashboard', displayName: 'Match ledger dashboard' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+    timeout: 60000, extensions: { prf: { eval: { first: PRF_INPUT } } } } });
+  const ext = cred.getClientExtensionResults?.().prf;
+  if (ext && ext.enabled === false) throw new Error('This browser cannot unlock with a fingerprint here.');
+  const id = b64(cred.rawId);
+  // Some phones only return the secret on sign-in, not on creation: then ask once more.
+  const wrap = ext?.results?.first
+    ? await crypto.subtle.importKey('raw', ext.results.first, 'AES-GCM', false, ['encrypt', 'decrypt'])
+    : await prfSecret(id);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrap, await crypto.subtle.exportKey('raw', key));
+  localStorage.setItem(PASSKEY_STORE, JSON.stringify({ v: 1, salt, id, iv: b64(iv), data: b64(data) }));
+}
+
+/** Asks for the fingerprint and returns the dashboard key. */
+export async function unlockWithPasskey(salt) {
+  const saved = loadPasskey();
+  if (!saved || saved.salt !== salt) throw new Error('No fingerprint unlock saved on this device.');
+  const wrap = await prfSecret(saved.id);
+  const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(saved.iv) }, wrap, bytes(saved.data));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', true, ['encrypt', 'decrypt']);
+}
