@@ -2,7 +2,8 @@
 // Deterministic: draw(t) renders the frame at t seconds. Everything is drawn in code.
 // The scene is laid out at 1920x1080; the canvas may be smaller (K scales everything).
 const W = 1920, H = 1080;
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c'), main = cv.getContext('2d');
+let ctx = main; // swapped for the soft-focus layer while drawing out-of-focus members
 const K = cv.width / W;
 const FILM = window.FILM;
 const SERIF = 'Georgia, Gelasio, "Times New Roman", serif', SANS = '"Segoe UI", Inter, Arial, sans-serif';
@@ -502,6 +503,7 @@ function stateOf(key, t) {
   return st;
 }
 const ORDER = ['chair', ...BACK, ...FRONT];
+const layer = document.createElement('canvas');
 function draw(t) {
   t = Number(t);
   ctx.setTransform(K, 0, 0, K, 0, 0);
@@ -510,15 +512,23 @@ function draw(t) {
   ctx.setTransform(K * cam.z, 0, 0, K * cam.z, K * (W / 2 - cam.x * cam.z), K * (H / 2 - cam.y * cam.z));
   chamber(t);
   const b = S[beatAt(t)];
+  // Depth of field: when zoomed on a speaker, the rest goes soft. A blur filter is far too slow without a GPU
+  // (seconds per frame on GitHub's machines), so out-of-focus members are drawn on a smaller layer and scaled up.
+  const blur = b.type === 'line' ? 3.5 * out((t - b.start) / 0.6) * (cam.z - 1) : 0;
+  const f = 1 + blur * 0.9, view = [K * cam.z, 0, 0, K * cam.z, K * (W / 2 - cam.x * cam.z), K * (H / 2 - cam.y * cam.z)];
+  let soft = false;
+  const flush = () => { if (!soft) return; ctx = main; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(layer, 0, 0, layer.width, layer.height, 0, 0, cv.width, cv.height); ctx.restore(); soft = false; };
   for (const key of ORDER) {
-    const s = SEAT[key], st = stateOf(key, t);
-    // Depth of field: when zoomed on a speaker, the rest goes soft.
-    const blur = b.type === 'line' && b.who !== key ? 3.5 * out((t - b.start) / 0.6) * (cam.z - 1) : 0;
+    const s = SEAT[key], st = stateOf(key, t), out_ = blur > 0.3 && b.who !== key;
+    if (out_ && !soft) { layer.width = Math.round(cv.width / f); layer.height = Math.round(cv.height / f); ctx = layer.getContext('2d');
+      ctx.setTransform(...view.map(v => v / f)); soft = true; }
+    if (!out_) flush();
     ctx.save(); ctx.translate(s.x, s.y - 70 * s.s); ctx.scale(s.s, s.s);
-    if (blur > 0.3) ctx.filter = `blur(${blur.toFixed(1)}px)`;
     person(key, t, st); desk(key, t, st);
     ctx.restore();
   }
+  flush();
   // Muted stamp label floating over the face during its beat.
   const mb = b.type === 'mute' ? b : null;
   if (mb) {
