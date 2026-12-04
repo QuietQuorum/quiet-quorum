@@ -61,6 +61,8 @@ function parseEvent(event, leagueId) {
     commence_time: event.date, home_team: home.team.name, away_team: away.team.name,
     homeId: home.team.id, awayId: away.team.id,
     statusLabel: event.status?.type?.shortDetail, statusName: event.status?.type?.name,
+    // An abandoned game that will be finished later: still "scheduled", but its clock already ran. Bookmakers do not offer it.
+    ...(event.status?.type?.name === 'STATUS_SCHEDULED' && event.status?.clock > 0 && { resumed: true }),
     bookmakers: readBookmakers(game, home.team.name, away.team.name) };
 }
 

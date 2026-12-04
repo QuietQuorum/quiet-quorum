@@ -84,6 +84,14 @@ test('later fixtures reach only the bomb; other prices and poor form are out', (
   assert.equal(run(world(5), {}, [], 5900).length, 0, 'not enough money for the main ticket');
 });
 
+test('an abandoned game that will be finished later is never picked', () => {
+  const w = world(8, { days: 5 });
+  w.matches[0].resumed = true;
+  const [bomb] = run(w, { matches: [], later: w.matches });
+  assert.equal(bomb.selections.length, 7);
+  assert.ok(bomb.selections.every(s => s.matchId !== 'g0'));
+});
+
 test('table: the backed team must be above its opponent once both have played 5 games', () => {
   const match = m('700', 'a', 'b');
   const table = (rankA, rankB, played = 12) => ({ 700: { name: 'PL', rows: [{ id: 'a', rank: rankA, played }, { id: 'b', rank: rankB, played }] } });

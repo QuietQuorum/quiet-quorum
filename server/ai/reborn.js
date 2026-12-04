@@ -194,7 +194,7 @@ function candidates(matches, { now, models, standings, europe, games, main, read
   for (const match of matches) {
     const kickoff = Date.parse(match.commence_time);
     if (used.has(match.id) || match.archived || !(kickoff > now + 5 * 60000 && kickoff <= now + hours * HOUR)) continue;
-    if (match.statusName && match.statusName !== 'STATUS_SCHEDULED') continue;
+    if ((match.statusName && match.statusName !== 'STATUS_SCHEDULED') || match.resumed) continue;   // resumed games cannot be bet at Betano/Superbet
     if (!rebornMatchAllowed(match, id => models.homeLeague.get(id))) continue;
     const options = readOptions(match, now, { includeExtra: false });
     for (const o of options) {
