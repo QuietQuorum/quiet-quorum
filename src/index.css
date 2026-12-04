@@ -684,7 +684,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .conclave-choices button[aria-pressed=true] {border-color:#e7e5e0;background:#2b2b29;color:#fff}
 /* The conclave also opens inside .desk pages (match, ticket): keep its own button look there. */
 .desk .conclave button, .desk .conclave-opening {margin-top:0;font-weight:inherit}
-.desk .conclave .craft-close {background:transparent;color:#aaa;padding:0;border-radius:.5rem}
+.desk .conclave .craft-close {display:grid;place-items:center;width:44px;height:44px;flex:none;background:transparent;color:#aaa;padding:0;border-radius:.5rem}
 .desk .conclave .craft-close:hover {background:#ffffff10;transform:none;color:#fff}
 .desk .conclave-choices button {display:inline-block;padding:.45rem .9rem;background:#1d1d1c;color:#ccc}
 .desk .conclave-choices button:enabled:hover {background:#262625;color:#fff;transform:none}
