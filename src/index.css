@@ -666,3 +666,16 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .conclave-members h3 {font:400 1.25rem Georgia,serif;margin-bottom:.7rem}
 .conclave-members li {display:grid;gap:.15rem;padding-bottom:.5rem;border-bottom:1px solid #232322}
 .conclave-members small {color:#777;font-size:.75rem}
+.conclave-opening {position:fixed;inset:0;z-index:5;background:#050505;display:grid;place-items:center;cursor:pointer}
+.conclave-opening.is-doors {background:transparent;pointer-events:none;overflow:hidden}
+.conclave-door {position:absolute;top:0;bottom:0;width:50%;overflow:hidden;background:#050505}
+.conclave-door.left {left:0;box-shadow:1px 0 0 #e7e5e033} .conclave-door.right {right:0;box-shadow:-1px 0 0 #e7e5e033}
+.conclave-door-inner {position:absolute;top:0;bottom:0;width:100vw;display:grid;place-items:center}
+.conclave-door.right .conclave-door-inner {right:0}
+.conclave-seam {position:absolute;left:50%;top:0;bottom:0;width:1px;margin-left:-.5px;background:#e7e5e0;transform-origin:center;box-shadow:0 0 18px 2px #e7e5e088}
+.conclave-ring {position:relative;width:min(78vw,24rem);aspect-ratio:1}
+.conclave-ring svg {position:absolute;inset:0;width:100%;height:100%}
+.conclave-ring i {position:absolute;width:.55rem;height:.55rem;margin:-.275rem 0 0 -.275rem;border-radius:50%;background:#e7e5e0;box-shadow:0 0 12px 1px #e7e5e066}
+.conclave-ring-text {position:absolute;inset:18%;display:grid;place-content:center;gap:.5rem;text-align:center}
+.conclave-ring-text small {font-size:.68rem;letter-spacing:.3em;text-transform:uppercase;color:#888}
+.conclave-ring-text b {font:400 clamp(1.3rem,5vw,1.9rem)/1.15 Georgia,serif;color:#f1efea}

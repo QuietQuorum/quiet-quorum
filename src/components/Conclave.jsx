@@ -1,9 +1,43 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import Overlay from './Overlay';
 import { useBetContext } from '../context/BetContext';
 import { SPRING } from '../services/motion';
+import { AIS } from '../services/aiCatalog';
+
+const SEATS = Object.keys(AIS);
+const EASE = [0.76, 0, 0.24, 1];
+
+/** The opening: the room goes dark, one seat lights up per AI, then the doors part. Tap or any key skips it. */
+function Opening({ title, phase, onDone }) {
+  const from = v => phase === 'doors' ? false : v;   // the doors show the finished ring, not a replay
+  const ring = <div className="conclave-ring" aria-hidden="true">
+    <motion.svg viewBox="0 0 200 200" initial={from()} animate={{ rotate: 0 }} transition={{ duration: 1.4, ease: EASE }}>
+      <motion.circle cx="100" cy="100" r="88" fill="none" stroke="#e7e5e0" strokeOpacity=".22" strokeWidth=".6"
+        initial={from()} animate={{ pathLength: 1 }} transition={{ duration: 1.1, ease: EASE }} />
+    </motion.svg>
+    {SEATS.map((key, i) => {
+      const a = (i / SEATS.length) * Math.PI * 2 - Math.PI / 2;
+      return <motion.i key={key} style={{ left: 50 + 44 * Math.cos(a) + '%', top: 50 + 44 * Math.sin(a) + '%' }}
+        initial={from()} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 + i * 0.055, duration: 0.3, ease: 'easeOut' }} />;
+    })}
+    <div className="conclave-ring-text">
+      <motion.small initial={from()} animate={{ opacity: 1 }} transition={{ delay: 0.3, duration: 0.4 }}>The conclave</motion.small>
+      <motion.b initial={from()} animate={{ opacity: 1, letterSpacing: '-0.02em', filter: 'blur(0px)' }}
+        transition={{ delay: 0.45, duration: 0.8, ease: EASE }}>{title || 'is called.'}</motion.b>
+    </div>
+  </div>;
+  if (phase === 'ring') return <motion.div className="conclave-opening" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }} onClick={onDone}>{ring}</motion.div>;
+  // The doors: two halves of the dark room slide apart.
+  return <div className="conclave-opening is-doors" aria-hidden="true">
+    {['left', 'right'].map(side => <motion.div key={side} className={'conclave-door ' + side} initial={{ x: 0 }} animate={{ x: side === 'left' ? '-101%' : '101%' }}
+      transition={{ duration: 0.6, ease: EASE }} onAnimationComplete={side === 'left' ? onDone : undefined}>
+      <div className="conclave-door-inner">{ring}</div>
+    </motion.div>)}
+    <motion.span className="conclave-seam" initial={{ scaleY: 0, opacity: 1 }} animate={{ scaleY: 1, opacity: 0 }} transition={{ duration: 0.5, ease: 'easeOut' }} />
+  </div>;
+}
 
 const pct = v => Math.round(v * 100) + '%';
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
@@ -14,6 +48,15 @@ export default function Conclave({ query, onClose }) {
   const [lib, setLib] = useState(null);
   const [text, setText] = useState(query || '');
   const [error, setError] = useState('');
+  const still = useReducedMotion();
+  const [phase, setPhase] = useState(still ? 'done' : 'ring');   // ring -> doors -> done
+  useEffect(() => {
+    if (phase !== 'ring') return;
+    const skip = () => setPhase('doors');
+    const timer = setTimeout(skip, 1500);
+    window.addEventListener('keydown', skip, { once: true });
+    return () => { clearTimeout(timer); window.removeEventListener('keydown', skip); };
+  }, [phase]);
   useEffect(() => { import('../services/conclave').then(setLib).catch(e => setError(e.message)); }, []);
   const match = useMemo(() => lib && text ? lib.findMatch(text, oddsFeed.matches || []) : null, [lib, text, oddsFeed.matches]);
   const sitting = useMemo(() => {
@@ -24,7 +67,8 @@ export default function Conclave({ query, onClose }) {
   return <Overlay label="The conclave" onClose={onClose}>
     <div className="craft-root">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={onClose} className="craft-scrim" />
-      <motion.div data-grow initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING} className="craft-panel conclave">
+      <motion.div initial={{ opacity: 0, scale: 0.94, y: 12 }} animate={phase === 'ring' ? { opacity: 0, scale: 0.94, y: 12 } : { opacity: 1, scale: 1, y: 0 }}
+        transition={{ ...SPRING, delay: phase === 'doors' ? 0.15 : 0 }} className="craft-panel conclave">
         <header>
           <div><h2>The conclave sits.</h2>
             <p>{sitting && !sitting.failed ? sitting.match.home_team + ' vs ' + sitting.match.away_team + ' · ' + (sitting.match.sport_title || '') + ' · ' + when(sitting.match.commence_time) : 'Name a match and every AI will speak.'}</p></div>
@@ -64,6 +108,8 @@ export default function Conclave({ query, onClose }) {
         </div>
         <footer><small>Reasons rebuilt from each AI’s main rules. The engine also has limits on money, open tickets and ticket size. Muted AIs explain themselves but do not vote.</small></footer>
       </motion.div>
+      <AnimatePresence>{phase !== 'done' && <Opening key="opening" phase={phase} onDone={() => setPhase(phase === 'ring' ? 'doors' : 'done')}
+        title={sitting && !sitting.failed ? sitting.match.home_team + ' vs ' + sitting.match.away_team : query} />}</AnimatePresence>
     </div>
   </Overlay>;
 }
