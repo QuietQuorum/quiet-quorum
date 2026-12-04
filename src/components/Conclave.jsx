@@ -43,10 +43,11 @@ const pct = v => Math.round(v * 100) + '%';
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 
 /** The conclave sits on one match (hidden: opened from the Analytics page). */
-export default function Conclave({ query, onClose }) {
+export default function Conclave({ query, matchId, choices, onClose }) {
   const { account, oddsFeed } = useBetContext();
   const [lib, setLib] = useState(null);
   const [text, setText] = useState(query || '');
+  const [pickId, setPickId] = useState(query ? null : matchId || null);   // a match chosen by id (match page, ticket) instead of by name
   const [error, setError] = useState('');
   const still = useReducedMotion();
   const [phase, setPhase] = useState(still ? 'done' : 'ring');   // ring -> doors -> done
@@ -58,7 +59,8 @@ export default function Conclave({ query, onClose }) {
     return () => { clearTimeout(timer); window.removeEventListener('keydown', skip); };
   }, [phase]);
   useEffect(() => { import('../services/conclave').then(setLib).catch(e => setError(e.message)); }, []);
-  const match = useMemo(() => lib && text ? lib.findMatch(text, oddsFeed.matches || []) : null, [lib, text, oddsFeed.matches]);
+  const match = useMemo(() => pickId ? (oddsFeed.matches || []).find(m => String(m.id) === String(pickId)) || null
+    : lib && text ? lib.findMatch(text, oddsFeed.matches || []) : null, [lib, text, pickId, oddsFeed.matches]);
   const sitting = useMemo(() => {
     if (!lib || !match) return null;
     try { return lib.conclave(match, { state: account, insight: oddsFeed.insights?.[match.id] }); } catch (e) { return { failed: e.message }; }
@@ -76,10 +78,13 @@ export default function Conclave({ query, onClose }) {
         </header>
         <div className="craft-body">
           <label className="conclave-ask">Which match?
-            <input type="text" value={text} autoFocus={!query} placeholder="e.g. Roma Bologna" onChange={e => setText(e.target.value)} /></label>
+            <input type="text" value={text} autoFocus={!query && !pickId} placeholder={pickId && match ? match.home_team + ' ' + match.away_team : 'e.g. Roma Bologna'} onChange={e => { setText(e.target.value); setPickId(null); }} /></label>
+          {choices?.length > 1 && <div className="conclave-choices" role="group" aria-label="Matches on this ticket">{choices.map(c =>
+            <button type="button" key={c.id} aria-pressed={String(pickId) === c.id} onClick={() => { setPickId(c.id); setText(''); }}>{c.title}</button>)}</div>}
           {(error || sitting?.failed) && <p className="craft-empty">The conclave could not sit: {error || sitting.failed}</p>}
           {!lib && !error && <p className="muted">The AIs are taking their seats…</p>}
-          {lib && text.trim().length > 2 && !match && <p className="craft-empty">No upcoming match by that name. The dashboard knows the games of the next three days or so.</p>}
+          {lib && text.trim().length > 2 && !pickId && !match && <p className="craft-empty">No upcoming match by that name. The dashboard knows the games of the next three days or so.</p>}
+          {pickId && !match && <p className="craft-empty">This match is no longer in the feed: it has started or been played. The conclave only sits on matches still to come.</p>}
           {sitting && !sitting.failed && <>
             <section className="conclave-chair">{sitting.chair.map((line, i) => <p key={i}><b>{i === 0 ? 'Chair' : ''}</b>{line}</p>)}</section>
 

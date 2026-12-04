@@ -679,3 +679,14 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .conclave-ring-text {position:absolute;inset:18%;display:grid;place-content:center;gap:.5rem;text-align:center}
 .conclave-ring-text small {font-size:.68rem;letter-spacing:.3em;text-transform:uppercase;color:#888}
 .conclave-ring-text b {font:400 clamp(1.3rem,5vw,1.9rem)/1.15 Georgia,serif;color:#f1efea}
+.conclave-choices {display:flex;flex-wrap:wrap;gap:.45rem}
+.conclave-choices button {padding:.45rem .9rem;border:1px solid #3a3a38;border-radius:2rem;font-size:.82rem;color:#ccc;background:#1d1d1c}
+.conclave-choices button[aria-pressed=true] {border-color:#e7e5e0;background:#2b2b29;color:#fff}
+/* The conclave also opens inside .desk pages (match, ticket): keep its own button look there. */
+.desk .conclave button, .desk .conclave-opening {margin-top:0;font-weight:inherit}
+.desk .conclave .craft-close {background:transparent;color:#aaa;padding:0;border-radius:.5rem}
+.desk .conclave .craft-close:hover {background:#ffffff10;transform:none;color:#fff}
+.desk .conclave-choices button {display:inline-block;padding:.45rem .9rem;background:#1d1d1c;color:#ccc}
+.desk .conclave-choices button:enabled:hover {background:#262625;color:#fff;transform:none}
+.desk .conclave-choices button[aria-pressed=true] {background:#2b2b29;color:#fff;border-color:#e7e5e0}
+.desk .quiet-note input {margin:0}

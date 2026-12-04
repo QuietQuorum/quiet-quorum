@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
+import ConclaveTrigger from '../components/ConclaveTrigger';
 import { useBetContext } from '../context/BetContext';
 import { AIS } from '../services/aiCatalog';
 import { ticketClv, ticketProfit } from '../services/aiStats';
@@ -124,5 +125,6 @@ export default function TicketDetail() {
           <small>Positive means the AI got a better price than the market's final price. Over many bets this is the best sign of real skill.</small></dd></div>
       </dl>
     </Reveal>
+    <ConclaveTrigger choices={[...new Map(t.selections.map(l => [String(l.matchId), { id: String(l.matchId), title: l.matchTitle || (l.teams || []).join(' vs ') }])).values()]} />
   </div>;
 }

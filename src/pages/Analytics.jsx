@@ -1,23 +1,12 @@
 import { calculateStats } from '../services/ticketStats';
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React from 'react';
 import HoldButton from '../components/HoldButton';
 import Simulator from '../components/Simulator';
 import { STATIC } from '../services/api';
 import { motion } from 'framer-motion';
 import { useBetContext } from '../context/BetContext';
 import { TrendingUp, Cpu, User, PieChart, Activity } from 'lucide-react';
-const Conclave = lazy(() => import('../components/Conclave'));
-
-const words = text => String(text).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9]+/).filter(Boolean);
-/** The phrase when the text is one phrase typed 5 or more times in a row ("roma bologna roma bologna ..."), else null. */
-function repeated(text) {
-  const w = words(text);
-  for (let n = 1; n * 5 <= w.length; n++) {
-    if (w.length % n) continue;
-    if (w.every((x, i) => x === w[i % n])) return w.slice(0, n).join(' ');
-  }
-  return null;
-}
+import ConclaveTrigger from '../components/ConclaveTrigger';
 
 const Analytics = () => {
   const { placedBets, currency, clearPortfolio } = useBetContext();
@@ -25,34 +14,6 @@ const Analytics = () => {
   const aiStats = calculateStats(placedBets.filter(b => b.autoRun));
   const humanStats = calculateStats(placedBets.filter(b => b.source === 'manual'));
   const overallStats = calculateStats(placedBets);
-  // Hidden: type "conclave", or the same match 5 times, in the quiet box at the bottom (or "conclave" anywhere on a keyboard).
-  const [conclave, setConclave] = useState(null);
-  const [note, setNote] = useState('');
-  const [said, setSaid] = useState({ text: '', times: 0 });
-  const typed = useRef('');
-  useEffect(() => {
-    const onKey = e => {
-      if (e.target.closest?.('input, textarea, select') || e.key.length !== 1) return;
-      typed.current = (typed.current + e.key.toLowerCase()).slice(-8);
-      if (typed.current === 'conclave') { typed.current = ''; setConclave(''); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  function onNote(value) {
-    setNote(value);
-    if (/conclave/i.test(value)) { setNote(''); setConclave(''); return; }
-    const phrase = repeated(value);
-    if (phrase) { setNote(''); setSaid({ text: '', times: 0 }); setConclave(phrase); }
-  }
-  function submitNote(e) {
-    e.preventDefault();
-    const text = words(note).join(' ');
-    if (!text) return;
-    const times = said.text === text ? said.times + 1 : 1;
-    setNote('');
-    if (times >= 5) { setSaid({ text: '', times: 0 }); setConclave(text); } else setSaid({ text, times });
-  }
 
   const StatCard = ({ title, value, subtitle, highlight, isProfit }) => (
     <div className="bg-white/5 border border-white/10 rounded-2xl p-6 backdrop-blur-md">
@@ -173,14 +134,10 @@ const Analytics = () => {
           <p className="text-xs text-gray-500 mt-4 text-center">
             * Stats only include bets that have been settled as Won or Lost based on real-world match data.
           </p>
-          <form className="quiet-note" onSubmit={submitNote}>
-            <input type="text" aria-label="Note" placeholder="…" autoComplete="off" value={note} onChange={e => onNote(e.target.value)} />
-            <span aria-hidden="true">{'·'.repeat(said.times)}</span>
-          </form>
+          <ConclaveTrigger />
         </section>
 
       </div>
-      {conclave !== null && <Suspense fallback={null}><Conclave query={conclave} onClose={() => setConclave(null)} /></Suspense>}
     </div>
   );
 };

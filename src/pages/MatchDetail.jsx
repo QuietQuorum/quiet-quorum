@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
+import ConclaveTrigger from '../components/ConclaveTrigger';
 import { useBetContext } from '../context/BetContext';
 import { AIS } from '../services/aiCatalog';
 import { tableRows } from '../services/standings';
@@ -137,6 +138,7 @@ export default function MatchDetail() {
     </Reveal>
 
     <Reveal><h2>AI tickets on this match</h2><TicketList tickets={tickets} matchId={id} /></Reveal>
+    <ConclaveTrigger matchId={match.id} />
   </div>;
 }
 
