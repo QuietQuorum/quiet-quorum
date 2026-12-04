@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { conclave, findMatch } from './conclave.js';
+
+const NOW = Date.parse('2026-12-04T12:00Z');
+const match = { id: 'm1', league: '730', sport_title: 'Serie A', home_team: 'Bologna', away_team: 'AS Roma', homeId: '107', awayId: '104',
+  commence_time: '2026-12-04T19:45Z', statusName: 'STATUS_SCHEDULED',
+  bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [{ name: 'Bologna', price: 4 }, { name: 'Draw', price: 3.4 }, { name: 'AS Roma', price: 1.87 }] }] }] };
+const other = { ...match, id: 'm2', home_team: 'Inter', away_team: 'Genoa', homeId: '110', awayId: '3263' };
+
+test('the match is found from loosely typed names', () => {
+  assert.equal(findMatch('roma bologna', [other, match], NOW).id, 'm1');
+  assert.equal(findMatch('Bologna vs AS Roma', [other, match], NOW).id, 'm1');
+  assert.equal(findMatch('genoa', [other, match], NOW).id, 'm2');
+  assert.equal(findMatch('liverpool', [other, match], NOW), null);
+});
+
+test('every AI explains itself, and the three outcomes are voted on', () => {
+  const insight = { elo: { home: 0.2, draw: 0.22, away: 0.58 }, poisson: { home: 0.16, draw: 0.22, away: 0.62 } };
+  const state = { ais: {}, standings: {}, tickets: [] };
+  const r = conclave(match, { state, insight, now: NOW });
+  assert.ok(r.nobody);
+  assert.deepEqual(r.outcomes.map(o => o.side), ['home', 'draw', 'away']);
+  assert.ok(r.members.every(m => typeof m.why === 'string' && m.why.length > 10));
+  assert.match(r.members.find(m => m.key === 'slips').why, /Inter or Como/);
+  assert.match(r.chair.join(' '), /draw/i);
+  const picked = conclave(match, { state: { ...state, tickets: [{ source: 'ai', strategy: 'elo', status: 'pending', selections: [{ matchId: 'm1', selection: 'AS Roma' }] }] }, insight, now: NOW });
+  assert.equal(picked.nobody, false);
+  assert.equal(picked.members.find(m => m.key === 'elo').why, null);
+});

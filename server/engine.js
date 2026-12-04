@@ -101,6 +101,13 @@ export function matchInsights(matches) {
     const p = predict(models, m);
     if (!p) continue;
     const ins = { form: { home: form(m.homeId), away: form(m.awayId) } };
+    // What the conclave needs to rebuild REBORN's form check in the browser: last 5 overall and at this venue (no friendlies, max 100 days old).
+    const recent = list => (list || []).filter(g => Date.now() - g.date <= 100 * DAY);
+    const sum = list => { const g = recent(list); return { n: g.length, won: g.filter(x => x.gf > x.ga).length, diff: g.reduce((t, x) => t + x.gf - x.ga, 0),
+      points: g.reduce((t, x) => t + (x.gf > x.ga ? 3 : x.gf === x.ga ? 1 : 0), 0) }; };
+    const rec = id => models.records?.get(id);
+    ins.facts = { homeLeague: [models.homeLeague?.get(m.homeId) || null, models.homeLeague?.get(m.awayId) || null],
+      home: { last: sum(rec(m.homeId)?.last), venue: sum(rec(m.homeId)?.home) }, away: { last: sum(rec(m.awayId)?.last), venue: sum(rec(m.awayId)?.away) } };
     if (p.elo) ins.elo = { home: r4(p.elo.home), draw: r4(p.elo.draw), away: r4(p.elo.away), homeAdvantage: ELO.home,
       homeRating: Math.round(models.elo.ratings.get(m.homeId)), awayRating: Math.round(models.elo.ratings.get(m.awayId)),
       homeGames: models.elo.games.get(m.homeId) || 0, awayGames: models.elo.games.get(m.awayId) || 0 };
