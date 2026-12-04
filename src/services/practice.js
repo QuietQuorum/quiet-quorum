@@ -58,8 +58,21 @@ export function grade(ticket, results) {
   });
   if (legs.includes('lost')) return 'lost';
   if (legs.includes('pending')) return 'pending';
-  // Practice builder rule: refund an otherwise successful ticket containing a void leg.
-  return legs.includes('void') ? 'void' : 'won';
+  // Like a bookmaker: a cancelled match counts at odds 1; only a ticket where every match was cancelled is refunded.
+  return legs.every(leg => leg === 'void') ? 'void' : 'won';
+}
+
+/** Odds a won ticket really pays: each cancelled match counts at 1 (a Bet Builder on it drops out as a whole). */
+export function oddsWithoutVoid(ticket, results) {
+  let odds = Number(ticket.totalOdds);
+  const done = new Set();
+  for (const leg of ticket.selections) {
+    if (!results[leg.matchId]?.void || done.has(leg.matchId)) continue;
+    done.add(leg.matchId);
+    const same = ticket.selections.filter(l => l.matchId === leg.matchId);
+    odds /= Number(leg.builderPrice) || same.reduce((p, l) => p * Number(l.price), 1);
+  }
+  return Number(Math.max(1, odds).toFixed(2));
 }
 export function builderPrice(legs) {
   const groups = new Map();

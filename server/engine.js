@@ -1,6 +1,6 @@
 // The 24/7 loop: settle tickets, record closing prices, refit models, run the AIs.
 import { AIS, STARTING_BALANCE } from '../src/services/aiCatalog.js';
-import { builderPrice, grade } from '../src/services/practice.js';
+import { builderPrice, grade, oddsWithoutVoid } from '../src/services/practice.js';
 import { jointMarket } from '../src/services/jointMarket.js';
 import { parseSlipText } from '../src/services/copySlip.js';
 import { AI, readOptions } from './ai/strategies.js';
@@ -177,9 +177,17 @@ export async function settle(now) {
     if (status !== 'pending') {
       ticket.status = status;
       ticket.settledAt = new Date(now).toISOString();
+      if (status === 'won' && ticket.selections.some(leg => known[leg.matchId]?.void)) {
+        const odds = oddsWithoutVoid(ticket, known);
+        ticket.originalOdds = ticket.totalOdds;
+        ticket.originalReturn = ticket.potentialReturn;
+        ticket.totalOdds = odds;
+        ticket.potentialReturn = Math.round(ticket.stake * odds * 100) / 100;
+      }
       for (const leg of ticket.selections) {
         const r = known[leg.matchId];
         if (r && !r.void) leg.result = r.homeScore + '–' + r.awayScore;
+        else if (r?.void) leg.result = 'cancelled';
       }
       changed.push(ticket);
     }
