@@ -1,5 +1,5 @@
 @echo off
-title AI Bets Machine
+title Quiet Quorum
 cd /d "%~dp0"
 
 if not exist node_modules call npm install

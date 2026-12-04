@@ -40,7 +40,7 @@ function LegacyImport() {
 
 export default function Home() {
   return <div className="desk">
-    <header><h1>The match<br/><em>ledger.</em></h1>
+    <header><h1>Quiet<br/><em>Quorum.</em></h1>
       <div><p>{Object.keys(AIS).length} betting AIs run around the clock on practice money. Track who is up and who is down.</p><Link to="/bets">Today’s fixtures <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" /></Link></div>
     </header>
     {!STATIC && <LegacyImport />}

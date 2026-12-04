@@ -65,7 +65,7 @@ console.log((existing ? 'Updated' : 'Created') + ' account "' + username + '". E
 if (wantTotp) {
   console.log('\nTwo-factor authentication is ON. Add this key to an authenticator app');
   console.log('(Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden…) using "enter a setup key":\n');
-  console.log('  Account: AI Bets Machine (' + username + ')');
+  console.log('  Account: Quiet Quorum (' + username + ')');
   console.log('  Key:     ' + user.totpSecret.match(/.{1,4}/g).join(' '));
   console.log('  Type:    Time-based, 6 digits, 30 seconds\n');
   console.log('Or paste this link into an app that accepts otpauth:// links:');

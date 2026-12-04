@@ -61,7 +61,7 @@ export function forgetKey() {
 // without the fingerprint. Works on Android Chrome and iPhone Safari (iOS 18+); other browsers keep the password.
 const PASSKEY_STORE = 'abm-passkey';
 const PASSKEY_SKIP = 'abm-passkey-skip';
-const PRF_INPUT = new TextEncoder().encode('match-ledger passkey unlock v1');
+const PRF_INPUT = new TextEncoder().encode('match-ledger passkey unlock v1'); // never change: saved fingerprint unlocks depend on it
 
 const loadPasskey = () => { try { return JSON.parse(localStorage.getItem(PASSKEY_STORE) || 'null'); } catch { return null; } };
 
@@ -96,8 +96,8 @@ async function prfSecret(credentialId) {
 export async function enrollPasskey(key, salt) {
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: crypto.getRandomValues(new Uint8Array(32)),
-    rp: { id: location.hostname, name: 'Match ledger' },
-    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Dashboard', displayName: 'Match ledger dashboard' },
+    rp: { id: location.hostname, name: 'Quiet Quorum' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'Dashboard', displayName: 'Quiet Quorum dashboard' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
     authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
     timeout: 60000, extensions: { prf: { eval: { first: PRF_INPUT } } } } });

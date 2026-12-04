@@ -8,7 +8,7 @@ import { parseSlipText } from './copySlip';
 
 export const STATIC = import.meta.env.VITE_STATIC === '1';
 export const READ_ONLY = 'This online page is view-only. Place manual bets, pause AIs or start seasons in the local app.';
-export const SERVER_DOWN = 'The AI Bets Machine server is not running. Start it with “Start AI Bets Machine.bat” (keep its window open), then reload this page.';
+export const SERVER_DOWN = 'The Quiet Quorum server is not running. Start it with “Start Quiet Quorum.bat” (keep its window open), then reload this page.';
 
 let csrf = '';
 

@@ -100,8 +100,8 @@ function loginPage(res, { error = '', status = 200 } = {}) {
   const token = crypto.randomBytes(24).toString('base64url');
   const setup = !hasUsers();
   const body = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in · AI Bets Machine</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta name="theme-color" content="#131313"><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="/login.css"></head><body><main>
-<h1>The match ledger.</h1><p>Private dashboard. Sign in to continue.</p>
+<title>Sign in · Quiet Quorum</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><meta name="theme-color" content="#131313"><meta name="robots" content="noindex,nofollow"><link rel="stylesheet" href="/login.css"></head><body><main>
+<h1>Quiet Quorum.</h1><p>Private dashboard. Sign in to continue.</p>
 ${error ? `<div class="error" role="alert">${escapeHtml(error)}</div>` : ''}
 ${setup ? `<div class="error" role="alert">No account exists yet. On the server, run <b>npm run create-user -- yourname</b>, then reload this page.</div>` : ''}
 <form method="post" action="/login" autocomplete="on">
@@ -277,7 +277,7 @@ server.on('error', error => {
 server.headersTimeout = 20000;
 server.requestTimeout = 30000;
 server.listen(config.port, config.host, () => {
-  log.info('AI Bets Machine listening on http://' + config.host + ':' + config.port + (config.production ? ' (production)' : ''));
+  log.info('Quiet Quorum listening on http://' + config.host + ':' + config.port + (config.production ? ' (production)' : ''));
   if (!hasUsers()) log.warn('No accounts yet. Create one with: npm run create-user -- <username>');
   if (!config.secureCookies) {
     if (config.host === '127.0.0.1' || config.host === 'localhost') log.info('Local mode: only this PC can open the dashboard.');

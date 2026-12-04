@@ -92,7 +92,7 @@ export default function Gate({ children }) {
   </main>;
 
   return <main className="gate">
-    <h1>The match ledger.</h1>
+    <h1>Quiet Quorum.</h1>
     <p>Private dashboard. The data is encrypted; {saved ? 'unlock it with your fingerprint or the password.' : 'enter your password to open it on this device.'}</p>
     {status === 'loading' && <p role="status">Loading…</p>}
     {status === 'missing' && <div className="gate-error" role="alert">{error}</div>}

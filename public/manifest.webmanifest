@@ -1,6 +1,6 @@
 {
-  "name": "AI Bets Machine",
-  "short_name": "AI Bets",
+  "name": "Quiet Quorum",
+  "short_name": "Quorum",
   "description": "Practice-money football betting lab: AI wallets, your tickets, profit and loss.",
   "start_url": "./",
   "scope": "./",
