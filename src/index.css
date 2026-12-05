@@ -703,3 +703,13 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .conclave-sum dl {display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;padding:1rem;border:1px solid #3a3a38;border-radius:.8rem}
 .conclave-sum dt {font-size:.68rem;color:#888;text-transform:uppercase;letter-spacing:.08em}
 .conclave-sum dd {font-size:1.15rem;font-variant-numeric:tabular-nums}
+.conclave-ruling {display:grid;gap:.4rem;padding:1.1rem 1.2rem;border:1px solid #4a4a47;border-radius:.8rem;background:#20201f}
+.conclave-ruling[data-grade=good] {border-color:#e7e5e0;background:#262624}
+.conclave-ruling[data-grade=bad] {border-style:dashed}
+.conclave-ruling small {font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:#999}
+.conclave-ruling h3 {font:400 1.45rem/1.2 Georgia,serif;color:#f1efea}
+.conclave-ruling p {font-size:.9rem;line-height:1.5;color:#c8c6c1}
+.conclave-votes {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.8rem}
+.conclave-votes h4 {font-size:.68rem;letter-spacing:.1em;text-transform:uppercase;color:#888;margin-bottom:.35rem}
+.conclave-votes ul {display:grid;gap:.4rem}
+.conclave-votes li b {color:#eee;font-weight:600;margin-right:.3rem}

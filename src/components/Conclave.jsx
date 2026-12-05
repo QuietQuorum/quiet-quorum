@@ -91,13 +91,17 @@ export default function Conclave({ query, matchId, choices, ticket, onClose }) {
           {(error || sitting?.failed || board?.failed) && <p className="craft-empty">The conclave could not sit: {error || sitting?.failed || board.failed}</p>}
           {board && !board.failed && <>
             <section className="conclave-chair">{board.chair.map((line, i) => <p key={i}><b>{i === 0 ? 'Chair' : ''}</b>{line}</p>)}</section>
+            {board.ruling && <section className="conclave-ruling" data-grade={board.ruling.grade}><small>The chair’s verdict · {board.ruling.grade} bet</small><h3>{board.ruling.headline}</h3><p>{board.ruling.detail}</p></section>}
             <section className="conclave-ticket"><ol>{board.units.map((u, i) => <li key={i} data-outcome={u.outcome || (u.started ? 'started' : 'open')}>
               <div className="conclave-head"><h3>{u.title}</h3><strong>{u.price.toFixed(2)}</strong></div>
               <p className="conclave-leg"><b>{u.pick}</b>{u.builderId ? ' · Bet Builder' : ''} · {u.source === 'conclave' ? 'conclave ' : u.source === 'market' ? 'market ' : 'price says '}{pct(u.chance)}
                 {' · '}{u.outcome === 'won' ? 'won' + (u.result ? ' ' + u.result : '') : u.outcome === 'lost' ? 'lost' + (u.result ? ' ' + u.result : '') : u.outcome === 'cancelled' ? 'cancelled, counts at 1.00' : u.started ? 'started or played' : 'to come, ' + when(u.kickoff)}</p>
-              {(u.backers[0] || u.doubters[0]) && <ul>{u.backers[0] && <li data-vote="for"><span>For</span><b>{u.backers[0].name}</b> {u.backers[0].why}{u.backers.length > 1 ? ' (+' + (u.backers.length - 1) + ' more)' : ''}</li>}
-                {u.doubters[0] && <li data-vote="against"><span>Against</span><b>{u.doubters[0].name}</b> {u.doubters[0].why}{u.doubters.length > 1 ? ' (+' + (u.doubters.length - 1) + ' more)' : ''}</li>}</ul>}
-              {u.source !== 'conclave' && !u.started && <p className="muted conclave-note">No AI votes on this kind of pick, so the market speaks for it.</p>}
+              {(u.backers.length > 0 || u.doubters.length > 0) && <div className="conclave-votes">
+                <div><h4>For · {u.backers.length}</h4><ul>{u.backers.map(v => <li key={v.key} data-vote="for"><b>{v.name}</b> {v.why}</li>)}{!u.backers.length && <li className="muted">Nobody.</li>}</ul></div>
+                <div><h4>Against · {u.doubters.length}</h4><ul>{u.doubters.map(v => <li key={v.key} data-vote="against"><b>{v.name}</b> {v.why}</li>)}{!u.doubters.length && <li className="muted">Nobody.</li>}</ul></div>
+              </div>}
+              {u.source === 'conclave' && <p className="conclave-verdict">Weighted {u.yes.toFixed(2)} for, {u.no.toFixed(2)} against. {u.verdict} {u.value >= 0 ? 'Price: fair or better.' : 'Price: ' + (1 + u.value).toFixed(2) + ' back per 1 RON.'}</p>}
+              {u.source !== 'conclave' && !u.started && <p className="muted conclave-note">No votes here: the AIs only vote on match winners, and only once a match is in the feed (about 3 days ahead). The market speaks for this pick.</p>}
             </li>)}</ol></section>
             <section className="conclave-sum"><dl>
               <div><dt>Ticket odds</dt><dd>{board.odds.toFixed(2)}</dd></div>
@@ -111,6 +115,7 @@ export default function Conclave({ query, matchId, choices, ticket, onClose }) {
           {pickId && !whole && !match && <p className="craft-empty">This match is no longer in the feed: it has started or been played. The conclave only sits on matches still to come.</p>}
           {sitting && !sitting.failed && <>
             <section className="conclave-chair">{sitting.chair.map((line, i) => <p key={i}><b>{i === 0 ? 'Chair' : ''}</b>{line}</p>)}</section>
+            {sitting.ruling && <section className="conclave-ruling" data-grade={sitting.ruling.grade}><small>The chair’s verdict · {sitting.ruling.grade} bet</small><h3>{sitting.ruling.headline}</h3><p>{sitting.ruling.detail}</p></section>}
 
             <section className="conclave-outcomes">{sitting.outcomes.map(o => <article key={o.side} data-side={o.side}>
               <div className="conclave-head"><h3>{o.label}</h3><strong>{o.price.toFixed(2)}</strong></div>

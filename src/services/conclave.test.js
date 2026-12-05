@@ -44,3 +44,17 @@ test('a whole ticket: every pick must win, the weakest link is named, a lost leg
     { state: { ais: {}, tickets: [] }, matches: [], now: NOW, legOutcome: () => 'lost' });
   assert.match(lost.chair.join(' '), /Old vs Game \(Old, 0-1\) let it down/);
 });
+
+test('the chair gives a verdict on a match and on a ticket', async () => {
+  const { conclave: sit, ticketSitting, grade } = await import('./conclave.js');
+  assert.deepEqual([0.05, 0, -0.08, -0.2].map(grade), ['good', 'fair', 'poor', 'bad']);
+  const insight = { elo: { home: 0.2, draw: 0.22, away: 0.58 }, poisson: { home: 0.16, draw: 0.22, away: 0.62 } };
+  const m = sit(match, { state: { ais: {}, standings: {}, tickets: [] }, insight, now: NOW });
+  assert.ok(['good', 'fair', 'poor', 'bad'].includes(m.ruling.grade) && m.ruling.headline.length > 5);
+  const ticket = { source: 'ai', strategy: 'favorites', status: 'pending', stake: 2, totalOdds: 6, potentialReturn: 12, selections: [
+    { matchId: 'a', matchTitle: 'A vs B', selection: 'A', price: 2, marketProbability: 0.5, matchDate: '2026-12-09T18:00Z' },
+    { matchId: 'b', matchTitle: 'C vs D', selection: 'C', price: 3, marketProbability: 0.25, matchDate: '2026-12-09T18:00Z' } ] };
+  const r = ticketSitting(ticket, { state: { ais: {}, tickets: [] }, matches: [], now: NOW });
+  assert.equal(r.ruling.grade, 'bad');                    // 0.5 x 0.25 x 6 = 0.75 back per 1 RON
+  assert.match(r.ruling.detail, /take out C \(C vs D\)/); // the 3.00 pick at 25% is the costly one
+});

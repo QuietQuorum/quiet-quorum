@@ -188,8 +188,15 @@ export function conclave(match, { state, insight, now = Date.now() }) {
   });
   const top = [...outcomes].sort((a, b) => b.chance - a.chance)[0];
   return { match, picked, members, outcomes, nobody: !picked.length, likeliest: top,
-    chair: chair(match, picked, outcomes) };
+    chair: chair(match, picked, outcomes), ruling: matchRuling(outcomes) };
 }
+
+/** How good a price is for its chance: value = chance x price - 1. */
+export function grade(value) {
+  return value >= 0.03 ? 'good' : value >= -0.03 ? 'fair' : value >= -0.12 ? 'poor' : 'bad';
+}
+const GRADE = { good: 'Good bet', fair: 'Fair bet', poor: 'Poor bet', bad: 'Bad bet' };
+const perRon = value => (1 + value).toFixed(2) + ' RON back for every 1 RON staked';
 
 function verdict(chance, value, yes, no, opinions) {
   const backers = opinions.filter(o => o.vote > 0).length;
@@ -197,6 +204,18 @@ function verdict(chance, value, yes, no, opinions) {
   if (no * 2 > yes && no > 0) return 'Rejected: too much weight against.';
   if (value <= -0.05) return 'Rejected: the price is too short for the chance.';
   return 'Rejected: not enough voices for it.';
+}
+
+/** The chair's verdict on a match: which outcome, if any, is worth a bet. */
+function matchRuling(outcomes) {
+  const best = [...outcomes].sort((a, b) => b.value - a.value)[0];
+  const g = grade(best.value);
+  const name = best.side === 'draw' ? 'the draw' : best.label;
+  const carried = best.verdict.startsWith('Carried');
+  if (g === 'good' && carried) return { grade: g, headline: 'Back ' + name + ' at ' + odds(best.price) + '.', detail: 'The conclave makes it ' + pct(best.chance) + ' and the price needs only ' + pct(1 / best.price) + ': about ' + perRon(best.value) + ', on average.' };
+  if (g === 'good') return { grade: 'fair', headline: name.charAt(0).toUpperCase() + name.slice(1) + ' looks a little underpriced, but the room is split.', detail: 'Value on paper (' + perRon(best.value) + '), yet not enough AIs stand behind it. A small bet at most.' };
+  if (g === 'fair') return { grade: g, headline: 'No real bet here. ' + name.charAt(0).toUpperCase() + name.slice(1) + ' is the fairest price.', detail: 'About ' + perRon(best.value) + '. Fine for fun; there is no edge either way.' };
+  return { grade: g, headline: 'Leave this match alone.', detail: 'Even the best price, ' + name + ' at ' + odds(best.price) + ', gives only ' + perRon(best.value) + ' on average.' };
 }
 
 function chair(match, picked, outcomes) {
@@ -240,7 +259,7 @@ export function ticketSitting(ticket, { state, insights = {}, matches = [], now 
   const units = [];
   for (const leg of ticket.selections) {
     const match = byId.get(String(leg.matchId));
-    const started = !match || Date.parse(match.commence_time) <= now;
+    const started = Date.parse(match ? match.commence_time : leg.matchDate) <= now;   // a later match may simply not be in the feed yet
     const outcome = leg.result === 'cancelled' ? 'cancelled' : legOutcome(leg);
     const side = legSide(leg, match);
     let live = null;
@@ -254,6 +273,7 @@ export function ticketSitting(ticket, { state, insights = {}, matches = [], now 
       market, chance: live?.chance ?? market ?? 1 / Number(leg.price), source: live ? 'conclave' : market != null ? 'market' : 'price',
       backers: live ? live.opinions.filter(o => o.vote > 0).sort((a, b) => b.weight - a.weight) : [],
       doubters: live ? live.opinions.filter(o => o.vote < 0).sort((a, b) => b.weight - a.weight) : [],
+      yes: live?.yes ?? 0, no: live?.no ?? 0, value: (live?.chance ?? market ?? 1 / Number(leg.price)) * Number(leg.price) - 1,
       verdict: live?.verdict || null, outcome, result: legResult(leg)?.score || null, started,
     };
     units.push(unit);
@@ -287,5 +307,26 @@ export function ticketSitting(ticket, { state, insights = {}, matches = [], now 
   if (weakest && ticket.status === 'pending') lines.push('Weakest link: ' + weakest.legs[0].title + ', ' + weakest.legs.map(l => l.pick).join(' + ') + ' at ' + pct(weakest.chance) + '.');
   const doubted = units.filter(u => u.doubters.length > u.backers.length);
   if (doubted.length) lines.push('The conclave doubts ' + doubted.map(u => u.pick).join(', ') + '.');
-  return { ticket, who, units, groups, odds, chance, before, value, weakest, chair: lines };
+  return { ticket, who, units, groups, odds, chance, before, value, weakest, chair: lines, ruling: ticketRuling(ticket, groups, units, before, odds, value) };
+}
+
+/** The chair's verdict on a ticket: good, fair, poor or bad, and the pick it would take out. */
+function ticketRuling(ticket, groups, units, before, odds, value) {
+  const g = grade(value), n = groups.length;
+  const settled = ['won', 'lost', 'void'].includes(ticket.status);
+  const lead = settled ? 'When it was placed, this was a ' + GRADE[g].toLowerCase() + '.' : GRADE[g] + '.';
+  const why = g === 'good' ? 'The conclave expects it to pay more than it costs: about ' + perRon(value) + '.'
+    : g === 'fair' ? 'You pay about what it is worth: ' + perRon(value) + '. No edge either way; fine for fun.'
+    : 'On average you get ' + perRon(value) + '.' + (n > 2 ? ' Every extra pick adds the bookmaker\u2019s margin again, and ' + n + ' picks add up.' : '');
+  // Which single pick, taken out, would help the most.
+  let cut = null;
+  if (!settled && n > 1) for (const grp of groups) {
+    if (grp.legs.some(l => l.started || l.outcome)) continue;
+    const without = (before / grp.chance) * (odds / grp.price) - 1;
+    if (without > value + 0.01 && (!cut || without > cut.without)) cut = { title: grp.legs[0].title, pick: grp.legs.map(l => l.pick).join(' + '), without };
+  }
+  const tip = cut ? 'If it were the chair\u2019s ticket: take out ' + cut.pick + ' (' + cut.title + '). Without it the ticket gives ' + perRon(cut.without) + '.' : null;
+  const against = units.filter(u => u.no > u.yes && u.no > 0);
+  const warn = !settled && against.length ? 'The room leans against ' + against.map(u => u.pick).join(', ') + '.' : null;
+  return { grade: g, headline: lead, detail: [why, warn, tip].filter(Boolean).join(' ') };
 }
