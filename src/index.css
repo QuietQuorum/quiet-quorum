@@ -690,3 +690,16 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .desk .conclave-choices button:enabled:hover {background:#262625;color:#fff;transform:none}
 .desk .conclave-choices button[aria-pressed=true] {background:#2b2b29;color:#fff;border-color:#e7e5e0}
 .desk .quiet-note input {margin:0}
+.conclave-ticket ol {display:grid;gap:.6rem}
+.conclave-ticket li[data-outcome] {display:grid;gap:.45rem;padding:.85rem 1rem;border:1px solid #2e2e2c;border-radius:.8rem;background:#1a1a19}
+.conclave-ticket li[data-outcome=won] {border-color:#2f5a3a} .conclave-ticket li[data-outcome=lost] {border-color:#6a2f2f}
+.conclave-ticket .conclave-head h3 {font-size:1.05rem}
+.conclave-leg {font-size:.85rem;color:#aaa} .conclave-leg b {color:#eee;font-weight:600}
+.conclave-ticket ul {display:grid;gap:.35rem;font-size:.82rem;line-height:1.4;color:#bbb}
+.conclave-ticket li[data-vote] span {display:inline-block;min-width:3.8rem;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:#777}
+.conclave-ticket li[data-vote=for] span {color:#e7e5e0}
+.conclave-ticket li[data-vote] b {color:#eee;font-weight:600;margin-right:.3rem}
+.conclave-note {font-size:.78rem}
+.conclave-sum dl {display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;padding:1rem;border:1px solid #3a3a38;border-radius:.8rem}
+.conclave-sum dt {font-size:.68rem;color:#888;text-transform:uppercase;letter-spacing:.08em}
+.conclave-sum dd {font-size:1.15rem;font-variant-numeric:tabular-nums}

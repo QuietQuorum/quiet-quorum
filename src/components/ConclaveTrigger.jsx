@@ -19,12 +19,12 @@ export function repeated(text) {
  * (or, on a keyboard, just type it anywhere on the page), or the same match 5 times.
  * matchId / choices: the match(es) of this page, used when "conclave" is typed.
  */
-export default function ConclaveTrigger({ matchId, choices }) {
+export default function ConclaveTrigger({ matchId, choices, ticket }) {
   const [open, setOpen] = useState(null);       // null = closed, else { query } or { matchId }
   const [note, setNote] = useState('');
   const [said, setSaid] = useState({ text: '', times: 0 });
   const typed = useRef('');
-  const summon = () => setOpen(matchId || choices?.length ? { matchId: matchId || choices[0].id } : { query: '' });
+  const summon = () => setOpen(ticket ? { matchId: 'ticket' } : matchId || choices?.length ? { matchId: matchId || choices[0].id } : { query: '' });
   useEffect(() => {
     const onKey = e => {
       if (e.target.closest?.('input, textarea, select') || e.key.length !== 1) return;
@@ -53,6 +53,6 @@ export default function ConclaveTrigger({ matchId, choices }) {
       <input type="text" aria-label="Note" placeholder="…" autoComplete="off" value={note} onChange={e => onNote(e.target.value)} />
       <span aria-hidden="true">{'·'.repeat(said.times)}</span>
     </form>
-    {open && <Suspense fallback={null}><Conclave query={open.query} matchId={open.matchId} choices={choices} onClose={() => setOpen(null)} /></Suspense>}
+    {open && <Suspense fallback={null}><Conclave query={open.query} matchId={open.matchId} choices={choices} ticket={ticket} onClose={() => setOpen(null)} /></Suspense>}
   </>;
 }

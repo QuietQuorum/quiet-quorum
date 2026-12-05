@@ -28,3 +28,19 @@ test('every AI explains itself, and the three outcomes are voted on', () => {
   assert.equal(picked.nobody, false);
   assert.equal(picked.members.find(m => m.key === 'elo').why, null);
 });
+
+test('a whole ticket: every pick must win, the weakest link is named, a lost leg is blamed', async () => {
+  const { ticketSitting } = await import('./conclave.js');
+  const insight = { elo: { home: 0.2, draw: 0.22, away: 0.58 }, poisson: { home: 0.16, draw: 0.22, away: 0.62 } };
+  const ticket = { source: 'ai', strategy: 'favorites', status: 'pending', stake: 2, totalOdds: 3.74, potentialReturn: 7.48, selections: [
+    { matchId: 'm1', matchTitle: 'Bologna vs AS Roma', selection: 'AS Roma', side: 'away', market: 'h2h', price: 1.87, matchDate: match.commence_time },
+    { matchId: 'x9', matchTitle: 'Old vs Game', selection: 'Old', price: 2, marketProbability: 0.45, matchDate: '2026-12-01T18:00Z' } ] };
+  const r = ticketSitting(ticket, { state: { ais: {}, tickets: [] }, insights: { m1: insight }, matches: [match], now: NOW });
+  assert.equal(r.units[0].source, 'conclave');
+  assert.equal(r.units[1].source, 'market');
+  assert.ok(Math.abs(r.before - r.units[0].chance * 0.45) < 1e-9);
+  assert.match(r.chair.join(' '), /Every pick must win/);
+  const lost = ticketSitting({ ...ticket, status: 'lost', selections: [{ ...ticket.selections[1], result: '0–1' }] },
+    { state: { ais: {}, tickets: [] }, matches: [], now: NOW, legOutcome: () => 'lost' });
+  assert.match(lost.chair.join(' '), /Old vs Game \(Old, 0-1\) let it down/);
+});

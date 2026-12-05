@@ -5,6 +5,7 @@ import Overlay from './Overlay';
 import { useBetContext } from '../context/BetContext';
 import { SPRING } from '../services/motion';
 import { AIS } from '../services/aiCatalog';
+import { legOutcome } from '../services/betAnalysis';
 
 const SEATS = Object.keys(AIS);
 const EASE = [0.76, 0, 0.24, 1];
@@ -39,11 +40,11 @@ function Opening({ title, phase, onDone }) {
   </div>;
 }
 
-const pct = v => Math.round(v * 100) + '%';
+const pct = v => (v < 0.1 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%';
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 
 /** The conclave sits on one match (hidden: opened from the Analytics page). */
-export default function Conclave({ query, matchId, choices, onClose }) {
+export default function Conclave({ query, matchId, choices, ticket, onClose }) {
   const { account, oddsFeed } = useBetContext();
   const [lib, setLib] = useState(null);
   const [text, setText] = useState(query || '');
@@ -59,8 +60,14 @@ export default function Conclave({ query, matchId, choices, onClose }) {
     return () => { clearTimeout(timer); window.removeEventListener('keydown', skip); };
   }, [phase]);
   useEffect(() => { import('../services/conclave').then(setLib).catch(e => setError(e.message)); }, []);
-  const match = useMemo(() => pickId ? (oddsFeed.matches || []).find(m => String(m.id) === String(pickId)) || null
-    : lib && text ? lib.findMatch(text, oddsFeed.matches || []) : null, [lib, text, pickId, oddsFeed.matches]);
+  const whole = pickId === 'ticket' && ticket;
+  const match = useMemo(() => whole ? null : pickId ? (oddsFeed.matches || []).find(m => String(m.id) === String(pickId)) || null
+    : lib && text ? lib.findMatch(text, oddsFeed.matches || []) : null, [lib, text, pickId, whole, oddsFeed.matches]);
+  const board = useMemo(() => {
+    if (!lib || !whole) return null;
+    try { return lib.ticketSitting(ticket, { state: account, insights: oddsFeed.insights || {}, matches: oddsFeed.matches || [], legOutcome }); } catch (e) { return { failed: e.message }; }
+  }, [lib, whole, ticket, account, oddsFeed.matches, oddsFeed.insights]);
+  const ticketTitle = ticket ? (ticket.source === 'manual' ? 'Your ticket' : (AIS[ticket.strategy]?.name || ticket.strategy) + '’s ticket') : '';
   const sitting = useMemo(() => {
     if (!lib || !match) return null;
     try { return lib.conclave(match, { state: account, insight: oddsFeed.insights?.[match.id] }); } catch (e) { return { failed: e.message }; }
@@ -73,18 +80,35 @@ export default function Conclave({ query, matchId, choices, onClose }) {
         transition={{ ...SPRING, delay: phase === 'doors' ? 0.15 : 0 }} className="craft-panel conclave">
         <header>
           <div><h2>The conclave sits.</h2>
-            <p>{sitting && !sitting.failed ? sitting.match.home_team + ' vs ' + sitting.match.away_team + ' · ' + (sitting.match.sport_title || '') + ' · ' + when(sitting.match.commence_time) : 'Name a match and every AI will speak.'}</p></div>
+            <p>{whole ? ticketTitle + ' · ' + new Set(ticket.selections.map(l => l.matchId)).size + ' matches at ' + Number(ticket.totalOdds).toFixed(2) : sitting && !sitting.failed ? sitting.match.home_team + ' vs ' + sitting.match.away_team + ' · ' + (sitting.match.sport_title || '') + ' · ' + when(sitting.match.commence_time) : 'Name a match and every AI will speak.'}</p></div>
           <button type="button" aria-label="Close the conclave" className="craft-close" onClick={onClose}><X size={20} /></button>
         </header>
         <div className="craft-body">
-          <label className="conclave-ask">Which match?
-            <input type="text" value={text} autoFocus={!query && !pickId} placeholder={pickId && match ? match.home_team + ' ' + match.away_team : 'e.g. Roma Bologna'} onChange={e => { setText(e.target.value); setPickId(null); }} /></label>
-          {choices?.length > 1 && <div className="conclave-choices" role="group" aria-label="Matches on this ticket">{choices.map(c =>
+          {!whole && <label className="conclave-ask">Which match?
+            <input type="text" value={text} autoFocus={!query && !pickId} placeholder={pickId && match ? match.home_team + ' ' + match.away_team : 'e.g. Roma Bologna'} onChange={e => { setText(e.target.value); setPickId(null); }} /></label>}
+          {(ticket || choices?.length > 1) && <div className="conclave-choices" role="group" aria-label="Matches on this ticket">{[...(ticket ? [{ id: 'ticket', title: 'Whole ticket' }] : []), ...(choices || [])].map(c =>
             <button type="button" key={c.id} aria-pressed={String(pickId) === c.id} onClick={() => { setPickId(c.id); setText(''); }}>{c.title}</button>)}</div>}
-          {(error || sitting?.failed) && <p className="craft-empty">The conclave could not sit: {error || sitting.failed}</p>}
+          {(error || sitting?.failed || board?.failed) && <p className="craft-empty">The conclave could not sit: {error || sitting?.failed || board.failed}</p>}
+          {board && !board.failed && <>
+            <section className="conclave-chair">{board.chair.map((line, i) => <p key={i}><b>{i === 0 ? 'Chair' : ''}</b>{line}</p>)}</section>
+            <section className="conclave-ticket"><ol>{board.units.map((u, i) => <li key={i} data-outcome={u.outcome || (u.started ? 'started' : 'open')}>
+              <div className="conclave-head"><h3>{u.title}</h3><strong>{u.price.toFixed(2)}</strong></div>
+              <p className="conclave-leg"><b>{u.pick}</b>{u.builderId ? ' · Bet Builder' : ''} · {u.source === 'conclave' ? 'conclave ' : u.source === 'market' ? 'market ' : 'price says '}{pct(u.chance)}
+                {' · '}{u.outcome === 'won' ? 'won' + (u.result ? ' ' + u.result : '') : u.outcome === 'lost' ? 'lost' + (u.result ? ' ' + u.result : '') : u.outcome === 'cancelled' ? 'cancelled, counts at 1.00' : u.started ? 'started or played' : 'to come, ' + when(u.kickoff)}</p>
+              {(u.backers[0] || u.doubters[0]) && <ul>{u.backers[0] && <li data-vote="for"><span>For</span><b>{u.backers[0].name}</b> {u.backers[0].why}{u.backers.length > 1 ? ' (+' + (u.backers.length - 1) + ' more)' : ''}</li>}
+                {u.doubters[0] && <li data-vote="against"><span>Against</span><b>{u.doubters[0].name}</b> {u.doubters[0].why}{u.doubters.length > 1 ? ' (+' + (u.doubters.length - 1) + ' more)' : ''}</li>}</ul>}
+              {u.source !== 'conclave' && !u.started && <p className="muted conclave-note">No AI votes on this kind of pick, so the market speaks for it.</p>}
+            </li>)}</ol></section>
+            <section className="conclave-sum"><dl>
+              <div><dt>Ticket odds</dt><dd>{board.odds.toFixed(2)}</dd></div>
+              <div><dt>All win</dt><dd><b>{pct(board.before)}</b></dd></div>
+              <div><dt>Price needs</dt><dd>{pct(1 / board.odds)}</dd></div>
+              <div><dt>Back per 1 RON</dt><dd>{(1 + board.value).toFixed(2)}</dd></div>
+            </dl></section>
+          </>}
           {!lib && !error && <p className="muted">The AIs are taking their seats…</p>}
           {lib && text.trim().length > 2 && !pickId && !match && <p className="craft-empty">No upcoming match by that name. The dashboard knows the games of the next three days or so.</p>}
-          {pickId && !match && <p className="craft-empty">This match is no longer in the feed: it has started or been played. The conclave only sits on matches still to come.</p>}
+          {pickId && !whole && !match && <p className="craft-empty">This match is no longer in the feed: it has started or been played. The conclave only sits on matches still to come.</p>}
           {sitting && !sitting.failed && <>
             <section className="conclave-chair">{sitting.chair.map((line, i) => <p key={i}><b>{i === 0 ? 'Chair' : ''}</b>{line}</p>)}</section>
 
@@ -114,7 +138,7 @@ export default function Conclave({ query, matchId, choices, onClose }) {
         <footer><small>Reasons rebuilt from each AI’s main rules. The engine also has limits on money, open tickets and ticket size. Muted AIs explain themselves but do not vote.</small></footer>
       </motion.div>
       <AnimatePresence>{phase !== 'done' && <Opening key="opening" phase={phase} onDone={() => setPhase(phase === 'ring' ? 'doors' : 'done')}
-        title={sitting && !sitting.failed ? sitting.match.home_team + ' vs ' + sitting.match.away_team : query} />}</AnimatePresence>
+        title={whole ? ticketTitle : sitting && !sitting.failed ? sitting.match.home_team + ' vs ' + sitting.match.away_team : query} />}</AnimatePresence>
     </div>
   </Overlay>;
 }

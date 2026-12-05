@@ -10,7 +10,7 @@ import { readOptions } from '../../server/ai/strategies.js';
 import { weights } from '../../server/council.js';
 import { REBORN, PLUS, rebornMatchAllowed, rebornTable } from '../../server/ai/reborn.js';
 
-const pct = v => Math.round(v * 100) + '%';
+const pct = v => (v < 0.1 ? (v * 100).toFixed(1) : Math.round(v * 100)) + '%';
 const odds = v => Number(v).toFixed(2);
 const SIDES = ['home', 'draw', 'away'];
 
@@ -214,4 +214,78 @@ function chair(match, picked, outcomes) {
       ' At ' + odds(draw.price) + ' the draw ' + (draw.value >= 0 ? 'pays a little more than it should.' : 'pays ' + Math.round(-draw.value * 100) + '% less than it should, on average.'));
   }
   return lines;
+}
+
+/* ------------------------------------------------------- a whole ticket --- */
+
+const legSide = (leg, match) => leg.side && (!leg.market || leg.market === 'h2h') ? leg.side
+  : leg.selection === 'Draw' ? 'draw' : match && leg.selection === match.home_team ? 'home' : match && leg.selection === match.away_team ? 'away'
+  : leg.teams && leg.selection === leg.teams[0] ? 'home' : leg.teams && leg.selection === leg.teams[1] ? 'away' : null;
+
+function legResult(leg, status) {
+  if (leg.result === 'cancelled') return 'cancelled';
+  const m = String(leg.result || '').match(/(\d+)\D+(\d+)/);
+  if (!m) return null;
+  return { score: m[1] + '-' + m[2] };
+}
+
+/**
+ * The conclave on a whole ticket: every match on it, the conclave's chance for each pick
+ * (its own vote while the match is still to come, else the market's fair chance stored
+ * when the ticket was placed), the weakest link, and what the ticket is worth.
+ * legOutcome: (leg) => 'won' | 'lost' | null, passed in so this file stays small.
+ */
+export function ticketSitting(ticket, { state, insights = {}, matches = [], now = Date.now(), legOutcome = () => null }) {
+  const byId = new Map(matches.map(m => [String(m.id), m]));
+  const units = [];
+  for (const leg of ticket.selections) {
+    const match = byId.get(String(leg.matchId));
+    const started = !match || Date.parse(match.commence_time) <= now;
+    const outcome = leg.result === 'cancelled' ? 'cancelled' : legOutcome(leg);
+    const side = legSide(leg, match);
+    let live = null;
+    if (match && !started && side && (!leg.market || leg.market === 'h2h')) {
+      try { live = conclave(match, { state, insight: insights[match.id], now }).outcomes.find(o => o.side === side) || null; } catch { live = null; }
+    }
+    const market = live?.fair ?? leg.marketProbability ?? leg.referenceProbability ?? null;
+    const unit = {
+      matchId: String(leg.matchId), title: leg.matchTitle || (leg.teams || []).join(' vs '), pick: leg.selection, price: Number(leg.price),
+      builderId: leg.builderId || null, builderPrice: leg.builderPrice || null, kickoff: leg.matchDate,
+      market, chance: live?.chance ?? market ?? 1 / Number(leg.price), source: live ? 'conclave' : market != null ? 'market' : 'price',
+      backers: live ? live.opinions.filter(o => o.vote > 0).sort((a, b) => b.weight - a.weight) : [],
+      doubters: live ? live.opinions.filter(o => o.vote < 0).sort((a, b) => b.weight - a.weight) : [],
+      verdict: live?.verdict || null, outcome, result: legResult(leg)?.score || null, started,
+    };
+    units.push(unit);
+  }
+  // A Bet Builder counts as one bet at its own price (the legs of one match are not independent).
+  const groups = [];
+  for (const u of units) {
+    if (!u.builderId) { groups.push({ legs: [u], price: u.price, chance: u.chance }); continue; }
+    let g = groups.find(x => x.builderId === u.builderId);
+    if (!g) { g = { builderId: u.builderId, legs: [], price: Number(u.builderPrice) || 1, chance: Math.min(1, 1.05 / (Number(u.builderPrice) || 1)) }; groups.push(g); }
+    g.legs.push(u);
+  }
+  const odds = Number(ticket.totalOdds) || groups.reduce((p, g) => p * g.price, 1);
+  const open = groups.filter(g => !g.legs.some(l => l.outcome === 'won' || l.outcome === 'lost' || l.outcome === 'cancelled'));
+  const chance = groups.reduce((p, g) => p * (g.legs.some(l => l.outcome === 'lost') ? 0 : g.legs.every(l => l.outcome === 'won' || l.outcome === 'cancelled') ? 1 : g.chance), 1);
+  const before = groups.reduce((p, g) => p * g.chance, 1);
+  const value = before * odds - 1;
+  const weakest = [...groups].filter(g => !g.legs.some(l => l.outcome || l.started)).sort((a, b) => a.chance - b.chance)[0] || null;
+  const failed = units.filter(u => u.outcome === 'lost');
+  const who = ticket.source === 'manual' ? 'You' : AIS[ticket.strategy]?.name || ticket.strategy;
+  const n = groups.length;
+  const lines = [];
+  lines.push(who + (ticket.source === 'manual' ? ' placed' : ' placed') + ' this ticket: ' + n + (n === 1 ? ' pick' : ' picks') + ' at ' + odds.toFixed(2) + ', ' + Number(ticket.stake).toFixed(2) + ' RON to win ' + Number(ticket.potentialReturn).toFixed(2) + ' RON.');
+  lines.push((n > 1 ? 'Every pick must win. Together that is about ' : 'Its chance is about ') + pct(before) + ', roughly 1 in ' + Math.max(1, Math.round(1 / before)) +
+    '. The price needs ' + pct(1 / odds) + ', so ' + (value >= 0 ? 'on average it pays ' + Math.round(value * 100) + '% more than it costs.' : 'on average it gives back ' + (1 + value).toFixed(2) + ' RON for every 1 RON staked.'));
+  if (ticket.status === 'won') lines.push('It won. ' + (before < 0.25 ? 'Against the odds: the conclave tips its hat.' : 'As it should, more often than not.'));
+  else if (ticket.status === 'lost') lines.push('It lost' + (failed.length ? ': ' + failed.map(f => f.title + ' (' + f.pick + (f.result ? ', ' + f.result : '') + ')').join(' and ') + ' let it down.' : '.'));
+  else if (ticket.status === 'void') lines.push('It was refunded.');
+  else if (units.some(u => u.started && !u.outcome)) lines.push('Some matches have started or been played; their results count once the whole ticket settles.');
+  else if (open.length < n) lines.push(n - open.length + ' of ' + n + ' decided so far; the chance of the whole ticket from here is ' + pct(chance) + '.');
+  if (weakest && ticket.status === 'pending') lines.push('Weakest link: ' + weakest.legs[0].title + ', ' + weakest.legs.map(l => l.pick).join(' + ') + ' at ' + pct(weakest.chance) + '.');
+  const doubted = units.filter(u => u.doubters.length > u.backers.length);
+  if (doubted.length) lines.push('The conclave doubts ' + doubted.map(u => u.pick).join(', ') + '.');
+  return { ticket, who, units, groups, odds, chance, before, value, weakest, chair: lines };
 }
