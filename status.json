@@ -1,0 +1,108 @@
+{
+ "lastPass": "2026-12-05T17:12:42.851Z",
+ "fixtures": 324,
+ "models": "ready",
+ "notifications": true,
+ "council": true,
+ "test": {
+  "id": "month-1",
+  "days": 30,
+  "start": 1795089492810,
+  "end": 1797681492810,
+  "lastWeekly": 1796300332913,
+  "finished": false
+ },
+ "feedError": null,
+ "ais": {
+  "favorites": {
+   "open": 6,
+   "settled": 44,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "price": {
+   "open": 3,
+   "settled": 15,
+   "placedLast24h": 3,
+   "enabled": true
+  },
+  "slips": {
+   "open": 0,
+   "settled": 24,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "elo": {
+   "open": 15,
+   "settled": 181,
+   "placedLast24h": 11,
+   "enabled": true
+  },
+  "poisson": {
+   "open": 18,
+   "settled": 215,
+   "placedLast24h": 14,
+   "enabled": true
+  },
+  "manual": {
+   "open": 0,
+   "settled": 5,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "favSingles": {
+   "open": 5,
+   "settled": 54,
+   "placedLast24h": 4,
+   "enabled": true
+  },
+  "sharpSingles": {
+   "open": 13,
+   "settled": 59,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "slipsScaled": {
+   "open": 5,
+   "settled": 41,
+   "placedLast24h": 4,
+   "enabled": true
+  },
+  "reborn": {
+   "open": 2,
+   "settled": 3,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "rebornScaled": {
+   "open": 1,
+   "settled": 3,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "rebornPlus": {
+   "open": 2,
+   "settled": 3,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "skeptic": {
+   "open": 9,
+   "settled": 18,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "unhinged": {
+   "open": 2,
+   "settled": 5,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "tester": {
+   "open": 0,
+   "settled": 2,
+   "placedLast24h": 0,
+   "enabled": true
+  }
+ }
+}
