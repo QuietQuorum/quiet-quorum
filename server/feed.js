@@ -202,6 +202,12 @@ export function getMatches({ force = false, maxAge = 60000 } = {}) {
 const TSDB_DAY = day => 'https://www.thesportsdb.com/api/v1/json/123/eventsday.php?l=4691&d=' + day;
 export const isTsdb = id => String(id).startsWith('tsdb-');
 
+/** ESPN's match summary (line-ups, each team's last five games), for the scouts. Not for TheSportsDB games. */
+export async function getSummary(id) {
+  if (isTsdb(id)) return null;
+  return getJson(ESPN + 'all/summary?event=' + encodeURIComponent(id));
+}
+
 function parseTsdb(e) {
   const time = Date.parse(String(e.strTimestamp || '').replace(/(\d)$/, '$1Z'));
   if (!e.idEvent || !e.strHomeTeam || !e.strAwayTeam || !Number.isFinite(time)) return null;

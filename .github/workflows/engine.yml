@@ -48,6 +48,7 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           COUNCIL_CODE: ${{ secrets.COUNCIL_CODE }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           NTFY_CLICK: https://quietquorum.github.io/quiet-quorum/
           DATA_DIR: engine-data
           TEST_PERIOD: '1'

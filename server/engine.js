@@ -16,7 +16,13 @@ import { testTick } from './testPeriod.js';
 import { applyTopUps } from './topups.js';
 import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
+import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
+import { postMortem, recordPrices, scoutLineups, scoutReport, scoutState } from './scouts.js';
+import LAB from './ai/signals.json' with { type: 'json' };
 import { backup, readJson, writeJson } from './store.js';
+
+// Tickets of the two hidden councils: never on the normal dashboard or in the normal notifications.
+const HIDDEN = new Set(['council', 'daily']);
 
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const SCAN_EVERY = 5 * MINUTE;
@@ -65,7 +71,11 @@ export function councilData(now = Date.now()) {
     r.settled++; if (t.status === 'won') r.won++;
     week.set(t.strategy, r);
   }
-  return { council: state.council || null, aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
+  const scouts = scoutState(state), daily = dailyState(state);
+  return { daily: { deposit: daily.deposit, meetings: daily.meetings.slice(0, 14), chairReady: Boolean(config.groqKey), ai: { day: daily.ai.day, calls: daily.ai.calls, lastError: daily.ai.lastError || null },
+      tickets: state.tickets.filter(t => t.source === 'daily') },
+    scouts: { postmortems: scouts.postmortems, ledger: scouts.ledger, lab: LAB },
+    council: state.council || null, aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
     tickets: state.tickets.filter(t => t.source === 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })) };
 }
 
@@ -74,7 +84,7 @@ export function publicState() {
   return {
     ais: Object.fromEntries(Object.entries(state.ais).map(([key, v]) =>
       [key, { season: v.season, deposit: v.deposit, enabled: v.enabled, lastScan: v.lastScan, note: v.note, topUps: v.topUps }])),
-    tickets: state.tickets.filter(t => t.source !== 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })),
+    tickets: state.tickets.filter(t => !HIDDEN.has(t.source)).map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })),
     settings: state.settings,
     copyLog: state.copyLog || [],
     engine: engineStatus(),
@@ -90,8 +100,14 @@ export function publicState() {
  * expected goals, a 6x6 score matrix and derived markets, and recent form.
  */
 export function matchInsights(matches) {
-  if (!models) return {};
   const out = {};
+  // The scouts' report, also for matches without model numbers.
+  for (const m of matches) {
+    if (Date.parse(m.commence_time) < Date.now() - 3 * HOUR) continue;
+    const scout = scoutReport(state, m);
+    if (scout.move || scout.lineup || scout.rest) out[m.id] = { scout };
+  }
+  if (!models) return out;
   const r4 = v => Math.round(v * 10000) / 10000;
   const names = new Map(matches.flatMap(m => [[m.homeId, m.home_team], [m.awayId, m.away_team]]));
   const form = id => (models.form.get(id) || []).map(g => ({ ...g, opp: names.get(g.opp) || null,
@@ -100,7 +116,7 @@ export function matchInsights(matches) {
     if (Date.parse(m.commence_time) < Date.now() - 3 * HOUR || !m.homeId) continue;
     const p = predict(models, m);
     if (!p) continue;
-    const ins = { form: { home: form(m.homeId), away: form(m.awayId) } };
+    const ins = { ...out[m.id], form: { home: form(m.homeId), away: form(m.awayId) } };
     // What the conclave needs to rebuild REBORN's form check in the browser: last 5 overall and at this venue (no friendlies, max 100 days old).
     const recent = list => (list || []).filter(g => Date.now() - g.date <= 100 * DAY);
     const sum = list => { const g = recent(list); return { n: g.length, won: g.filter(x => x.gf > x.ga).length, diff: g.reduce((t, x) => t + x.gf - x.ga, 0),
@@ -293,10 +309,27 @@ export async function tick({ force = false } = {}) {
         if (met.length) { log.info('The council placed ' + met.length + ' ticket(s)'); councilNews.push('The AI council has met and placed its bet for this week. Open the council page to see the picks and the discussion.'); }
       } catch (error) { log.error('Council failed: ' + error.stack); }
     }
+    // The scouts and the daily council (hidden; see scouts.js and daily.js). They run after the test period too.
+    try {
+      recordPrices(state, matches, { now: Date.now(), models });
+      const daily = dailyState(state);
+      const first = daily.meetings.slice(0, 2).flatMap(m => m.picks.filter(p => !p.final).map(p => p.matchId));
+      await scoutLineups(state, matches, { now: Date.now(), first });
+      const ctx = { now: Date.now(), matches, models, standings, tips: readTips(), readOptions };
+      if (models) await holdDaily(state, ctx);
+      const bets = await finalChecks(state, { ...ctx, now: Date.now() });
+      if (bets.length) {
+        log.info('The daily council placed ' + bets.length + ' bet(s)');
+        const today = new Date().toISOString().slice(0, 10);
+        if (daily.notified !== today) { daily.notified = today; councilNews.push('The daily council placed its first bets of the day. Details on the council page.'); }
+      }
+      await dailyResults(state, Date.now());
+      await postMortem(state, { now: Date.now() });
+    } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
   } finally {
     // Council tickets stay out of the normal notifications. Their own message says only that
     // something happened (ntfy is not encrypted): picks and amounts stay on the council page.
-    await notifyChanges({ placed, settled: settled.filter(t => t.source !== 'council'), state, now: Date.now() });
+    await notifyChanges({ placed, settled: settled.filter(t => !HIDDEN.has(t.source)), state, now: Date.now() });
     for (const t of settled.filter(t => t.source === 'council')) councilNews.push('The council ticket ' + (t.status === 'won' ? 'WON' : t.status === 'lost' ? 'lost' : 'was refunded') + '. Details on the council page.');
     for (const body of councilNews) await sendReport('AI council', body).catch(() => {});
     state.engine.lastTick = Date.now();

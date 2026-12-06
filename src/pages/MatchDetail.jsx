@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import ConclaveTrigger from '../components/ConclaveTrigger';
+import ScoutReport from '../components/ScoutReport';
 import { useBetContext } from '../context/BetContext';
 import { AIS } from '../services/aiCatalog';
 import { tableRows } from '../services/standings';
@@ -92,7 +93,7 @@ export default function MatchDetail() {
             <td><Prob v={e?.[sides[i]]} /></td><td><Prob v={p?.[sides[i]]} /></td><td><Prob v={blend} /></td><td className={cls(ev)}>{signed(ev)}</td></tr>;
         })}</tbody>
       </table></div>
-      {!insight && <p className="muted">No model numbers for this match (teams without enough recent results).</p>}
+      {!insight?.elo && !insight?.poisson && <p className="muted">No model numbers for this match (teams without enough recent results).</p>}
     </Reveal>
 
     {p && <Reveal>
@@ -127,6 +128,8 @@ export default function MatchDetail() {
       <h2>Recent form</h2>
       <div className="form-cols"><div><h3>{match.home_team}</h3><Form games={insight.form.home} /></div><div><h3>{match.away_team}</h3><Form games={insight.form.away} /></div></div>
     </Reveal>}
+
+    <ScoutReport match={match} scout={insight?.scout} />
 
     <Reveal>
       <h2>All prices</h2>

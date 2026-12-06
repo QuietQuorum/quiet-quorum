@@ -82,7 +82,7 @@ const sideName = (m, side) => side === 'home' ? m.home_team : m.away_team;
  * One AI's view of one pick: { vote: 1 (for), -1 (against) or 0 (no view), why }.
  * Built from the same numbers each AI uses for its own bets.
  */
-function opinion(key, c, ctx) {
+export function opinion(key, c, ctx) {
   const { match, side, price, fair, prices } = c;
   const team = sideName(match, side);
   const model = ctx.model(match);
@@ -130,11 +130,11 @@ function opinion(key, c, ctx) {
 }
 
 /** The home or away wins in the next `days` worth discussing, with the market chance and every bookmaker price. */
-function candidates(matches, { now, readOptions }) {
+export function candidates(matches, { now, readOptions }, rule = { from: now + HOUR, to: now + COUNCIL.days * DAY, minPrice: COUNCIL.minPrice, maxPrice: COUNCIL.maxPrice }) {
   const out = [];
   for (const match of matches) {
     const kickoff = Date.parse(match.commence_time);
-    if (match.archived || !(kickoff > now + HOUR && kickoff <= now + COUNCIL.days * DAY)) continue;
+    if (match.archived || !(kickoff > rule.from && kickoff <= rule.to)) continue;
     if (match.statusName && match.statusName !== 'STATUS_SCHEDULED') continue;
     const options = readOptions(match, now, { includeExtra: true }).filter(o => o.market === 'h2h' && o.side !== 'draw');
     for (const side of ['home', 'away']) {
@@ -142,7 +142,7 @@ function candidates(matches, { now, readOptions }) {
       if (!mine.length) continue;
       const main = mine.filter(o => !/exchange/i.test(o.bookmaker)).sort((a, b) => b.price - a.price)[0] || mine[0];
       const fair = mine.reduce((s, o) => s + o.fair, 0) / mine.length;
-      if (main.price < COUNCIL.minPrice || main.price > COUNCIL.maxPrice) continue;
+      if (main.price < rule.minPrice || main.price > rule.maxPrice) continue;
       out.push({ match, side, price: main.price, bookmaker: main.bookmaker, fair, prices: mine.map(o => o.price) });
     }
   }
@@ -174,6 +174,17 @@ function jointTicket(picks) {
  * ticket withdrawn). Returns the new council tickets, already added to state.tickets.
  * ctx: { now, matches (next days), models, standings, tips, readOptions }
  */
+/** Elo and Poisson home/away chances for the opinions. */
+export function modelView(models) {
+  return match => {
+    const p = predict(models, match);
+    if (!p) return null;
+    let poisson = null;
+    if (p.poisson) { const m = p.poisson.matrix; let home = 0, away = 0; m.forEach((row, i) => row.forEach((v, j) => { if (i > j) home += v; else if (j > i) away += v; })); poisson = { home, away }; }
+    return { elo: p.elo, poisson };
+  };
+}
+
 export function holdCouncil(state, ctx) {
   const week = weekOf(ctx.now);
   state.council ||= { deposit: COUNCIL.deposit, meetings: [] };

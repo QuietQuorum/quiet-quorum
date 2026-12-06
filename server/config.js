@@ -31,6 +31,9 @@ export const config = {
   trustProxy: env.TRUST_PROXY === 'cloudflare' ? 'cloudflare' : bool(env.TRUST_PROXY, false),
   sessionDays: Number(env.SESSION_DAYS) || 7,
   oddsApiKey: env.ODDS_API_KEY || '',
+  // Free Groq key (GROQ_API_KEY secret): the daily council's chair thinks with it. Without it the chair follows fixed rules.
+  groqKey: env.GROQ_API_KEY || '',
+  groqModel: env.GROQ_MODEL || 'openai/gpt-oss-120b',
   // Free plan: 500 requests a month. Two leagues every 3 hours = 2 × 8 × 30 = 480.
   oddsApiSports: (env.ODDS_API_SPORTS || 'soccer_epl,soccer_spain_la_liga').split(',').map(s => s.trim()).filter(Boolean),
   oddsApiIntervalMinutes: Number(env.ODDS_API_INTERVAL_MINUTES) || 180,

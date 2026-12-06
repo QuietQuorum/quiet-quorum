@@ -1,0 +1,84 @@
+{
+ "generatedAt": "2026-12-06T21:44:41.534Z",
+ "seasons": "1213–2627",
+ "note": "Favourite = the side with 50%+ at the closing sharp price (Pinnacle; Betfair Exchange from 2025/26). z = (wins - closing expectation) / standard deviation: beyond ±2 the price missed something.",
+ "signals": [
+  {
+   "key": "all",
+   "label": "Every favourite (50%+ at the close)",
+   "n": 24555,
+   "won": 16121,
+   "closeExpected": 15759.282,
+   "openExpected": 15568.534,
+   "z": 4.928,
+   "roiB365": -0.013,
+   "roiBest": 0.027
+  },
+  {
+   "key": "none",
+   "label": "Favourites with no warning",
+   "n": 21431,
+   "won": 14139,
+   "closeExpected": 13850.368,
+   "openExpected": 13522.146,
+   "z": 4.225,
+   "roiB365": -0.004,
+   "roiBest": 0.036
+  },
+  {
+   "key": "drift",
+   "label": "The favourite drifted: chance down 3+ points from the opening price",
+   "n": 2859,
+   "won": 1802,
+   "closeExpected": 1736.747,
+   "openExpected": 1878.301,
+   "z": 2.534,
+   "roiB365": -0.083,
+   "roiBest": -0.047
+  },
+  {
+   "key": "drift6",
+   "label": "The favourite drifted 6+ points",
+   "n": 631,
+   "won": 378,
+   "closeExpected": 373.559,
+   "openExpected": 422.205,
+   "z": 0.363,
+   "roiB365": -0.145,
+   "roiBest": -0.11
+  },
+  {
+   "key": "steam",
+   "label": "Money on the underdog: its chance up 3+ points",
+   "n": 986,
+   "won": 579,
+   "closeExpected": 571.617,
+   "openExpected": 632.829,
+   "z": 0.48,
+   "roiB365": -0.128,
+   "roiBest": -0.091
+  },
+  {
+   "key": "shortened",
+   "label": "The favourite shortened 3+ points",
+   "n": 5441,
+   "won": 3542,
+   "closeExpected": 3467.826,
+   "openExpected": 3177.421,
+   "z": 2.139,
+   "roiB365": 0.055,
+   "roiBest": 0.1
+  },
+  {
+   "key": "rest",
+   "label": "The favourite had 3.5 days of rest or less, 2+ days less than the opponent (league games only)",
+   "n": 258,
+   "won": 181,
+   "closeExpected": 169.371,
+   "openExpected": 167.246,
+   "z": 1.565,
+   "roiB365": 0.029,
+   "roiBest": 0.071
+  }
+ ]
+}

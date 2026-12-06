@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { STATIC, listCouncilFilms, loadCouncil, openCouncilFilm } from '../services/api';
 import { AIS } from '../services/aiCatalog';
+import DailyCouncil from '../components/DailyCouncil';
+import PostMortem from '../components/PostMortem';
 
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 const pct = v => Math.round(v * 100) + '%';
@@ -61,13 +63,19 @@ export default function Council() {
 
   const meetings = data?.council?.meetings || [];
   const [index, setIndex] = useState(0);
+  const [tab, setTab] = useState('daily');
   const meeting = meetings[index];
   const w = data && wallet(data);
   const byId = new Map((data?.tickets || []).map(t => [t.id, t]));
 
   return <div className="desk council">
-    <header><h1>The AI<br/><em>council.</em></h1><div><p>Once a week every AI gives its view on the week’s favourites. Families count equally, so five versions of one idea cannot outvote the rest. The council then bets together from its own hidden wallet.</p></div></header>
+    <header><h1>The AI<br/><em>council.</em></h1><div><p>Every morning the AIs vote, the scouts report and the chair weighs it all; just before kick-off the line-ups and the price are checked again, and only then does the council bet. Once a week they also hold the big meeting. Families count equally, so five versions of one idea cannot outvote the rest.</p></div></header>
     {!data ? (loading ? <p className="muted">Loading…</p> : error ? <p className="status-lost">{error}</p> : <Unlock onOpen={setData} />) : <>
+      <div className="council-tabs" role="tablist">{[['daily', 'Daily sitting'], ['post', 'Post-mortem'], ['week', 'Weekly meeting']].map(([k, label]) =>
+        <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>)}</div>
+      {tab === 'daily' && <DailyCouncil daily={data.daily} />}
+      {tab === 'post' && <PostMortem scouts={data.scouts} />}
+      {tab === 'week' && <>
       <section className="council-wallet" aria-label="Council wallet">
         <div><span>Balance</span><b>{money(w.balance)}</b></div>
         <div><span>Profit</span><b className={w.profit > 0 ? 'status-won' : w.profit < 0 ? 'status-lost' : ''}>{(w.profit > 0 ? '+' : '') + money(w.profit)}</b></div>
@@ -117,6 +125,7 @@ export default function Council() {
             </tr>)}</tbody>
           </table></div>
         </section>
+      </>}
       </>}
     </>}
   </div>;
