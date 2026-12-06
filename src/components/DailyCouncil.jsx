@@ -87,6 +87,7 @@ export default function DailyCouncil({ daily }) {
     </section>
     {!daily.chairReady && <p className="muted">Add a free Groq key as the GROQ_API_KEY secret and the chair writes the debate and decides itself. Until then it follows fixed rules.</p>}
     {daily.ai?.lastError && <p className="muted">Last problem with the thinking chair: {daily.ai.lastError}</p>}
+    {daily.chairReady && daily.ai?.calls > 0 && <p className="muted">The chair used {daily.ai.calls} of its 80 daily questions{daily.ai.tokens ? ' (' + daily.ai.tokens.toLocaleString() + ' tokens)' : ''} on {daily.ai.day}.</p>}
     {!meeting ? <p className="muted">No sitting yet. The council meets every morning on the first engine pass after 09:00 (Romanian time).</p> : <>
       {meetings.length > 1 && <div className="controls"><label>Day<select value={index} onChange={e => setIndex(Number(e.target.value))}>
         {meetings.map((m, i) => <option key={m.day} value={i}>{m.day}</option>)}</select></label></div>}

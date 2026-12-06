@@ -72,7 +72,7 @@ export function councilData(now = Date.now()) {
     week.set(t.strategy, r);
   }
   const scouts = scoutState(state), daily = dailyState(state);
-  return { daily: { deposit: daily.deposit, meetings: daily.meetings.slice(0, 14), chairReady: Boolean(config.groqKey), ai: { day: daily.ai.day, calls: daily.ai.calls, lastError: daily.ai.lastError || null },
+  return { daily: { deposit: daily.deposit, meetings: daily.meetings.slice(0, 14), chairReady: Boolean(config.groqKey), ai: { day: daily.ai.day, calls: daily.ai.calls, tokens: daily.ai.tokens || 0, lastError: daily.ai.lastError || null },
       tickets: state.tickets.filter(t => t.source === 'daily') },
     scouts: { postmortems: scouts.postmortems, ledger: scouts.ledger, lab: LAB },
     council: state.council || null, aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
