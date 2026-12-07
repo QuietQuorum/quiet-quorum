@@ -97,6 +97,11 @@ export function buildFilm(data, week) {
   });
   if (!debates.length) add('line', { who: 'chair', text: 'Nothing carried this week: no pick had enough voices behind it. We keep the money.' });
 
+  const stakeLine = t => {
+    if (!(t.stakeVotes?.length > 1)) return;
+    const sv = [...t.stakeVotes].sort((a, b) => b.stake - a.stake), hi = sv[0], lo = sv.at(-1);
+    add('line', { who: 'chair', text: 'The table voted on the stake: ' + t.stake + ' RON. Boldest, ' + name(hi.key) + ' at ' + hi.stake + '; most careful, ' + name(lo.key) + ' at ' + lo.stake + '.' });
+  };
   // The ticket and how it went.
   let filmTicket = null, credit = [], blame = [];
   if (ticket) {
@@ -105,10 +110,7 @@ export function buildFilm(data, week) {
     filmTicket = { title: word(legs.length) + (legs.length === 1 ? ' pick' : ' picks') + ', one ticket.', legs, stake: ticket.stake, odds: ticket.totalOdds.toFixed(2),
       pays: ticket.potentialReturn.toFixed(0), status: ticket.status, profit, kick: kickoffLabel(ticket.matchDate) };
     add('ticket', { dur: 5.2 });
-    if (ticket.stakeVotes?.length > 1) {
-      const sv = [...ticket.stakeVotes].sort((a, b) => b.stake - a.stake), hi = sv[0], lo = sv.at(-1);
-      add('line', { who: 'chair', text: 'The table voted on the stake: ' + ticket.stake + ' RON. Boldest, ' + name(hi.key) + ' at ' + hi.stake + '; most careful, ' + name(lo.key) + ' at ' + lo.stake + '.' });
-    }
+    stakeLine(ticket);
     if (ticket.status === 'pending') add('open', { dur: 3.2 });
     legs.forEach((l, i) => { if (l.score) add('result', { leg: i, dur: 2.4 }); });
     // Who was right: backers of winning legs and doubters of losing ones.
@@ -137,11 +139,32 @@ export function buildFilm(data, week) {
       add('line', { who: 'chair', text: 'A match was called off, so the stake comes back. We go again on Monday.' });
     }
   }
+  // The long shot: what it adds to the main ticket, a few words for and against, its card and how it went.
+  let filmBomb = null;
   if (bomb) {
-    const n = bomb.selections.length;
-    add('line', { who: 'chair', text: 'And the long shot: ' + word(n).toLowerCase() + ' picks at ' + bomb.totalOdds.toFixed(2) + ', ' + bomb.stake + ' RON to win ' + bomb.potentialReturn.toFixed(0) + '. ' +
-      (bomb.status === 'won' ? 'It came in!' : bomb.status === 'lost' ? 'It did not come in.' : bomb.status === 'void' ? 'A match was called off: stake back.' : 'Fingers crossed.'),
-      ...(bomb.status === 'won' ? { mood: 'happy' } : {}) });
+    const legs = bomb.selections.map(l => ({ match: l.matchTitle, pick: l.selection, price: l.price.toFixed(2), score: l.result || '', won: legWon(l) }));
+    const profit = bomb.status === 'won' ? bomb.potentialReturn - bomb.stake : bomb.status === 'lost' ? -bomb.stake : 0;
+    filmBomb = { title: word(legs.length) + ' picks, one long shot.', legs, stake: bomb.stake, odds: bomb.totalOdds.toFixed(2), pays: bomb.potentialReturn.toFixed(0),
+      status: bomb.status, profit, kick: kickoffLabel(bomb.matchDate) };
+    const onMain = new Set((ticket?.selections || []).map(l => l.matchId));
+    const extra = bomb.selections.filter(l => !onMain.has(l.matchId));
+    add('line', { who: 'chair', text: 'Now the long shot. ' + word(legs.length) + ' picks at ' + bomb.totalOdds.toFixed(2) + ', ' + bomb.stake + ' RON to win ' + bomb.potentialReturn.toFixed(0) +
+      (extra.length && ticket ? '. On top of the ticket: ' + extra.map(l => l.selection).join(', ') + '.' : '.') });
+    let said = 0;
+    for (const l of extra.length ? extra : bomb.selections) {
+      if (said >= 4) break;
+      const ops = (byMatch.get(l.matchId)?.opinions || []).filter(o => seated.has(o.key));
+      const pro = ops.find(o => o.vote > 0), con = ops.find(o => o.vote < 0);
+      if (pro) { add('line', { who: pro.key, text: l.selection + ': ' + pro.why }); said++; }
+      if (con && said < 4) { add('line', { who: con.key, text: con.why, mood: 'against' }); said++; }
+    }
+    stakeLine(bomb);
+    add('bticket', { dur: 5.2 });
+    legs.forEach((l, i) => { if (l.score) add('result', { leg: i, dur: 1.8 }); });
+    if (bomb.status === 'pending') add('open', { dur: 3.0 });
+    else if (bomb.status === 'won') { add('won', { dur: 3.6 }); add('line', { who: 'chair', text: 'The long shot came in. ' + bomb.potentialReturn.toFixed(0) + ' RON for ' + bomb.stake + '. Nobody saw that coming.', mood: 'happy' }); }
+    else if (bomb.status === 'lost') { add('lost', { dur: 3.0 }); add('line', { who: 'chair', text: 'The long shot did not come in. ' + bomb.stake + ' RON, the price of a dream.' }); }
+    else if (bomb.status === 'void') add('void', { dur: 2.4 });
   }
   if (open) add('line', { who: 'chair', text: 'The bets are on. This is the first cut: the final one follows when the last match is over.' });
 
@@ -163,7 +186,7 @@ export function buildFilm(data, week) {
     cut: open ? 'first' : 'final',
     week, session: meetings.length - index, weekLabel: 'week of ' + dayLabel(week),
     tagline: word(members.length) + ' AIs. One table. One ticket.', outroLine: 'Hidden. Encrypted. One word opens the door.',
-    cast, beats, ticket: filmTicket, credit, blame, summary,
+    cast, beats, ticket: filmTicket, bomb: filmBomb, credit, blame, summary,
   };
 }
 

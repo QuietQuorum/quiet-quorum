@@ -22,14 +22,32 @@ export const DATA_FILE = import.meta.env.VITE_DATA_URL || './data.enc.json';
 const COUNCIL_FILE = DATA_FILE.replace(/data.enc.json$/, 'council.enc.json');
 
 /** The council's meetings and tickets. Online it needs the council code; the local app is already behind a login. */
-export async function loadCouncil(code) {
-  if (!STATIC) return request('/api/council');
+let councilBoxCache = null;
+/** The encrypted council file (fetched once per page visit). */
+export async function councilBox(fresh = false) {
+  if (councilBoxCache && !fresh) return councilBoxCache;
   const response = await fetch(COUNCIL_FILE + '?t=' + Date.now(), { cache: 'no-store' });
   if (!response.ok) throw new Error('Nothing published yet. The council appears after the COUNCIL_CODE secret is added and the engine restarts.');
-  const box = await response.json();
-  try { const key = await deriveKey(code, box), data = await decrypt(key, box); councilKey = key; return data; }
+  return (councilBoxCache = await response.json());
+}
+
+export async function loadCouncil(code) {
+  if (!STATIC) return request('/api/council');
+  const box = await councilBox();
+  let key;
+  try { key = await deriveKey(code, box); } catch { throw new Error('Wrong code.'); }
+  return openCouncilWithKey(key);
+}
+
+/** Opens the council with a key already derived (from this tab's memory or the fingerprint unlock). */
+export async function openCouncilWithKey(key) {
+  const box = await councilBox();
+  try { const data = await decrypt(key, box); councilKey = key; return data; }
   catch { throw new Error('Wrong code.'); }
 }
+
+/** The key the council was opened with (to save it for the fingerprint unlock). */
+export const currentCouncilKey = () => councilKey;
 
 // The council's weekly films (film/make.mjs), on their own branch, encrypted with the council key.
 let councilKey = null;

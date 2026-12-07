@@ -16,12 +16,16 @@ function browserPath() {
 
 /** Opens the stage with this film loaded. Returns { js, frame, close }. */
 export async function openStage(film, width = 1920) {
-  const height = Math.round(width * 9 / 16), port = 9400 + Math.floor(Math.random() * 400);
+  const height = Math.round(width * 9 / 16);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'film-browser-'));
-  const args = ['--headless=new', '--remote-debugging-port=' + port, '--user-data-dir=' + profile, '--no-first-run', '--hide-scrollbars',
+  const args = ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile, '--no-first-run', '--hide-scrollbars',
     '--window-size=' + width + ',' + height, ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'];
   const browser = spawn(browserPath(), args, { stdio: 'ignore' });
-  let tabs; for (let i = 0; i < 120 && !tabs; i++) { try { tabs = await (await fetch('http://127.0.0.1:' + port + '/json')).json(); } catch { await wait(250); } }
+  // The browser picks a free port itself (a fixed or random one can be reserved by Windows) and writes it to DevToolsActivePort.
+  let tabs; for (let i = 0; i < 120 && !tabs; i++) {
+    try { const port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\s+/)[0]; tabs = await (await fetch('http://127.0.0.1:' + port + '/json')).json(); }
+    catch { await wait(250); }
+  }
   if (!tabs) { browser.kill(); throw new Error('The browser did not start'); }
   const ws = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });

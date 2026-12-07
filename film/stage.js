@@ -338,9 +338,13 @@ function voteBar(b, t) {
     ctx.restore();
   }
 }
+// The card on screen: the main ticket, or the long shot once its beat ('bticket') has started.
+// Results, open/won/lost beats belong to the card that started last before them.
 function ticketCard(t) {
-  const tb = last(t, 'ticket'); if (!tb || !FILM.ticket) return;
-  const T0 = FILM.ticket, n = TICKET.length, rowH = n <= 2 ? 104 : n === 3 ? 88 : 76;
+  const tm = FILM.ticket && last(t, 'ticket'), tl = FILM.bomb && last(t, 'bticket');
+  const isBomb = Boolean(tl && (!tm || tl.start > tm.start)), tb = isBomb ? tl : tm; if (!tb) return;
+  const T0 = isBomb ? FILM.bomb : FILM.ticket, LEGS = T0.legs, n = LEGS.length, rowH = n <= 2 ? 104 : n === 3 ? 88 : n === 4 ? 76 : 64;
+  const mine = b => b.start >= tb.start;
   const foot = 380 + n * rowH + 28, cardH = foot + 118 - 210;
   const end = last(t, 'summary') || last(t, 'outro'); const fadeOut = end ? clamp(1 - (t - end.start) / 0.5) : 1;
   const k = t - tb.start, a = Math.min(out(k / 0.6), fadeOut); if (a <= 0) return;
@@ -351,9 +355,9 @@ function ticketCard(t) {
   ctx.translate(960, cy - 120 * shrink); const s = (0.9 + 0.1 * out(k / 0.7)) * (1 - 0.3 * shrink); ctx.scale(s, s); ctx.translate(-960, -cy);
   glass(510, 210, 900, cardH, 28, 0.85);
   ctx.textAlign = 'left';
-  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText('THE COUNCIL’S TICKET · ' + FILM.weekLabel.toUpperCase(), 570, 268);
+  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText((isBomb ? 'THE COUNCIL’S LONG SHOT · ' : 'THE COUNCIL’S TICKET · ') + FILM.weekLabel.toUpperCase(), 570, 268);
   ctx.font = `400 46px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(T0.title, 570, 326);
-  TICKET.forEach((leg, i) => {
+  LEGS.forEach((leg, i) => {
     const lk = out((k - 0.6 - i * 0.35) / 0.5); if (lk <= 0) return;
     const y = 380 + i * rowH, h = rowH - 20;
     ctx.save(); ctx.globalAlpha *= lk; ctx.translate((1 - lk) * 40, 0);
@@ -363,7 +367,7 @@ function ticketCard(t) {
     ctx.font = `15px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(leg.pick + ' to win', 596, y + h / 2 + 20);
     ctx.textAlign = 'right'; ctx.font = `500 28px ${SANS}`; ctx.fillStyle = '#fff'; ctx.fillText(leg.price, 1326, y + h / 2 + 10);
     // Result.
-    const rb = last(t, 'result', b => b.leg === i);
+    const rb = last(t, 'result', b => b.leg === i && mine(b));
     if (rb) {
       const rk = (t - rb.start) / 0.35, s2 = 1 + 1.2 * (1 - out(rk));
       const col = leg.won === true ? '63,185,80' : leg.won === false ? '242,107,107' : '200,200,205';
@@ -381,7 +385,7 @@ function ticketCard(t) {
   ctx.fillText('STAKE', 570, foot + 30); ctx.fillText('ODDS', 800, foot + 30); ctx.fillText('PAYS', 1000, foot + 30);
   ctx.font = `500 34px ${SANS}`; ctx.fillStyle = '#fff';
   ctx.fillText(T0.stake + ' RON', 570, foot + 72); ctx.fillText(T0.odds, 800, foot + 72); ctx.fillText(T0.pays + ' RON', 1000, foot + 72);
-  const ob = last(t, 'open');
+  const ob = last(t, 'open', mine);
   if (ob) { // the first cut: the bets are still open
     const ok2 = out((t - ob.start) / 0.6);
     ctx.save(); ctx.globalAlpha *= ok2; ctx.textAlign = 'right'; ctx.fillStyle = '#c8c8cd';
@@ -389,7 +393,7 @@ function ticketCard(t) {
     ctx.font = `500 20px ${SANS}`; ctx.fillStyle = '#fff'; ctx.fillText(T0.kick || '', 1350, foot + 58);
     ctx.restore();
   }
-  const fb = last(t, 'won') || last(t, 'lost') || last(t, 'void');
+  const fb = last(t, 'won', mine) || last(t, 'lost', mine) || last(t, 'void', mine);
   if (fb) {
     const wk = t - fb.start, col = fb.type === 'won' ? '#3fb950' : fb.type === 'lost' ? '#f26b6b' : '#c8c8cd';
     const v = T0.profit * out(wk / 1.2);
@@ -507,7 +511,7 @@ function stateOf(key, t) {
   if ((wb || lb) && BLAME.has(key)) st.mood = st.mood || 'sheepish';
   // Focus: when someone speaks, the others fade back.
   if (b.type === 'line' && b.who !== key) st.dim = lerp(1, 0.45, out((t - b.start) / 0.6));
-  if (['ticket', 'result', 'won', 'lost', 'void', 'open', 'summary'].includes(b.type) || (b.type === 'line' && last(t, 'ticket'))) st.dim = (st.dim ?? 1) * 0.55;
+  if (['ticket', 'bticket', 'result', 'won', 'lost', 'void', 'open', 'summary'].includes(b.type) || (b.type === 'line' && (last(t, 'ticket') || last(t, 'bticket')))) st.dim = (st.dim ?? 1) * 0.55;
   return st;
 }
 const ORDER = ['chair', ...BACK, ...FRONT];
@@ -549,7 +553,8 @@ function draw(t) {
   ctx.setTransform(K, 0, 0, K, 0, 0);
   if (b.type === 'pick') pickCard(b, t);
   if (b.type === 'vote') voteBar(b, t);
-  if (last(t, 'ticket') && FILM.ticket) { ctx.fillStyle = `rgba(0,0,0,${0.35 * out((t - last(t, 'ticket').start) / 0.6)})`; ctx.fillRect(0, 0, W, H); }
+  const card = (FILM.ticket && last(t, 'ticket')) || (FILM.bomb && last(t, 'bticket'));
+  if (card) { ctx.fillStyle = `rgba(0,0,0,${0.35 * out((t - card.start) / 0.6)})`; ctx.fillRect(0, 0, W, H); }
   ticketCard(t); sparks(t); summary(t);
   if (b.type === 'line') speech(b, t);
   // HUD: corner marks and the session clock.

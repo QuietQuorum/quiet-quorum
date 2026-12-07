@@ -57,7 +57,10 @@ test('the first cut shows the open ticket, the stake vote and the long shot, wit
   assert.equal(f.cut, 'first');
   assert.ok(types.includes('open') && !types.some(t => ['won', 'lost', 'result'].includes(t)));
   assert.ok(f.beats.some(b => /voted on the stake: 60 RON. Boldest, Value hunter at 70/.test(b.text || '')));
-  assert.ok(f.beats.some(b => /long shot: three picks at 8.20/.test(b.text || '')));
+  assert.ok(f.beats.some(b => /^Now the long shot. Three picks at 8.20, 10 RON to win 82./.test(b.text || '')));
+  assert.ok(types.indexOf('bticket') > types.indexOf('ticket') && types.filter(t => t === 'open').length === 2);
+  assert.equal(f.bomb.legs.length, 3);
+  assert.equal(f.bomb.title, 'Three picks, one long shot.');
   assert.ok(f.beats.some(b => /first cut/.test(b.text || '')));
   assert.equal(f.summary.headline, 'The week has just begun.');
   assert.equal(f.ticket.kick, 'Wed 2 Dec · 21:30');

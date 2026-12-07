@@ -51,7 +51,7 @@ export function soundtrack({ duration, beats }, outFile) {
       thud(b.start + 2.35, 0.55);
       if (b.verdict === 'CARRIED') chord(b.start + 2.4, [293.66, 440, 587.3], 0.05, 1.8); else buzz(b.start + 2.4);
     }
-    if (b.type === 'ticket') { whoosh(b.start - 0.1, 0.9, 0.08); ticks(b.start + 0.6, b.start + 1.6, 12, 0.03); }
+    if (b.type === 'ticket' || b.type === 'bticket') { whoosh(b.start - 0.1, 0.9, 0.08); ticks(b.start + 0.6, b.start + 1.6, 12, 0.03); }
     if (b.type === 'result') chord(b.start, [1174.7, 1568], 0.045, 1.2);
     if (b.type === 'won') {
       [587.3, 740, 880, 1174.7, 1480].forEach((f, j) => blip(b.start + j * 0.08, f, 0.07, 0.6));

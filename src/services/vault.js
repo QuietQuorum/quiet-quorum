@@ -38,14 +38,14 @@ export async function inboxTopic(key) {
 }
 
 /** Keep the derived key for this browser tab only, so a reload does not ask again. */
-export async function rememberKey(key, salt) {
+export async function rememberKey(key, salt, store = KEY_STORE) {
   const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
-  try { sessionStorage.setItem(KEY_STORE, JSON.stringify({ salt, key: btoa(String.fromCharCode(...raw)) })); } catch { /* private mode */ }
+  try { sessionStorage.setItem(store, JSON.stringify({ salt, key: btoa(String.fromCharCode(...raw)) })); } catch { /* private mode */ }
 }
 
-export async function recallKey(salt) {
+export async function recallKey(salt, store = KEY_STORE) {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(KEY_STORE) || 'null');
+    const saved = JSON.parse(sessionStorage.getItem(store) || 'null');
     if (!saved || saved.salt !== salt) return null;
     return crypto.subtle.importKey('raw', bytes(saved.key), 'AES-GCM', true, ['encrypt', 'decrypt']);
   } catch { return null; }
@@ -63,7 +63,10 @@ const PASSKEY_STORE = 'abm-passkey';
 const PASSKEY_SKIP = 'abm-passkey-skip';
 const PRF_INPUT = new TextEncoder().encode('match-ledger passkey unlock v1'); // never change: saved fingerprint unlocks depend on it
 
-const loadPasskey = () => { try { return JSON.parse(localStorage.getItem(PASSKEY_STORE) || 'null'); } catch { return null; } };
+// The council keeps its own saved unlock (its own key and code), under these names.
+export const COUNCIL_STORES = { session: 'abm-council-key', passkey: 'abm-council-passkey', skip: 'abm-council-passkey-skip' };
+
+const loadPasskey = (store = PASSKEY_STORE) => { try { return JSON.parse(localStorage.getItem(store) || 'null'); } catch { return null; } };
 
 export async function passkeySupported() {
   if (!window.PublicKeyCredential || !window.isSecureContext) return false;
@@ -77,10 +80,10 @@ export async function passkeySupported() {
 }
 
 /** True when this browser has a fingerprint unlock saved for this data (same salt = same password). */
-export const hasPasskey = salt => loadPasskey()?.salt === salt;
-export const passkeySkipped = () => { try { return localStorage.getItem(PASSKEY_SKIP) === '1'; } catch { return false; } };
-export function skipPasskey() { try { localStorage.setItem(PASSKEY_SKIP, '1'); } catch { /* ignore */ } }
-export function forgetPasskey() { try { localStorage.removeItem(PASSKEY_STORE); } catch { /* ignore */ } }
+export const hasPasskey = (salt, store = PASSKEY_STORE) => loadPasskey(store)?.salt === salt;
+export const passkeySkipped = (store = PASSKEY_SKIP) => { try { return localStorage.getItem(store) === '1'; } catch { return false; } };
+export function skipPasskey(store = PASSKEY_SKIP) { try { localStorage.setItem(store, '1'); } catch { /* ignore */ } }
+export function forgetPasskey(store = PASSKEY_STORE) { try { localStorage.removeItem(store); } catch { /* ignore */ } }
 
 async function prfSecret(credentialId) {
   const cred = await navigator.credentials.get({ publicKey: {
@@ -93,7 +96,16 @@ async function prfSecret(credentialId) {
 }
 
 /** Creates a passkey on this phone and saves the dashboard key encrypted with its secret. Needs a tap (user gesture). */
-export async function enrollPasskey(key, salt) {
+export async function enrollPasskey(key, salt, store = PASSKEY_STORE) {
+  // The council reuses the dashboard's passkey when this phone has one: one fingerprint prompt, no second passkey.
+  const existing = store !== PASSKEY_STORE && loadPasskey()?.id;
+  if (existing) {
+    const wrap = await prfSecret(existing);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrap, await crypto.subtle.exportKey('raw', key));
+    localStorage.setItem(store, JSON.stringify({ v: 1, salt, id: existing, iv: b64(iv), data: b64(data) }));
+    return;
+  }
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: crypto.getRandomValues(new Uint8Array(32)),
     rp: { id: location.hostname, name: 'Quiet Quorum' },
@@ -110,12 +122,12 @@ export async function enrollPasskey(key, salt) {
     : await prfSecret(id);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrap, await crypto.subtle.exportKey('raw', key));
-  localStorage.setItem(PASSKEY_STORE, JSON.stringify({ v: 1, salt, id, iv: b64(iv), data: b64(data) }));
+  localStorage.setItem(store, JSON.stringify({ v: 1, salt, id, iv: b64(iv), data: b64(data) }));
 }
 
 /** Asks for the fingerprint and returns the dashboard key. */
-export async function unlockWithPasskey(salt) {
-  const saved = loadPasskey();
+export async function unlockWithPasskey(salt, store = PASSKEY_STORE) {
+  const saved = loadPasskey(store);
   if (!saved || saved.salt !== salt) throw new Error('No fingerprint unlock saved on this device.');
   const wrap = await prfSecret(saved.id);
   const raw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(saved.iv) }, wrap, bytes(saved.data));

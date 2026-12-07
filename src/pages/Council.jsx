@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lock } from 'lucide-react';
-import { STATIC, listCouncilFilms, loadCouncil, openCouncilFilm } from '../services/api';
+import { Fingerprint, Lock } from 'lucide-react';
+import { STATIC, councilBox, currentCouncilKey, listCouncilFilms, loadCouncil, openCouncilFilm, openCouncilWithKey } from '../services/api';
+import { COUNCIL_STORES, enrollPasskey, forgetPasskey, hasPasskey, passkeySkipped, passkeySupported, recallKey, rememberKey, skipPasskey, unlockWithPasskey } from '../services/vault';
 import { AIS } from '../services/aiCatalog';
 import DailyCouncil from '../components/DailyCouncil';
 import PostMortem from '../components/PostMortem';
@@ -23,13 +24,57 @@ function wallet(data) {
   return { deposit, profit, balance: deposit + profit, open };
 }
 
+/**
+ * The council's lock. The code once per device; after that the fingerprint (passkey, same as the dashboard's),
+ * and within one tab not even that. The code itself is never stored: only the key, encrypted by the passkey.
+ */
 function Unlock({ onOpen }) {
   const [code, setCode] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [salt, setSalt] = useState(null), [saved, setSaved] = useState(false), [canPasskey, setCanPasskey] = useState(false), [offer, setOffer] = useState(null);
+  React.useEffect(() => {
+    let active = true;
+    councilBox().then(async box => {
+      if (!active) return;
+      setSalt(box.salt); setSaved(hasPasskey(box.salt, COUNCIL_STORES.passkey));
+      passkeySupported().then(ok => active && setCanPasskey(ok));
+      const key = await recallKey(box.salt, COUNCIL_STORES.session);     // opened earlier in this tab
+      if (key && active) { try { onOpen(await openCouncilWithKey(key)); } catch { /* the code changed */ } }
+    }, () => {});
+    return () => { active = false; };
+  }, [onOpen]);
+  const opened = async data => {
+    const key = currentCouncilKey();
+    if (key && salt) await rememberKey(key, salt, COUNCIL_STORES.session);
+    if (canPasskey && salt && !hasPasskey(salt, COUNCIL_STORES.passkey) && !passkeySkipped(COUNCIL_STORES.skip)) setOffer(data);
+    else onOpen(data);
+  };
   const submit = async e => {
     e.preventDefault(); setBusy(true); setError('');
-    try { onOpen(await loadCouncil(code)); } catch (err) { setError(err.message); } finally { setBusy(false); setCode(''); }
+    try { await opened(await loadCouncil(code)); } catch (err) { setError(err.message); } finally { setBusy(false); setCode(''); }
   };
+  const fingerprint = async () => {
+    setBusy(true); setError('');
+    try { const key = await unlockWithPasskey(salt, COUNCIL_STORES.passkey); await opened(await openCouncilWithKey(key)); }
+    catch (err) {
+      if (err?.name === 'NotAllowedError') setError('Fingerprint cancelled. Try again, or use the code.');
+      else if (/Wrong code/.test(err?.message)) { forgetPasskey(COUNCIL_STORES.passkey); setSaved(false); setError('The council code has changed. Type the new one once.'); }
+      else setError(err.message);
+    } finally { setBusy(false); }
+  };
+  const enroll = async () => {
+    setBusy(true); setError('');
+    try { await enrollPasskey(currentCouncilKey(), salt, COUNCIL_STORES.passkey); }
+    catch (err) { if (err?.name !== 'NotAllowedError') skipPasskey(COUNCIL_STORES.skip); }
+    finally { setBusy(false); onOpen(offer); }
+  };
+  if (offer) return <div className="council-lock">
+    <Fingerprint size={22} strokeWidth={1.75} aria-hidden="true" />
+    <p>Open the council with your fingerprint next time, instead of the code?</p>
+    <button type="button" onClick={enroll} disabled={busy}>{busy ? 'Waiting for the fingerprint…' : 'Use my fingerprint'}</button>
+    <button type="button" className="council-lock-secondary" onClick={() => { skipPasskey(COUNCIL_STORES.skip); onOpen(offer); }}>Not now</button>
+  </div>;
   return <form className="council-lock" onSubmit={submit}>
+    {saved && <button type="button" className="council-lock-fingerprint" onClick={fingerprint} disabled={busy}><Fingerprint size={18} strokeWidth={1.75} aria-hidden="true" /> Open with fingerprint</button>}
     <Lock size={20} strokeWidth={1.75} aria-hidden="true" />
     <label>Council code<input type="password" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} required minLength={12} /></label>
     <button type="submit" disabled={busy}>{busy ? 'Decrypting…' : 'Open'}</button>
