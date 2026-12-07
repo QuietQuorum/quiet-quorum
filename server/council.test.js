@@ -42,12 +42,12 @@ function match(id, home, away, hours, prices) {
     bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [{ name: home, price: prices[0] }, { name: 'Draw', price: prices[1] }, { name: away, price: prices[2] }] }] }] };
 }
 
-test('the council meets once a week, keeps its ticket hidden from the AIs and stays within its wallet', () => {
+test('the council meets once a week, keeps its ticket hidden from the AIs and stays within its wallet', async () => {
   const state = { ais: Object.fromEntries(Object.keys(AIS).map(k => [k, { season: 1 }])), tickets: [] };
   const models = { homeLeague: new Map(), records: new Map(), elo: { ratings: new Map(), games: new Map(), curve: {} }, leagues: new Map() };
   const matches = [match('a', 'Arsenal', 'Burnley', 30, [1.35, 5, 8]), match('b', 'Liverpool', 'Luton', 50, [1.4, 4.8, 7]),
     match('c', 'Chelsea', 'Fulham', 70, [1.6, 4, 5.5]), match('d', 'Everton', 'Spurs', 20, [2.8, 3.3, 2.5])];
-  const placed = holdCouncil(state, { now: NOW, matches, models, standings: {}, tips: null, readOptions });
+  const placed = await holdCouncil(state, { now: NOW, matches, models, standings: {}, tips: null, readOptions });
   const meeting = state.council.meetings[0];
   assert.equal(meeting.week, '2026-11-30');
   assert.ok(meeting.picks.length >= 2);
@@ -58,11 +58,11 @@ test('the council meets once a week, keeps its ticket hidden from the AIs and st
   assert.ok(placed[0].totalOdds >= 2 && placed[0].totalOdds <= 3.2);
   assert.deepEqual(meeting.tickets, [placed[0].id]);
   // Same week: no second meeting.
-  assert.deepEqual(holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions }), []);
+  assert.deepEqual(await holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions }), []);
   assert.equal(state.council.meetings.length, 1);
   // A meeting under older rules is held again (its ticket withdrawn) while none of its matches has started.
   state.council.meetings[0].version = 1;
-  const again = holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions });
+  const again = await holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions });
   assert.equal(state.council.meetings.length, 1);
   assert.equal(state.tickets.filter(t => t.source === 'council').length, again.length);
   assert.ok(!state.tickets.some(t => t.id === placed[0].id));
@@ -83,5 +83,42 @@ test('the council meets once a week, keeps its ticket hidden from the AIs and st
   assert.equal(state.council.meetings[0].updates.length, ticket.selections.length + 1);
   ticket.status = 'pending'; ticket.announced = false;
   const first = Date.parse(ticket.matchDate);
-  assert.deepEqual(holdCouncil(state, { now: first + 60000, matches, models, standings: {}, tips: null, readOptions }), []);
+  assert.deepEqual(await holdCouncil(state, { now: first + 60000, matches, models, standings: {}, tips: null, readOptions }), []);
+});
+
+test('the Groq chair can strike a carried pick, and its discussion joins the minutes', async () => {
+  const { config } = await import('./config.js');
+  const { GROQ } = await import('./groq.js');
+  const saved = { key: config.groqKey, gap: GROQ.gap, fetch: globalThis.fetch };
+  config.groqKey = 'test'; GROQ.gap = 0;
+  let asked = null;
+  globalThis.fetch = async (url, init) => {
+    asked = JSON.parse(JSON.parse(init.body).messages[1].content);
+    const who = asked.carried[0].votes[0].ai;
+    const content = JSON.stringify({ debate: [{ who: 'Chair', text: 'Let us begin.' }, { who, text: 'I stand by it.' }, { who: 'Somebody Else', text: 'ignored' }, { who: 'Chair', text: 'Noted.' }],
+      strike: [{ n: 1, reason: 'Too short a price.' }, { n: 99, reason: 'no such pick' }], summary: 'A quiet week.' });
+    return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { total_tokens: 900 } }), { status: 200 });
+  };
+  try {
+    const state = { ais: Object.fromEntries(Object.keys(AIS).map(k => [k, { season: 1 }])), tickets: [] };
+    const models = { homeLeague: new Map(), records: new Map(), elo: { ratings: new Map(), games: new Map(), curve: {} }, leagues: new Map() };
+    const matches = [match('a', 'Arsenal', 'Burnley', 30, [1.35, 5, 8]), match('b', 'Liverpool', 'Luton', 50, [1.4, 4.8, 7]),
+      match('c', 'Chelsea', 'Fulham', 70, [1.6, 4, 5.5]), match('d', 'Everton', 'Spurs', 20, [2.8, 3.3, 2.5])];
+    const usage = {};
+    await holdCouncil(state, { now: NOW, matches, models, standings: {}, tips: null, readOptions, usage });
+    const meeting = state.council.meetings[0];
+    const first = asked.carried[0].match;
+    assert.equal(meeting.chair, 'groq');
+    assert.equal(meeting.struck.length, 1);
+    assert.equal(meeting.struck[0].title, first);
+    assert.ok(!meeting.picks.some(p => p.title === first));
+    assert.ok(!state.tickets.some(t => t.selections.some(s => s.matchTitle === first)));
+    assert.ok(meeting.transcript.some(l => l.text === 'I stand by it.'));
+    assert.ok(!meeting.transcript.some(l => l.who === 'Somebody Else'));
+    assert.ok(meeting.transcript.some(l => /^Struck: .*Too short a price\.$/.test(l.text)));
+    assert.equal(meeting.chairSummary, 'A quiet week.');
+    assert.equal(usage.calls, 1);
+  } finally {
+    config.groqKey = saved.key; GROQ.gap = saved.gap; globalThis.fetch = saved.fetch;
+  }
 });

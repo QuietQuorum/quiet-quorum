@@ -99,6 +99,11 @@ export default function Council() {
               <td>{p.yes !== undefined ? p.yes.toFixed(2) + ' / ' + p.no.toFixed(2) : p.opinions.filter(o => o.vote > 0).length + ' / ' + p.opinions.filter(o => o.vote < 0).length}</td>
             </tr>)}</tbody>
           </table></div>}
+          {meeting.chairSummary && <p><b>The chair{meeting.chair === 'groq' ? ' (Groq)' : ''}:</b> {meeting.chairSummary}</p>}
+          {meeting.struck?.length > 0 && <>
+            <h3>Struck by the chair</h3>
+            <ul className="council-struck">{meeting.struck.map(p => <li key={p.matchId}><Link to={'/match/' + p.matchId}>{p.title}</Link>: {p.selection} at {p.price.toFixed(2)}. <span className="muted">{p.reason}</span></li>)}</ul>
+          </>}
         </section>
         {meeting.tickets.map(id => byId.get(id)).filter(Boolean).map(t => <section key={t.id} className="council-ticket">
           <h2>The council’s ticket</h2>

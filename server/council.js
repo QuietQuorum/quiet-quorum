@@ -10,6 +10,7 @@ import { availableFunds } from '../src/services/practice.js';
 import { predict } from './ai/ratings.js';
 import { rebornForm, rebornMatchAllowed, rebornTable } from './ai/reborn.js';
 import { findFixture } from './ai/tester.js';
+import { askJson, groqReady } from './groq.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 
@@ -19,7 +20,8 @@ export const COUNCIL = {
   minPrice: 1.25, maxPrice: 3.20,
   minFor: 3,               // at least three AIs must back a pick
   bestBets: 6,
-  version: 2,              // a meeting held under older rules is held again while none of its matches has started
+  version: 3,              // a meeting held under older rules is held again while none of its matches has started
+  review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
   ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50 },
 };
 
@@ -185,7 +187,7 @@ export function modelView(models) {
   };
 }
 
-export function holdCouncil(state, ctx) {
+export async function holdCouncil(state, ctx) {
   const week = weekOf(ctx.now);
   state.council ||= { deposit: COUNCIL.deposit, meetings: [] };
   if (!ctx.models) return [];
@@ -224,9 +226,13 @@ export function holdCouncil(state, ctx) {
   // Best first, one pick per match.
   const seen = new Set();
   const ranked = debated.sort((a, b) => b.score - a.score);
-  const picks = ranked.filter(c => c.carried && !seen.has(c.match.id) && seen.add(c.match.id)).slice(0, COUNCIL.bestBets);
+  const carried = ranked.filter(c => c.carried && !seen.has(c.match.id) && seen.add(c.match.id)).slice(0, COUNCIL.review);
   // The closest calls that did not get through, so the minutes show real arguments.
   const rejected = ranked.filter(c => !c.carried && !seen.has(c.match.id) && c.no > 0).slice(0, 2);
+  // The chair (Groq, when there is a key) reads the carried picks and may strike some.
+  const chair = carried.length ? await chairReview(carried, rejected, ctx) : null;
+  const struck = new Map((chair?.strike || []).map(s => [carried[s.n - 1], s.reason]));
+  const picks = carried.filter(c => !struck.has(c)).slice(0, COUNCIL.bestBets);
   const meeting = {
     week, version: COUNCIL.version, heldAt: new Date(ctx.now).toISOString(),
     members: Object.entries(votes).map(([key, v]) => ({ key, name: AIS[key].name, ...v })),
@@ -239,7 +245,11 @@ export function holdCouncil(state, ctx) {
     rejected: rejected.map(c => ({ matchId: c.match.id, title: c.match.home_team + ' vs ' + c.match.away_team, competition: c.match.sport_title,
       kickoff: c.match.commence_time, selection: sideName(c.match, c.side), side: c.side, price: c.price, yes: round(c.yes), no: round(c.no),
       opinions: c.opinions.filter(o => o.vote !== 0).map(o => ({ key: o.key, vote: o.vote, why: o.why })) })),
-    transcript: transcript(picks, rejected, votes),
+    transcript: [...transcript(picks, rejected, votes), ...chairLines(chair, struck)],
+    chair: chair ? 'groq' : 'rules',
+    struck: [...struck].map(([c, reason]) => ({ matchId: c.match.id, title: c.match.home_team + ' vs ' + c.match.away_team, competition: c.match.sport_title,
+      kickoff: c.match.commence_time, selection: sideName(c.match, c.side), side: c.side, price: c.price, yes: round(c.yes), no: round(c.no), reason })),
+    chairSummary: chair?.summary || null,
     tickets: [],
   };
   const tickets = [];
@@ -266,6 +276,57 @@ export function holdCouncil(state, ctx) {
 }
 
 const round = v => Math.round(v * 100) / 100;
+
+/* ------------------------------------------------------ the chair (Groq) --- */
+
+const WEEKLY = `You chair the weekly meeting of a council of betting AIs. They bet PRACTICE money only, for a hobby project; nobody bets real money on your words.
+Each AI has already voted on the week's matches with its own fixed rules (its reasons are given). The picks below CARRIED the vote, best first; two close calls that failed are listed for context.
+1. Write the discussion of the meeting: 6 to 12 lines. The AIs named in the votes speak in character, answer each other and argue about the picks that matter most; you (the Chair) steer and sum up. Use ONLY the facts given. Never invent injuries, news, players, quotes, history or numbers.
+2. As the chair you may STRIKE carried picks that you judge too weak: the council chance barely above (or below) the chance the price needs, strong voices against, poor recent form for the backed team, or a price that only looks good because one AI is very optimistic. Strike only with a clear reason; striking nothing is fine. Bookmaker prices are usually right.
+The best six that are not struck become the council's best bets, and its one weekly ticket is built from them.
+Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Chair>","text":"..."}],"strike":[{"n":<number of the pick>,"reason":"one sentence"}],"summary":"two or three sentences: the chair's view of the week"}`;
+
+function formLine(records, id, now) {
+  const games = (records?.get(id)?.last || []).filter(g => now - g.date <= 100 * DAY);
+  return games.length ? games.map(g => (g.gf > g.ga ? 'W' : g.gf < g.ga ? 'L' : 'D') + ' ' + g.gf + '-' + g.ga).join(', ') : 'unknown';
+}
+
+function pickFacts(c, ctx, n) {
+  const m = c.match;
+  return {
+    ...(n ? { n } : {}), match: m.home_team + ' vs ' + m.away_team, competition: m.sport_title, kickoffUTC: m.commence_time,
+    pick: sideName(m, c.side) + ' to win', price: c.price, chanceThePriceNeeds: pct(1 / c.price), marketChanceWithoutMargin: pct(c.fair),
+    councilChance: pct(c.chance), weightedVote: { for: round(c.yes), against: round(c.no) },
+    votes: c.opinions.filter(o => o.vote !== 0).sort((a, b) => b.weight - a.weight).slice(0, 5)
+      .map(o => ({ ai: AIS[o.key].name, vote: o.vote > 0 ? 'for' : 'against', weight: round(o.weight), reason: String(o.why).slice(0, 180) })),
+    lastFiveGames: { [m.home_team]: formLine(ctx.models?.records, m.homeId, ctx.now), [m.away_team]: formLine(ctx.models?.records, m.awayId, ctx.now) },
+  };
+}
+
+/** One Groq question for the whole meeting. Null without a key or when the answer is unusable (the rules then stand). */
+async function chairReview(carried, rejected, ctx) {
+  if (!groqReady() || !ctx.usage) return null;
+  const facts = JSON.stringify({ carried: carried.map((c, i) => pickFacts(c, ctx, i + 1)), closeCallsThatFailed: rejected.map(c => pickFacts(c, ctx)) });
+  const answer = await askJson(WEEKLY, facts, { usage: ctx.usage, maxTokens: 2000 });
+  if (!answer || !Array.isArray(answer.debate)) return null;
+  const allowed = new Set(['Chair', ...[...carried, ...rejected].flatMap(c => c.opinions.filter(o => o.vote !== 0).map(o => AIS[o.key].name))]);
+  const debate = answer.debate.filter(l => l && allowed.has(l.who) && typeof l.text === 'string').slice(0, 14).map(l => ({ who: l.who, text: l.text.slice(0, 400) }));
+  if (debate.length < 3) return null;
+  const seen = new Set();
+  const strike = (Array.isArray(answer.strike) ? answer.strike : [])
+    .filter(s => s && Number.isInteger(s.n) && s.n >= 1 && s.n <= carried.length && !seen.has(s.n) && seen.add(s.n))
+    .map(s => ({ n: s.n, reason: String(s.reason || 'Too weak.').slice(0, 300) }));
+  return { debate, strike, summary: String(answer.summary || '').slice(0, 600) };
+}
+
+/** The chair's session, after the votes: the discussion, what it struck and its view of the week. */
+function chairLines(chair, struck) {
+  if (!chair) return [];
+  const lines = [{ who: 'Chair', text: 'The votes are in. Now the chair reviews what carried.' }, ...chair.debate];
+  for (const [c, reason] of struck) lines.push({ who: 'Chair', text: 'Struck: ' + sideName(c.match, c.side) + ' to win (' + c.match.home_team + ' vs ' + c.match.away_team + '). ' + reason });
+  if (chair.summary) lines.push({ who: 'Chair', text: chair.summary });
+  return lines;
+}
 
 /** How an AI answers an objection, in its own style. */
 function reply(by, to, c) {

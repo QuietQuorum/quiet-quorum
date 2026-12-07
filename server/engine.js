@@ -305,7 +305,7 @@ export async function tick({ force = false } = {}) {
     if (betting && models) {
       try {
         const ids = new Set(matches.map(m => m.id));
-        const met = holdCouncil(state, { now: Date.now(), matches: [...matches, ...later.filter(m => !ids.has(m.id))], models, standings, tips: readTips(), readOptions });
+        const met = await holdCouncil(state, { now: Date.now(), matches: [...matches, ...later.filter(m => !ids.has(m.id))], models, standings, tips: readTips(), readOptions, usage: dailyState(state).ai });
         if (met.length) { log.info('The council placed ' + met.length + ' ticket(s)'); councilNews.push('The AI council has met and placed its bet for this week. Open the council page to see the picks and the discussion.'); }
       } catch (error) { log.error('Council failed: ' + error.stack); }
     }
