@@ -5,6 +5,7 @@ import { STATIC, listCouncilFilms, loadCouncil, openCouncilFilm } from '../servi
 import { AIS } from '../services/aiCatalog';
 import DailyCouncil from '../components/DailyCouncil';
 import PostMortem from '../components/PostMortem';
+import StakeVotes from '../components/StakeVotes';
 
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 const pct = v => Math.round(v * 100) + '%';
@@ -49,6 +50,7 @@ function Film({ week }) {
   };
   return <section className="council-film">
     <h2>The film of the week</h2>
+    <p className="muted">{film.cut === 'first' ? 'First cut, made right after the meeting. The final cut, with the results, replaces it once every bet has settled.' : 'Final cut, with the results.'}</p>
     {url ? <video src={url} controls autoPlay playsInline />
       : <button type="button" onClick={play} disabled={state === 'loading'}>{state === 'loading' ? 'Decrypting…' : 'Play the film · ' + Math.round(film.seconds / 60 * 10) / 10 + ' min'}</button>}
     {state && state !== 'loading' && <p role="alert" className="status-lost">{state}</p>}
@@ -106,10 +108,11 @@ export default function Council() {
           </>}
         </section>
         {meeting.tickets.map(id => byId.get(id)).filter(Boolean).map(t => <section key={t.id} className="council-ticket">
-          <h2>The council’s ticket</h2>
+          <h2>{t.tier === 'bomb' ? 'The council’s long shot' : 'The council’s ticket'}</h2>
           <p>{t.rationale}</p>
           <ul>{t.selections.map(s => <li key={s.matchId}><span>{s.matchTitle}</span><span>{s.selection} at {s.price.toFixed(2)}</span>{s.result && <span className="muted">{s.result}</span>}</li>)}</ul>
           <p><b>{money(t.stake)}</b> at {t.totalOdds.toFixed(2)} pays {money(t.potentialReturn)} · <span className={'status-' + t.status}>{t.status === 'pending' ? 'open' : t.status === 'void' ? 'refunded' : t.status}</span></p>
+          <StakeVotes votes={t.stakeVotes} stake={t.stake} />
         </section>)}
         {meeting.updates?.length > 0 && <section>
           <h2>From the chair</h2>

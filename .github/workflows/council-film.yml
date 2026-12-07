@@ -1,5 +1,5 @@
 # The council's weekly film, made by itself. Every two hours it checks whether a
-# meeting's ticket has settled without a film yet; if so it renders the film in a
+# meeting needs a film (a first cut right after it, the final cut once its bets settle); if so it renders it in a
 # headless browser, encrypts it with the council code (same key as council.enc.json)
 # and saves it to the "council-film" branch. The hidden council page plays it.
 name: Council film
@@ -56,18 +56,20 @@ jobs:
 
       - name: Render and encrypt the film
         if: steps.check.outputs.due != ''
-        run: node film/make.mjs --council council/council.enc.json --films films --week '${{ steps.check.outputs.due }}' --width 1280
+        run: node film/make.mjs --council council/council.enc.json --films films --week '${{ steps.check.outputs.due }}' --cut '${{ steps.check.outputs.cut }}' --width 1280
 
       - name: Save it to the council-film branch
         if: steps.check.outputs.due != ''
         run: |
           cd films && rm -rf .git && git init -q -b council-film && git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Council film ${{ steps.check.outputs.due }}"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Council film ${{ steps.check.outputs.due }} (${{ steps.check.outputs.cut }} cut)"
           git push -q -f "$REMOTE" council-film
 
       - name: Tell the owner (no details, ntfy is not encrypted)
         if: steps.check.outputs.due != ''
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CUT: ${{ steps.check.outputs.cut }}
         run: |
-          [ -n "$NTFY_TOPIC" ] && curl -fsS -H "Title: AI council" -d "The council's film of the week is ready." "https://ntfy.sh/$NTFY_TOPIC" > /dev/null || true
+          if [ "$CUT" = "first" ]; then MSG="The council's film of the week is ready: the first cut, before the games."; else MSG="The final cut of the council's film is ready, with the results."; fi
+          [ -n "$NTFY_TOPIC" ] && curl -fsS -H "Title: AI council" -d "$MSG" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null || true

@@ -30,10 +30,11 @@ const dir = arg('films', 'films');
 fs.mkdirSync(dir, { recursive: true });
 const manifestFile = path.join(dir, 'films.json');
 const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : { films: [] };
-const week = arg('week') || filmDue(data, manifest.films.map(f => f.week));
-output('due', week || '');
+const due = arg('week') ? { week: arg('week'), cut: arg('cut', 'final') } : filmDue(data, manifest.films);
+const week = due?.week;
+output('due', week || ''); output('cut', due?.cut || '');
 if (!week) { console.log('No film due.'); process.exit(0); }
-console.log('Film due for the week of ' + week);
+console.log('Film due for the week of ' + week + ' (' + due.cut + ' cut)');
 if (flag('check')) process.exit(0);
 
 const film = buildFilm(data, week);
@@ -49,9 +50,9 @@ try {
   // iv (12 bytes) + ciphertext + tag (16 bytes), AES-256-GCM with the council key.
   const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const sealed = Buffer.concat([iv, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
-  const file = 'film-' + week + '.bin';
+  const file = 'film-' + week + '-' + due.cut + '.bin';   // a new name per cut, so no cache serves the old one
   fs.writeFileSync(path.join(dir, file), sealed);
-  manifest.films = [{ week, file, bytes: sealed.length, seconds: Math.round(tl.duration), salt: box.salt, at: new Date().toISOString() },
+  manifest.films = [{ week, cut: due.cut, file, bytes: sealed.length, seconds: Math.round(tl.duration), salt: box.salt, at: new Date().toISOString() },
     ...manifest.films.filter(f => f.week !== week)].slice(0, KEEP);
   for (const f of fs.readdirSync(dir)) if (/^film-.*\.bin$/.test(f) && !manifest.films.some(x => x.file === f)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');

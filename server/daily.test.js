@@ -61,7 +61,9 @@ test('the daily council meets once a day, then bets only after the final check',
   const bets = await finalChecks(state, { ...ctx, now: NOW + 3 * HOUR - 15 * MIN });
   const pick = meeting.picks.find(p => p.matchId === 'a');
   assert.equal(pick.final.decision, 'back');
-  assert.ok(bets.some(t => t.tier === 'single' && t.stake === 5 && t.source === 'daily'), '2.5% of 200 RON');
+  const single = bets.find(t => t.tier === 'single' && t.source === 'daily');
+  assert.ok(single && single.stake >= 2 && single.stake <= 8, 'the AIs vote 1% to 4% of 200 RON');
+  assert.ok(single.stakeVotes.length > 0 && single.stakeVotes.every(v => v.stake >= 2 && v.stake <= 8));
   assert.ok(bets.every(t => t.selections[0].matchId === 'a' || t.tier !== 'single'));
   assert.equal(dailyState(state).meetings[0].tickets.main !== null, bets.some(t => t.tier === 'main'));
   // Liverpool drifts hard before its final check: dropped.

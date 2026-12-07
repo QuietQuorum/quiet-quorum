@@ -57,7 +57,9 @@ export function buildFilm(data, week) {
   }
 
   // Which picks to debate on screen: the ticket's, in ticket order, then one that was turned down.
-  const ticket = (data.tickets || []).find(t => m.tickets?.includes(t.id)) || null;
+  const mine = (data.tickets || []).filter(t => m.tickets?.includes(t.id));
+  const ticket = mine.find(t => t.tier !== 'bomb') || null, bomb = mine.find(t => t.tier === 'bomb') || null;
+  const open = mine.some(t => t.status === 'pending');
   const byMatch = new Map(m.picks.map(p => [p.matchId, p]));
   let shown = ticket ? ticket.selections.map(l => byMatch.get(l.matchId)).filter(Boolean) : m.picks.slice(0, 2);
   shown = shown.slice(0, 3);
@@ -101,8 +103,13 @@ export function buildFilm(data, week) {
     const legs = ticket.selections.map(l => ({ match: l.matchTitle, pick: l.selection, price: l.price.toFixed(2), score: l.result || '', won: legWon(l) }));
     const profit = ticket.status === 'won' ? ticket.potentialReturn - ticket.stake : ticket.status === 'lost' ? -ticket.stake : 0;
     filmTicket = { title: word(legs.length) + (legs.length === 1 ? ' pick' : ' picks') + ', one ticket.', legs, stake: ticket.stake, odds: ticket.totalOdds.toFixed(2),
-      pays: ticket.potentialReturn.toFixed(0), status: ticket.status, profit };
+      pays: ticket.potentialReturn.toFixed(0), status: ticket.status, profit, kick: kickoffLabel(ticket.matchDate) };
     add('ticket', { dur: 5.2 });
+    if (ticket.stakeVotes?.length > 1) {
+      const sv = [...ticket.stakeVotes].sort((a, b) => b.stake - a.stake), hi = sv[0], lo = sv.at(-1);
+      add('line', { who: 'chair', text: 'The table voted on the stake: ' + ticket.stake + ' RON. Boldest, ' + name(hi.key) + ' at ' + hi.stake + '; most careful, ' + name(lo.key) + ' at ' + lo.stake + '.' });
+    }
+    if (ticket.status === 'pending') add('open', { dur: 3.2 });
     legs.forEach((l, i) => { if (l.score) add('result', { leg: i, dur: 2.4 }); });
     // Who was right: backers of winning legs and doubters of losing ones.
     const right = new Map(), wrong = new Set();
@@ -130,6 +137,13 @@ export function buildFilm(data, week) {
       add('line', { who: 'chair', text: 'A match was called off, so the stake comes back. We go again on Monday.' });
     }
   }
+  if (bomb) {
+    const n = bomb.selections.length;
+    add('line', { who: 'chair', text: 'And the long shot: ' + word(n).toLowerCase() + ' picks at ' + bomb.totalOdds.toFixed(2) + ', ' + bomb.stake + ' RON to win ' + bomb.potentialReturn.toFixed(0) + '. ' +
+      (bomb.status === 'won' ? 'It came in!' : bomb.status === 'lost' ? 'It did not come in.' : bomb.status === 'void' ? 'A match was called off: stake back.' : 'Fingers crossed.'),
+      ...(bomb.status === 'won' ? { mood: 'happy' } : {}) });
+  }
+  if (open) add('line', { who: 'chair', text: 'The bets are on. This is the first cut: the final one follows when the last match is over.' });
 
   // The week in numbers.
   const deposit = (data.council?.deposit || 20000) / 100;
@@ -138,26 +152,34 @@ export function buildFilm(data, week) {
   const total = council.reduce((s, t) => s + result(t), 0);
   const rows = (data.aiWeek || []).filter(r => seated.has(r.key) && r.settled > 0).map(r => ({ name: name(r.key), profit: Math.round(r.profit * 100) / 100 }))
     .sort((a, b) => b.profit - a.profit).slice(0, 14);
-  const weekResult = ticket ? result(ticket) : 0;
+  const weekResult = mine.reduce((s, t) => s + result(t), 0);
   const summary = { period: 'week of ' + dayLabel(week), wallet: Math.round((deposit + total) * 100) / 100, councilWeek: weekResult, councilTotal: total,
-    headline: !ticket ? 'A quiet week for the council.' : ticket.status === 'won' ? 'The council got it right.' : ticket.status === 'lost' ? 'Not this time.' : 'Money back, no harm done.', rows };
+    headline: !ticket ? 'A quiet week for the council.' : ticket.status === 'pending' ? 'The week has just begun.' : ticket.status === 'won' ? 'The council got it right.'
+      : ticket.status === 'lost' ? (bomb?.status === 'won' ? 'The long shot saved the week.' : 'Not this time.') : 'Money back, no harm done.', rows };
   add('summary', { dur: 8 });
   add('outro', { dur: 5.5 });
 
   return {
+    cut: open ? 'first' : 'final',
     week, session: meetings.length - index, weekLabel: 'week of ' + dayLabel(week),
     tagline: word(members.length) + ' AIs. One table. One ticket.', outroLine: 'Hidden. Encrypted. One word opens the door.',
     cast, beats, ticket: filmTicket, credit, blame, summary,
   };
 }
 
-/** A film is due once the meeting's ticket has settled (or right away when it placed none). */
-export function filmDue(data, done = []) {
-  const doneSet = new Set(done);
+/**
+ * Two cuts a week: the first right after the meeting, while its bets are open, and the
+ * final one (which replaces it) once every bet has settled. A meeting with no bets gets
+ * only the final cut. films: the manifest entries [{ week, cut }] (older ones have no
+ * cut: they were final). Returns { week, cut } or null.
+ */
+export function filmDue(data, films = []) {
   for (const m of (data.council?.meetings || []).slice(0, 2)) { // newest first; never dig up old weeks
-    if (doneSet.has(m.week)) continue;
-    const ticket = (data.tickets || []).find(t => m.tickets?.includes(t.id));
-    if (!ticket || ticket.status !== 'pending') return m.week;
+    const made = films.filter(f => (typeof f === 'string' ? f : f.week) === m.week).map(f => f.cut || 'final');
+    if (made.includes('final')) continue;
+    const mine = (data.tickets || []).filter(t => m.tickets?.includes(t.id));
+    if (!mine.some(t => t.status === 'pending')) return { week: m.week, cut: 'final' };
+    if (!made.length) return { week: m.week, cut: 'first' };
   }
   return null;
 }

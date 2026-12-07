@@ -20,9 +20,10 @@ export const COUNCIL = {
   minPrice: 1.25, maxPrice: 3.20,
   minFor: 3,               // at least three AIs must back a pick
   bestBets: 6,
-  version: 3,              // a meeting held under older rules is held again while none of its matches has started
+  version: 4,              // a meeting held under older rules is held again while none of its matches has started
   review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
-  ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50 },
+  ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50, stakes: [20, 100] },
+  bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },   // the week's long shot
 };
 
 /** Monday 00:00 UTC of the week `now` falls in, as YYYY-MM-DD. */
@@ -153,13 +154,44 @@ export function candidates(matches, { now, readOptions }, rule = { from: now + H
 
 const product = list => list.reduce((p, c) => p * c.price, 1);
 
-function jointTicket(picks) {
-  const rule = COUNCIL.ticket, top = picks.slice(0, 8);
+/** How bold each AI is with money when it votes on a stake (1 = neutral). */
+const TEMPER = { favorites: 0.85, favSingles: 0.85, skeptic: 0.6, sharpSingles: 0.9, price: 1, elo: 1, poisson: 1,
+  slips: 1.25, slipsScaled: 1.1, reborn: 1.15, rebornScaled: 1, rebornPlus: 1.2, unhinged: 1.4, tester: 1.1 };
+
+/**
+ * The AIs vote on how much to stake. Every AI with a view on at least one leg works out
+ * the bet's chance its own way (its own number when it has one, the council's chance on
+ * legs it backs, a bit under the market on legs it opposes, the market elsewhere), turns
+ * the return it expects into a stake inside [min, max] (0.75 back per RON or less = min,
+ * 1.15 or more = max, times its temperament), and the stake is the weighted middle vote.
+ * legs: [{ opinions: [{ key, weight, vote, p? }], fair, chance }]
+ */
+export function stakeVote(legs, odds, [min, max], { step = 1 } = {}) {
+  const keys = new Set(legs.flatMap(l => l.opinions.filter(o => o.vote !== 0 && o.weight > 0).map(o => o.key)));
+  const votes = [];
+  for (const key of keys) {
+    let p = 1, weight = 0;
+    for (const l of legs) {
+      const o = l.opinions.find(x => x.key === key);
+      if (o && o.vote !== 0) { weight = Math.max(weight, o.weight); p *= o.p ?? (o.vote > 0 ? l.chance : l.fair * 0.9); } else p *= l.fair;
+    }
+    const bold = Math.min(1, Math.max(0, (p * odds - 0.75) / 0.4 * (TEMPER[key] ?? 1)));
+    votes.push({ key, weight, stake: Math.round((min + (max - min) * bold) / step) * step });
+  }
+  if (!votes.length) return { stake: Math.round((min + max) / 2 / step) * step, votes };
+  const sorted = [...votes].sort((a, b) => a.stake - b.stake), half = sorted.reduce((s, v) => s + v.weight, 0) / 2;
+  let run = 0, stake = sorted.at(-1).stake;
+  for (const v of sorted) { run += v.weight; if (run >= half) { stake = v.stake; break; } }
+  return { stake, votes: votes.sort((a, b) => b.weight - a.weight).map(v => ({ key: v.key, stake: v.stake })) };
+}
+
+function jointTicket(picks, rule = COUNCIL.ticket, not = null) {
+  const top = picks.slice(0, 8);
   let best = null, bestScore = -Infinity;
   const extend = (legs, start) => {
     const odds = product(legs);
     if (odds > rule.maxOdds) return;
-    if (legs.length >= rule.minLegs && odds >= rule.minOdds) {
+    if (legs.length >= rule.minLegs && odds >= rule.minOdds && !(not && legs.length === not.length && legs.every(l => not.some(n => n.match.id === l.match.id)))) {
       const score = legs.reduce((s, c) => s + c.score, 0) / legs.length - 0.5 * Math.abs(Math.log(odds / rule.target));
       if (score > bestScore) { best = legs; bestScore = score; }
     }
@@ -253,22 +285,30 @@ export async function holdCouncil(state, ctx) {
     tickets: [],
   };
   const tickets = [];
-  const legs = jointTicket(picks.map(c => ({ ...c, fair: c.chance })));
-  const wallet = { deposit: state.council.deposit, tickets: state.tickets.filter(t => t.source === 'council') };
-  if (legs && availableFunds(wallet) >= COUNCIL.ticket.stake * 100) {
+  const pool = picks.map(c => ({ ...c, market: c.fair, fair: c.chance }));
+  const wallet = () => availableFunds({ deposit: state.council.deposit, tickets: [...state.tickets, ...tickets].filter(t => t.source === 'council') });
+  let mainLegs = null;
+  for (const tier of ['main', 'bomb']) {
+    const rule = tier === 'main' ? COUNCIL.ticket : COUNCIL.bomb;
+    const legs = jointTicket(tier === 'main' ? pool : carried.filter(c => !struck.has(c)).map(c => ({ ...c, market: c.fair, fair: c.chance })), rule, mainLegs);
+    if (!legs) continue;
+    if (tier === 'main') mainLegs = legs;
     const odds = Number(product(legs).toFixed(2)), chance = legs.reduce((p, c) => p * c.chance, 1);
-    tickets.push({ id: crypto.randomUUID(), autoRun: true, source: 'council', strategy: 'council', tier: 'main', councilWeek: week, currency: 'RON',
+    const vote = stakeVote(legs.map(c => ({ opinions: c.opinions, fair: c.market ?? c.fair, chance: c.chance })), odds, rule.stakes);
+    if (wallet() < vote.stake * 100) continue;
+    tickets.push({ id: crypto.randomUUID(), autoRun: true, source: 'council', strategy: 'council', tier, councilWeek: week, currency: 'RON',
       status: 'pending', datePlaced: new Date(ctx.now).toISOString(),
       matchDate: new Date(Math.min(...legs.map(c => Date.parse(c.match.commence_time)))).toISOString(),
-      stake: COUNCIL.ticket.stake, totalOdds: odds, potentialReturn: Math.floor(COUNCIL.ticket.stake * 100 * odds) / 100,
-      rationale: 'Council ticket for the week of ' + week + ': ' + legs.length + ' picks at ' + odds.toFixed(2) + ' · about ' + pct(chance) + ' chance by the council’s own estimate',
+      stake: vote.stake, stakeVotes: vote.votes, totalOdds: odds, potentialReturn: Math.floor(vote.stake * 100 * odds) / 100,
+      rationale: (tier === 'main' ? 'Council ticket' : 'Council long shot') + ' for the week of ' + week + ': ' + legs.length + ' picks at ' + odds.toFixed(2) +
+        ' · about ' + pct(chance) + ' chance by the council’s own estimate · stake voted by ' + vote.votes.length + ' AIs',
       selections: legs.map(c => ({ competition: c.match.sport_title, matchId: c.match.id, matchDate: c.match.commence_time,
         teams: [c.match.home_team, c.match.away_team], matchTitle: c.match.home_team + ' vs ' + c.match.away_team,
         bookmaker: c.bookmaker, market: 'h2h', selection: sideName(c.match, c.side), side: c.side, price: c.price, openingPrice: c.price,
-        marketProbability: c.fair, probability: c.chance,
+        marketProbability: c.market ?? c.fair, probability: c.chance,
         rationale: 'Weighted vote ' + round(c.yes) + ' for, ' + round(c.no) + ' against' })) });
-    meeting.tickets = tickets.map(t => t.id);
   }
+  meeting.tickets = tickets.map(t => t.id);
   state.council.meetings.unshift(meeting);
   state.council.meetings = state.council.meetings.slice(0, 26);
   state.tickets.unshift(...tickets);
@@ -413,11 +453,15 @@ export function councilUpdates(state, now = Date.now()) {
   for (const meeting of state.council?.meetings || []) {
     const picks = new Map(meeting.picks.map(p => [p.matchId, p]));
     const name = key => AIS[key]?.name || key;
-    for (const ticket of state.tickets.filter(t => t.source === 'council' && meeting.tickets.includes(t.id))) {
+    const mine = state.tickets.filter(t => t.source === 'council' && meeting.tickets.includes(t.id));
+    const onMain = new Set(mine.filter(t => t.tier !== 'bomb').flatMap(t => t.selections.map(l => l.matchId)));
+    for (const ticket of mine) {
+      const bomb = ticket.tier === 'bomb', label = bomb ? 'long shot' : 'ticket';
       const say = text => { const line = { at: new Date(now).toISOString(), who: 'Chair', text }; (meeting.updates ||= []).push(line); added.push(line); };
       for (const leg of ticket.selections) {
         if (leg.announced || !leg.result) continue;
         leg.announced = true;
+        if (bomb && onMain.has(leg.matchId)) continue;     // already told with the main ticket
         const [h, a] = leg.result.split('–').map(Number);
         const won = leg.side === 'home' ? h > a : a > h;
         const pick = picks.get(leg.matchId);
@@ -427,8 +471,8 @@ export function councilUpdates(state, now = Date.now()) {
         const score = leg.teams[0] + ' ' + leg.result + ' ' + leg.teams[1];
         say(won
           ? 'Full time: ' + score + '. ' + leg.selection + ' came through, as ' + backers.length + ' of us said. ' +
-            (doubters.length ? list(doubters) + (doubters.length > 1 ? ' doubted' : ' doubted') + ' it. Noted. ' : '') + (left ? left + ' to go.' : 'That completes the ticket.')
-          : 'Full time: ' + score + '. ' + leg.selection + ' let us down, and the ticket goes with it.' +
+            (doubters.length ? list(doubters) + (doubters.length > 1 ? ' doubted' : ' doubted') + ' it. Noted. ' : '') + (left ? left + ' to go' + (bomb ? ' on the long shot.' : '.') : 'That completes the ' + label + '.')
+          : 'Full time: ' + score + '. ' + leg.selection + ' let us down, and the ' + label + ' goes with it.' +
             (doubters.length ? ' Credit to ' + list(doubters) + ', who argued against it.' : ' Nobody saw that coming.'));
       }
       if (ticket.announced || ticket.status === 'pending') continue;
@@ -446,12 +490,12 @@ export function councilUpdates(state, now = Date.now()) {
       }
       const best = [...right.entries()].filter(([k]) => !wrong.has(k)).sort((x, y) => y[1] - x[1]).map(([k]) => name(k)).slice(0, 3);
       const worst = [...wrong.keys()].map(name).slice(0, 3);
-      if (ticket.status === 'won') say('The council’s ticket WON: ' + ticket.stake + ' RON at ' + ticket.totalOdds.toFixed(2) + ' pays ' + ticket.potentialReturn.toFixed(2) +
+      if (ticket.status === 'won') say((bomb ? 'The long shot WON: ' : 'The council’s ticket WON: ') + ticket.stake + ' RON at ' + ticket.totalOdds.toFixed(2) + ' pays ' + ticket.potentialReturn.toFixed(2) +
         ' RON, ' + signed(ticket.potentialReturn - ticket.stake) + '. Well done, team.' + (best.length ? ' Special credit to ' + list(best) + ', right on every pick.' : '') +
         (worst.length ? ' ' + list(worst) + ': you argued the other way. The results disagree.' : '') + ' Council wallet: ' + balance.toFixed(2) + ' RON.');
-      else if (ticket.status === 'lost') say('This week’s ticket is lost: ' + signed(-ticket.stake) + '.' + (worst.length ? ' ' + list(worst) + ', that one is on you.' : '') +
-        (best.length ? ' ' + list(best) + ' read it right.' : '') + ' Council wallet: ' + balance.toFixed(2) + ' RON. We go again on Monday.');
-      else say('A match on this week’s ticket was called off, so the stake comes back. Council wallet: ' + balance.toFixed(2) + ' RON.');
+      else if (ticket.status === 'lost') say('This week’s ' + label + ' is lost: ' + signed(-ticket.stake) + '.' + (worst.length ? ' ' + list(worst) + ', that one is on you.' : '') +
+        (best.length ? ' ' + list(best) + ' read it right.' : '') + ' Council wallet: ' + balance.toFixed(2) + ' RON.' + (bomb ? '' : ' We go again on Monday.'));
+      else say('A match on this week’s ' + label + ' was called off, so the stake comes back. Council wallet: ' + balance.toFixed(2) + ' RON.');
     }
   }
   return added;

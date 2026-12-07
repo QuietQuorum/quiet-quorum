@@ -381,6 +381,14 @@ function ticketCard(t) {
   ctx.fillText('STAKE', 570, foot + 30); ctx.fillText('ODDS', 800, foot + 30); ctx.fillText('PAYS', 1000, foot + 30);
   ctx.font = `500 34px ${SANS}`; ctx.fillStyle = '#fff';
   ctx.fillText(T0.stake + ' RON', 570, foot + 72); ctx.fillText(T0.odds, 800, foot + 72); ctx.fillText(T0.pays + ' RON', 1000, foot + 72);
+  const ob = last(t, 'open');
+  if (ob) { // the first cut: the bets are still open
+    const ok2 = out((t - ob.start) / 0.6);
+    ctx.save(); ctx.globalAlpha *= ok2; ctx.textAlign = 'right'; ctx.fillStyle = '#c8c8cd';
+    ctx.font = `700 16px ${SANS}`; ctx.fillText('FIRST KICK-OFF', 1350, foot + 20);
+    ctx.font = `500 20px ${SANS}`; ctx.fillStyle = '#fff'; ctx.fillText(T0.kick || '', 1350, foot + 58);
+    ctx.restore();
+  }
   const fb = last(t, 'won') || last(t, 'lost') || last(t, 'void');
   if (fb) {
     const wk = t - fb.start, col = fb.type === 'won' ? '#3fb950' : fb.type === 'lost' ? '#f26b6b' : '#c8c8cd';
@@ -499,7 +507,7 @@ function stateOf(key, t) {
   if ((wb || lb) && BLAME.has(key)) st.mood = st.mood || 'sheepish';
   // Focus: when someone speaks, the others fade back.
   if (b.type === 'line' && b.who !== key) st.dim = lerp(1, 0.45, out((t - b.start) / 0.6));
-  if (['ticket', 'result', 'won', 'lost', 'void', 'summary'].includes(b.type) || (b.type === 'line' && last(t, 'ticket'))) st.dim = (st.dim ?? 1) * 0.55;
+  if (['ticket', 'result', 'won', 'lost', 'void', 'open', 'summary'].includes(b.type) || (b.type === 'line' && last(t, 'ticket'))) st.dim = (st.dim ?? 1) * 0.55;
   return st;
 }
 const ORDER = ['chair', ...BACK, ...FRONT];

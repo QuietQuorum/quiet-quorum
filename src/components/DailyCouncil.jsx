@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import StakeVotes from './StakeVotes';
 
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 const pct = v => Math.round(v * 100) + '%';
@@ -63,7 +64,7 @@ function Pick({ p, tickets }) {
           {f.lineup && ' Line-ups: ' + lineupText(f.lineup, p.title)}
         </span></li>}
       </ol>
-      {(p.ticketIds || []).map(id => tickets.get(id)).filter(Boolean).map(t => <p key={t.id} className="muted">Single: {money(t.stake)} at {t.totalOdds.toFixed(2)} · <span className={'status-' + t.status}>{t.status === 'pending' ? 'open' : t.status}</span></p>)}
+      {(p.ticketIds || []).map(id => tickets.get(id)).filter(Boolean).map(t => <div key={t.id} className="muted">Single: {money(t.stake)} at {t.totalOdds.toFixed(2)} · <span className={'status-' + t.status}>{t.status === 'pending' ? 'open' : t.status}</span><StakeVotes votes={t.stakeVotes} stake={t.stake} /></div>)}
       <p><Link to={'/match/' + p.matchId}>Match page</Link></p>
     </div>}
   </li>;
@@ -101,6 +102,7 @@ export default function DailyCouncil({ daily }) {
         <p>{t.rationale}</p>
         <ul>{t.selections.map(s => <li key={s.matchId}><span>{s.matchTitle}</span><span>{s.selection} at {s.price.toFixed(2)}</span>{s.result && <span className="muted">{s.result}</span>}</li>)}</ul>
         <p><b>{money(t.stake)}</b> at {t.totalOdds.toFixed(2)} pays {money(t.potentialReturn)} · <span className={'status-' + t.status}>{t.status === 'pending' ? 'open' : t.status === 'void' ? 'refunded' : t.status}</span></p>
+        <StakeVotes votes={t.stakeVotes} stake={t.stake} />
       </section>)}
       {meeting.notes?.length > 0 && <section>
         <h2>After the games</h2>

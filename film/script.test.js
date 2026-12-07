@@ -30,10 +30,34 @@ const data = (status) => ({
   aiWeek: [{ key: 'price', profit: 30, settled: 3 }, { key: 'slips', profit: -100, settled: 4 }, { key: 'elo', profit: 0, settled: 0 }],
 });
 
-test('a film is due once the ticket has settled, and only once', () => {
-  assert.equal(filmDue(data('pending')), null);
-  assert.equal(filmDue(data('won')), '2026-11-30');
-  assert.equal(filmDue(data('won'), ['2026-11-30']), null);
+test('a first cut right after the meeting, the final cut once every bet has settled, each once', () => {
+  const W = '2026-11-30';
+  assert.deepEqual(filmDue(data('pending')), { week: W, cut: 'first' });
+  assert.equal(filmDue(data('pending'), [{ week: W, cut: 'first' }]), null);
+  assert.deepEqual(filmDue(data('won'), [{ week: W, cut: 'first' }]), { week: W, cut: 'final' });
+  assert.deepEqual(filmDue(data('won')), { week: W, cut: 'final' });
+  assert.equal(filmDue(data('won'), [{ week: W, cut: 'final' }]), null);
+  assert.equal(filmDue(data('won'), [{ week: W }]), null); // older films were final
+  // A long shot still open keeps the final cut waiting.
+  const d = data('won'); d.council.meetings[0].tickets.push('t2'); d.tickets.push({ ...d.tickets[0], id: 't2', tier: 'bomb', status: 'pending' });
+  assert.equal(filmDue(d, [{ week: W, cut: 'first' }]), null);
+});
+
+test('the first cut shows the open ticket, the stake vote and the long shot, with no result yet', () => {
+  const d = data('pending');
+  d.tickets[0].stakeVotes = [{ key: 'price', stake: 70 }, { key: 'reborn', stake: 40 }];
+  d.tickets[0].matchDate = '2026-12-02T19:30Z';
+  d.council.meetings[0].tickets.push('t2');
+  d.tickets.push({ id: 't2', source: 'council', tier: 'bomb', status: 'pending', stake: 10, totalOdds: 8.2, potentialReturn: 82, selections: d.tickets[0].selections.concat(d.tickets[0].selections[0]) });
+  const f = buildFilm(d, '2026-11-30');
+  const types = f.beats.map(b => b.type);
+  assert.equal(f.cut, 'first');
+  assert.ok(types.includes('open') && !types.some(t => ['won', 'lost', 'result'].includes(t)));
+  assert.ok(f.beats.some(b => /voted on the stake: 60 RON. Boldest, Value hunter at 70/.test(b.text || '')));
+  assert.ok(f.beats.some(b => /long shot: three picks at 8.20/.test(b.text || '')));
+  assert.ok(f.beats.some(b => /first cut/.test(b.text || '')));
+  assert.equal(f.summary.headline, 'The week has just begun.');
+  assert.equal(f.ticket.kick, 'Wed 2 Dec · 21:30');
 });
 
 test('the film follows the meeting: mutes, debates, votes, the ticket, credit and the week in numbers', () => {

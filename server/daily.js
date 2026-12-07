@@ -13,7 +13,7 @@
 // the chair's "back" beats its "skip".
 import { AIS } from '../src/services/aiCatalog.js';
 import { availableFunds } from '../src/services/practice.js';
-import { candidates, modelView, opinion, weights } from './council.js';
+import { candidates, modelView, opinion, stakeVote, weights } from './council.js';
 import { getResults } from './feed.js';
 import { askJson, groqReady } from './groq.js';
 import { log } from './log.js';
@@ -30,9 +30,9 @@ export const DAILY = {
   shortlist: 8,
   finalFrom: 100 * MIN, finalTo: 20 * MIN,
   driftStop: 0.04,              // the market moved 4+ points against the pick since the meeting: drop it
-  single: { share: 0.025, min: 1 },
-  main: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.50, target: 2.60 },
-  bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00 },
+  single: { share: 0.025, min: 1, shares: [0.01, 0.04] },     // the AIs vote a share of the wallet between 1% and 4%
+  main: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.50, target: 2.60, stakes: [20, 100] },
+  bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },
 };
 
 export function dailyState(state) {
@@ -151,7 +151,7 @@ export async function holdDaily(state, ctx) {
     const p = { id: crypto.randomUUID(), matchId: c.match.id, title: c.match.home_team + ' vs ' + c.match.away_team, competition: c.match.sport_title,
       kickoff: c.match.commence_time, side: c.side, selection: sideName(c.match, c.side), price: c.price, bookmaker: c.bookmaker,
       fair: r4(c.fair), chance: r4(c.chance), value: r4(c.value), yes: r2(c.yes), no: r2(c.no),
-      opinions: c.opinions.filter(o => o.vote !== 0).map(o => ({ key: o.key, vote: o.vote, why: o.why })),
+      opinions: c.opinions.filter(o => o.vote !== 0).map(o => ({ key: o.key, vote: o.vote, why: o.why, weight: r2(o.weight), ...(Number.isFinite(o.p) ? { p: r4(o.p) } : {}) })),
       warnings: c.warnings.map(({ kind, side, against, severity, text, lab }) => ({ kind, side, against, severity, text, lab })), final: null, result: null };
     Object.assign(p, (await chairDebate(p, c.match, ctx, d.ai)) || rulesDebate(p));
     meeting.picks.push(p);
@@ -178,12 +178,12 @@ function leg(p, match, now, price) {
     marketProbability: r4(now.fair), probability: r4(price), rationale: 'Daily council, weighted vote ' + p.yes + ' for, ' + p.no + ' against' };
 }
 
-function ticket(tier, legs, stake, day, now) {
+function ticket(tier, legs, stake, day, now, votes = null) {
   const odds = Number(legs.reduce((x, l) => x * l.price, 1).toFixed(2));
   const chance = legs.reduce((x, l) => x * l.probability, 1);
   return { id: crypto.randomUUID(), autoRun: true, source: 'daily', strategy: 'daily', tier, dailyDay: day, currency: 'RON', status: 'pending',
     datePlaced: new Date(now).toISOString(), matchDate: legs.map(l => l.matchDate).sort()[0],
-    stake, totalOdds: odds, potentialReturn: Math.floor(stake * 100 * odds) / 100,
+    stake, ...(votes ? { stakeVotes: votes } : {}), totalOdds: odds, potentialReturn: Math.floor(stake * 100 * odds) / 100,
     rationale: (tier === 'single' ? 'Daily council single' : tier === 'main' ? 'Daily council ticket' : 'Daily council long shot') + ' · ' + legs.length +
       (legs.length > 1 ? ' picks' : ' pick') + ' at ' + odds.toFixed(2) + ' · about ' + pct(chance) + ' by the council’s own estimate', selections: legs };
 }
@@ -255,8 +255,13 @@ export async function finalChecks(state, ctx) {
     if (decision !== 'back') continue;
     const mine = leg(p, match, quote, chance);
     const money = cash(state);
-    const stake = r2(Math.max(DAILY.single.min, money * DAILY.single.share));
-    if (money >= stake) { const t = ticket('single', [mine], stake, meeting.day, now); state.tickets.unshift(t); placed.push(t); p.ticketIds = [t.id]; }
+    // The AIs vote on the share of the wallet (older picks without weights fall back to the fixed share).
+    const asLeg = (o, l) => ({ opinions: (o.opinions || []).map(x => ({ ...x, weight: x.weight ?? 0 })), fair: l.marketProbability, chance: l.probability });
+    const sv = stakeVote([asLeg(p, mine)], mine.price, DAILY.single.shares, { step: 0.001 });
+    const share = sv.votes.length ? sv.stake : DAILY.single.share;
+    const stake = r2(Math.max(DAILY.single.min, money * share));
+    const singleVotes = sv.votes.map(v => ({ key: v.key, stake: r2(Math.max(DAILY.single.min, money * v.stake)) }));
+    if (money >= stake) { const t = ticket('single', [mine], stake, meeting.day, now, singleVotes); state.tickets.unshift(t); placed.push(t); p.ticketIds = [t.id]; }
     // The day's tickets, built from this match and the shortlisted matches still to come.
     const later = meeting.picks.filter(o => o !== p && !o.final && ['back', 'wait'].includes(o.verdict) && Date.parse(o.kickoff) - now > DAILY.finalTo).map(o => {
       const m = byId.get(o.matchId), q = m && currentPrice(m, o.side, ctx);
@@ -268,8 +273,13 @@ export async function finalChecks(state, ctx) {
       if (meeting.tickets[tier]) continue;
       const rule = DAILY[tier];
       const legs = combine(mine, later, rule);
-      if (!legs || cash(state) < rule.stake) continue;
-      const t = ticket(tier, legs, rule.stake, meeting.day, now);
+      if (!legs) continue;
+      const pickOf = new Map(meeting.picks.map(o => [o.matchId, o]));
+      const odds = legs.reduce((x, l) => x * l.price, 1);
+      const sv = stakeVote(legs.map(l => asLeg(pickOf.get(l.matchId), l)), odds, rule.stakes);
+      const stake = sv.votes.length ? sv.stake : rule.stake;
+      if (cash(state) < stake) continue;
+      const t = ticket(tier, legs, stake, meeting.day, now, sv.votes);
       state.tickets.unshift(t); placed.push(t);
       meeting.tickets[tier] = t.id;
     }

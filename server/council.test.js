@@ -122,3 +122,16 @@ test('the Groq chair can strike a carried pick, and its discussion joins the min
     config.groqKey = saved.key; GROQ.gap = saved.gap; globalThis.fetch = saved.fetch;
   }
 });
+
+test('the AIs vote on the stake: the weighted middle vote, inside the range, bolder AIs higher', async () => {
+  const { stakeVote } = await import('./council.js');
+  const legs = [{ fair: 0.6, chance: 0.66, opinions: [{ key: 'favorites', weight: 1, vote: 1 }, { key: 'unhinged', weight: 0.4, vote: 1 }, { key: 'skeptic', weight: 0.6, vote: -1 }, { key: 'elo', weight: 1, vote: 0 }] },
+    { fair: 0.7, chance: 0.72, opinions: [{ key: 'elo', weight: 1, vote: 1, p: 0.8 }] }];
+  const v = stakeVote(legs, 2.3, [20, 100]);
+  const by = Object.fromEntries(v.votes.map(x => [x.key, x.stake]));
+  assert.deepEqual(Object.keys(by).sort(), ['elo', 'favorites', 'skeptic', 'unhinged']);
+  assert.ok(Object.values(by).every(s => s >= 20 && s <= 100));
+  assert.ok(by.unhinged > by.favorites && by.skeptic < by.favorites);
+  assert.ok(v.votes.some(x => x.stake === v.stake));
+  assert.equal(stakeVote([{ fair: 0.5, chance: 0.5, opinions: [] }], 2, [20, 100]).stake, 60);
+});
