@@ -61,7 +61,7 @@ Then decide as the chair:
 - "back": worth betting at the final check before kick-off,
 - "wait": it depends on the line-ups or the price at the final check (say exactly what to watch),
 - "skip": do not bet.
-Be sceptical. Bookmaker prices are usually right. A bet needs the council chance clearly above the chance the price needs, and warnings against the pick count against it. A price move is real information: the latest price has usually got it right.
+Be sceptical. There is no need to bet every day: on a day of weak matches, skipping everything is the right call. Bookmaker prices are usually right. A bet needs the council chance clearly above the chance the price needs, and warnings against the pick count against it. A price move is real information: the latest price has usually got it right.
 Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Scout>","text":"..."}],"verdict":"back|wait|skip","reason":"one or two sentences","watch":"what would make you drop it at the final check"}`;
 
 const FINAL = `You chair a council of betting AIs (practice money only). At the meeting this morning the council shortlisted a pick. It is now shortly before kick-off and the scouts have checked the line-ups and the price again.
