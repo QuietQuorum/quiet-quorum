@@ -76,6 +76,11 @@ for (const [key, ai] of Object.entries(state.ais)) {
   status.ais[key] = { open: mine.filter(t => t.status === 'pending').length, settled: mine.filter(t => ['won', 'lost'].includes(t.status)).length,
     placedLast24h: mine.filter(t => Date.now() - Date.parse(t.datePlaced) < 864e5).length, enabled: ai.enabled };
 }
+// Daily council health, numbers only (the council itself stays secret).
+const daily = state.daily, sitting = daily?.meetings?.[0];
+status.daily = { chairReady: Boolean(config.groqKey), lastSitting: sitting?.day || null, discussed: sitting?.discussed ?? null,
+  shortlisted: sitting?.picks?.length ?? null, byGroq: sitting ? sitting.picks.filter(p => p.by === 'groq').length : null,
+  questions: daily?.ai?.calls || 0, questionsDay: daily?.ai?.day || null, tokens: daily?.ai?.tokens || 0, chairError: Boolean(daily?.ai?.lastError) };
 fs.writeFileSync(path.join(vaultDir, 'status.json'), JSON.stringify(status, null, 1));
 console.log('Status: ' + JSON.stringify(status));
 
