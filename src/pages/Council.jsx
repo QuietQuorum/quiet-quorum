@@ -104,7 +104,14 @@ export default function Council() {
           {meeting.chairSummary && <p><b>The chair{meeting.chair === 'groq' ? ' (Groq)' : ''}:</b> {meeting.chairSummary}</p>}
           {meeting.struck?.length > 0 && <>
             <h3>Struck by the chair</h3>
-            <ul className="council-struck">{meeting.struck.map(p => <li key={p.matchId}><Link to={'/match/' + p.matchId}>{p.title}</Link>: {p.selection} at {p.price.toFixed(2)}. <span className="muted">{p.reason}</span></li>)}</ul>
+            <p className="muted">These carried the vote, but the chair took them out before the best bets and the tickets.</p>
+            <div className="table-wrap"><table className="stats-table">
+              <thead><tr><th scope="col">Match</th><th scope="col">Pick</th><th scope="col">Price</th><th scope="col">Vote for / against</th><th scope="col">Why the chair struck it</th></tr></thead>
+              <tbody>{meeting.struck.map(p => <tr key={p.matchId}>
+                <th scope="row"><Link to={'/match/' + p.matchId}>{p.title}</Link><small>{p.competition} · {when(p.kickoff)}</small></th>
+                <td>{p.selection}</td><td>{p.price.toFixed(2)}</td><td>{p.yes.toFixed(2)} / {p.no.toFixed(2)}</td><td className="struck-reason">{p.reason}</td>
+              </tr>)}</tbody>
+            </table></div>
           </>}
         </section>
         {meeting.tickets.map(id => byId.get(id)).filter(Boolean).map(t => <section key={t.id} className="council-ticket">

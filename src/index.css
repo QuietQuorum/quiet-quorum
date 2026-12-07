@@ -740,4 +740,4 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .desk .stake-votes summary { cursor: pointer; color: var(--muted, #9a9aa0); }
 .desk .stake-votes ul { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .25rem; max-width: 24rem; }
 .desk .stake-votes li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid rgba(255,255,255,.06); padding: .2rem 0; }
-.desk .council-struck { padding-left: 1.1rem; }
+.desk .struck-reason { white-space: normal; min-width: 16rem; max-width: 28rem; }
