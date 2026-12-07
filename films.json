@@ -1,0 +1,22 @@
+{
+  "films": [
+    {
+      "week": "2026-12-07",
+      "cut": "first",
+      "heldAt": "2026-12-07T12:05:24.173Z",
+      "file": "film-2026-12-07-first.bin",
+      "bytes": 15201443,
+      "seconds": 134,
+      "salt": "oEGD7QUu59C6eH7DQ3UVAA==",
+      "at": "2026-12-07T12:19:06.555Z"
+    },
+    {
+      "week": "2026-11-30",
+      "file": "film-2026-11-30.bin",
+      "bytes": 11223672,
+      "seconds": 101,
+      "salt": "oEGD7QUu59C6eH7DQ3UVAA==",
+      "at": "2026-12-03T16:51:34.608Z"
+    }
+  ]
+}
