@@ -170,12 +170,13 @@ export function buildFilm(data, week) {
 /**
  * Two cuts a week: the first right after the meeting, while its bets are open, and the
  * final one (which replaces it) once every bet has settled. A meeting with no bets gets
- * only the final cut. films: the manifest entries [{ week, cut }] (older ones have no
- * cut: they were final). Returns { week, cut } or null.
+ * only the final cut. films: the manifest entries [{ week, cut, heldAt }] (older ones have no
+ * cut: they were final). A first cut of a meeting that was held again since is made again.
+ * Returns { week, cut } or null.
  */
 export function filmDue(data, films = []) {
   for (const m of (data.council?.meetings || []).slice(0, 2)) { // newest first; never dig up old weeks
-    const made = films.filter(f => (typeof f === 'string' ? f : f.week) === m.week).map(f => f.cut || 'final');
+    const made = films.filter(f => (typeof f === 'string' ? f : f.week) === m.week && (!f.cut || f.cut === 'final' || f.heldAt === m.heldAt)).map(f => f.cut || 'final');
     if (made.includes('final')) continue;
     const mine = (data.tickets || []).filter(t => m.tickets?.includes(t.id));
     if (!mine.some(t => t.status === 'pending')) return { week: m.week, cut: 'final' };

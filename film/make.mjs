@@ -52,7 +52,8 @@ try {
   const sealed = Buffer.concat([iv, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
   const file = 'film-' + week + '-' + due.cut + '.bin';   // a new name per cut, so no cache serves the old one
   fs.writeFileSync(path.join(dir, file), sealed);
-  manifest.films = [{ week, cut: due.cut, file, bytes: sealed.length, seconds: Math.round(tl.duration), salt: box.salt, at: new Date().toISOString() },
+  const heldAt = data.council.meetings.find(m => m.week === week)?.heldAt || null;
+  manifest.films = [{ week, cut: due.cut, heldAt, file, bytes: sealed.length, seconds: Math.round(tl.duration), salt: box.salt, at: new Date().toISOString() },
     ...manifest.films.filter(f => f.week !== week)].slice(0, KEEP);
   for (const f of fs.readdirSync(dir)) if (/^film-.*\.bin$/.test(f) && !manifest.films.some(x => x.file === f)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');

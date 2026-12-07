@@ -33,7 +33,10 @@ const data = (status) => ({
 test('a first cut right after the meeting, the final cut once every bet has settled, each once', () => {
   const W = '2026-11-30';
   assert.deepEqual(filmDue(data('pending')), { week: W, cut: 'first' });
-  assert.equal(filmDue(data('pending'), [{ week: W, cut: 'first' }]), null);
+  const held = data('pending'); held.council.meetings[0].heldAt = '2026-11-30T00:04:00Z';
+  assert.equal(filmDue(held, [{ week: W, cut: 'first', heldAt: '2026-11-30T00:04:00Z' }]), null);
+  // The meeting was held again after its first cut: a new first cut.
+  assert.deepEqual(filmDue(held, [{ week: W, cut: 'first', heldAt: '2026-11-30T00:00:00Z' }]), { week: W, cut: 'first' });
   assert.deepEqual(filmDue(data('won'), [{ week: W, cut: 'first' }]), { week: W, cut: 'final' });
   assert.deepEqual(filmDue(data('won')), { week: W, cut: 'final' });
   assert.equal(filmDue(data('won'), [{ week: W, cut: 'final' }]), null);
