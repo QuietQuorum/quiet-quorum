@@ -10,7 +10,7 @@ import { availableFunds } from '../src/services/practice.js';
 import { predict } from './ai/ratings.js';
 import { rebornForm, rebornMatchAllowed, rebornTable } from './ai/reborn.js';
 import { findFixture } from './ai/tester.js';
-import { askJson, groqReady } from './groq.js';
+// groq.js reads the server config (Node only); loaded when needed so the browser can import this file (the conclave uses weights).
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 
@@ -345,7 +345,9 @@ function pickFacts(c, ctx, n) {
 
 /** One Groq question for the whole meeting. Null without a key or when the answer is unusable (the rules then stand). */
 async function chairReview(carried, rejected, ctx) {
-  if (!groqReady() || !ctx.usage) return null;
+  if (!ctx.usage) return null;
+  const { askJson, groqReady } = await import('./groq.js');
+  if (!groqReady()) return null;
   const facts = JSON.stringify({ carried: carried.map((c, i) => pickFacts(c, ctx, i + 1)), closeCallsThatFailed: rejected.map(c => pickFacts(c, ctx)) });
   const answer = await askJson(WEEKLY, facts, { usage: ctx.usage, maxTokens: 2000 });
   if (!answer || !Array.isArray(answer.debate)) return null;
