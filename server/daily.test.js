@@ -45,14 +45,14 @@ test('regulars are the players who started 3 of the last 5, and missing ones are
 test('the daily council meets once a day, then bets only after the final check', async () => {
   const state = fresh();
   const matches = [match('a', 'Arsenal', 'Burnley', 3, [1.33, 6, 11]), match('b', 'Liverpool', 'Luton', 6, [1.4, 5.5, 9]),
-    match('c', 'Chelsea', 'Fulham', 8, [1.55, 4.6, 6.2]), match('d', 'Everton', 'Spurs', 30, [1.5, 4.4, 7])];
+    match('c', 'Chelsea', 'Fulham', 8, [1.55, 4.6, 6.2]), match('d', 'Everton', 'Spurs', 30, [1.5, 4.4, 7]), match('e', 'Wolves', 'Leeds', 50, [1.5, 4.4, 7])];
   const ctx = { now: NOW, matches, models, standings: {}, tips: null, readOptions };
   recordPrices(state, matches, { now: NOW });
   const meeting = await holdDaily(state, ctx);
   assert.equal(meeting.day, '2026-12-02');
   assert.equal(meeting.chair, 'rules');
   assert.ok(meeting.picks.length >= 2);
-  assert.ok(!meeting.picks.some(p => p.matchId === 'd'), 'only until tomorrow morning');
+  assert.ok(!meeting.picks.some(p => p.matchId === 'e'), 'only until 10:00 UTC two days on');
   assert.ok(meeting.picks.every(p => p.debate.length >= 2 && ['back', 'wait', 'skip'].includes(p.verdict)));
   assert.equal(await holdDaily(state, { ...ctx, now: NOW + HOUR }), null, 'once a day');
   // 30 minutes before Arsenal: no line-ups yet, so it waits.
@@ -62,8 +62,8 @@ test('the daily council meets once a day, then bets only after the final check',
   const pick = meeting.picks.find(p => p.matchId === 'a');
   assert.equal(pick.final.decision, 'back');
   const single = bets.find(t => t.tier === 'single' && t.source === 'daily');
-  assert.ok(single && single.stake >= 2 && single.stake <= 8, 'the AIs vote 1% to 4% of 200 RON');
-  assert.ok(single.stakeVotes.length > 0 && single.stakeVotes.every(v => v.stake >= 2 && v.stake <= 8));
+  assert.ok(single && single.stake >= 6 && single.stake <= 20, 'the AIs vote 3% to 10% of 200 RON');
+  assert.ok(single.stakeVotes.length > 0 && single.stakeVotes.every(v => v.stake >= 6 && v.stake <= 20));
   assert.ok(bets.every(t => t.selections[0].matchId === 'a' || t.tier !== 'single'));
   assert.equal(dailyState(state).meetings[0].tickets.main !== null, bets.some(t => t.tier === 'main'));
   // Liverpool drifts hard before its final check: dropped.
@@ -71,5 +71,5 @@ test('the daily council meets once a day, then bets only after the final check',
   await finalChecks(state, { ...ctx, matches: drifted, now: NOW + 6 * HOUR - 15 * MIN });
   const lfc = meeting.picks.find(p => p.matchId === 'b');
   if (lfc && lfc.verdict !== 'skip') { assert.equal(lfc.final.decision, 'skip'); assert.match(lfc.final.reason, /moved \d+ points against/); }
-  assert.ok(DAILY.single.share === 0.025);
+  assert.ok(DAILY.single.share === 0.05 && DAILY.days === 2);
 });

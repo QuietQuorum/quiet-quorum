@@ -1,13 +1,14 @@
 // The daily council (hidden, like the weekly one). Every morning:
-//   1. Every AI votes on the home and away wins until tomorrow morning, with its own rules.
+//   1. Every AI votes on the home and away wins of the next two days (until 10:00 UTC the day after tomorrow), with its own rules.
 //   2. The scouts add what they know: price moves, rest (line-ups come later).
 //   3. The best-supported picks are debated. The chair (a free Groq model when
 //      GROQ_API_KEY is set, fixed rules otherwise) says back, wait or skip.
 //   4. Final check, 20-100 minutes before each kick-off: line-ups and the price
 //      again. Hard rules first (a big drift against the pick, a weakened XI, the
 //      value gone), then the chair. Only then is the bet placed, at the price of that moment.
-// Bets: a single on every pick that passes (2.5% of the wallet), plus at most one
-// 60 RON ticket and one 10 RON ticket a day, built at the final check of their first match.
+// Bets: a single on every pick that passes (the AIs vote 3% to 10% of the wallet), plus at most one
+// ticket (20-100 RON) and one long shot (5-20 RON) per sitting, built at the final check of their first match
+// from the sitting's picks of both days (the window is two days so the tickets have enough matches).
 // Own hidden wallet (200 RON), source 'daily'; published only in council.enc.json.
 // Every pick is followed to the final score, bet or not, so the record shows whether
 // the chair's "back" beats its "skip".
@@ -27,10 +28,11 @@ export const DAILY = {
   minPrice: 1.25, maxPrice: 4.50,
   minFor: 3,                    // three AIs must back a pick
   minValue: -0.06,              // council chance x price - 1 (one bookmaker's margin is about 5%)
-  shortlist: 8,
+  shortlist: 10,
+  days: 2,                      // the sitting looks this many days ahead (so the day's tickets have matches to combine)
   finalFrom: 100 * MIN, finalTo: 20 * MIN,
   driftStop: 0.04,              // the market moved 4+ points against the pick since the meeting: drop it
-  single: { share: 0.025, min: 1, shares: [0.01, 0.04] },     // the AIs vote a share of the wallet between 1% and 4%
+  single: { share: 0.05, min: 1, shares: [0.03, 0.10] },      // the AIs vote a share of the wallet between 3% and 10% (owner, 10 Dec)
   main: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.50, target: 2.60, stakes: [20, 100] },
   bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },
 };
@@ -121,7 +123,7 @@ async function chairDebate(p, match, ctx, usage) {
 export async function holdDaily(state, ctx) {
   const d = dailyState(state), now = ctx.now, day = dayOf(now);
   if (!ctx.models || d.meetings[0]?.day === day || new Date(now).getUTCHours() < DAILY.meetHour) return null;
-  const until = Date.parse(day + 'T00:00:00Z') + DAY + (DAILY.meetHour + 3) * HOUR;    // tomorrow 10:00 UTC
+  const until = Date.parse(day + 'T00:00:00Z') + DAILY.days * DAY + (DAILY.meetHour + 3) * HOUR;    // 10:00 UTC, two days on
   const earlier = new Set(d.meetings.slice(0, 3).flatMap(m => m.picks.map(p => p.matchId)));
   const votes = weights(state);
   const view = { ...ctx, model: modelView(ctx.models) };
