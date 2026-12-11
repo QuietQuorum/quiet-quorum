@@ -743,3 +743,11 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .desk .struck-reason { white-space: normal; min-width: 16rem; max-width: 28rem; }
 .council-lock .council-lock-secondary {background:none;color:#e7e5e0;border:1px solid #474747}
 .council-lock .council-lock-fingerprint {flex-basis:100%;justify-content:center;display:inline-flex;align-items:center;gap:.5rem;padding:1rem 1.4rem;font-size:1.05rem}
+
+/* Markets: the "Worth a bet" filter and the conclave verdict on each row (monochrome: green/red stay for profit and loss) */
+.worth-filter { display: inline-flex; align-items: center; gap: .5rem; }
+.worth-filter select { background: transparent; border: 1px solid rgb(255 255 255 / .2); border-radius: .5rem; padding: .35rem .6rem; color: inherit; }
+.worth-filter select option { background: #161616; }
+.worth-badge { font-size: .78rem; color: #a8a29e; line-height: 1.35; max-width: 34rem; }
+.worth-badge b { display: inline-block; margin-right: .4rem; padding: .05rem .45rem; border: 1px solid rgb(255 255 255 / .18); border-radius: 999px; font-weight: 600; text-transform: capitalize; color: #d6d3d1; }
+.worth-badge[data-grade="good"] b { border-color: rgb(255 255 255 / .7); color: #fff; }

@@ -1,7 +1,7 @@
 import { jointMarket } from '../services/jointMarket';
 import { fixtureDay } from '../services/fixtureDay';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -24,7 +24,7 @@ const AllBets = () => {
 
 
 
-  const { addBet, bets, oddsFeed } = useBetContext();
+  const { addBet, bets, oddsFeed, account } = useBetContext();
   const {matches,loading,error:feedError,refreshing,updatedAt} = oddsFeed;
 
   
@@ -37,6 +37,19 @@ const AllBets = () => {
   const [selectedLeague, setSelectedLeague] = useState('All');
 
   const [selectedDay, setSelectedDay] = useState('All');
+  // Worth a bet: the conclave's verdict on each match (good / fair / poor / bad), loaded only when the filter is used.
+  const [worth, setWorth] = useState('all');
+  const [conclaveLib, setConclaveLib] = useState(null);
+  useEffect(() => { if (worth !== 'all' && !conclaveLib) import('../services/conclave').then(setConclaveLib).catch(() => setWorth('all')); }, [worth, conclaveLib]);
+  const rulings = useMemo(() => {
+    if (!conclaveLib || worth === 'all') return null;
+    const out = {}, now = Date.now();
+    for (const m of matches) {
+      if (!(Date.parse(m.commence_time) > now)) continue;
+      try { out[m.id] = conclaveLib.conclave(m, { state: account, insight: oddsFeed.insights?.[m.id], now }).ruling; } catch { /* no 1X2 prices */ }
+    }
+    return out;
+  }, [conclaveLib, worth, matches, account, oddsFeed.insights]);
 
 
 
@@ -122,6 +135,10 @@ const AllBets = () => {
       if (![match.home_team, match.away_team, match.sport_title].join(' ').toLowerCase().includes(query.trim().toLowerCase())) return false;
 
       if (selectedLeague !== 'All' && match.sport_title !== selectedLeague) return false;
+      if (worth !== 'all') {
+        const grade = rulings?.[match.id]?.grade;
+        if (worth === 'good' ? grade !== 'good' : grade !== 'good' && grade !== 'fair') return false;
+      }
 
       if (selectedDay !== 'All') {
 
@@ -143,7 +160,7 @@ const AllBets = () => {
 
     });
 
-  }, [matches, selectedLeague, selectedDay, query, quoted, includeFinished]);
+  }, [matches, selectedLeague, selectedDay, query, quoted, includeFinished, worth, rulings]);
 
 
 
@@ -261,7 +278,12 @@ const AllBets = () => {
 
         <div className="mb-10 space-y-4">
 
-          <div className="flex flex-wrap items-center gap-4"><input type="search" aria-label="Search fixtures" placeholder="Search teams or leagues" value={query} onChange={e => setQuery(e.target.value)} className="rounded-lg border border-white/20 px-4 py-2" /><label><input type="checkbox" checked={quoted} onChange={e => setQuoted(e.target.checked)} /> With quoted odds</label><label><input type="checkbox" checked={includeFinished} onChange={e=>setIncludeFinished(e.target.checked)} /> Include started and finished matches</label></div>
+          <div className="flex flex-wrap items-center gap-4"><input type="search" aria-label="Search fixtures" placeholder="Search teams or leagues" value={query} onChange={e => setQuery(e.target.value)} className="rounded-lg border border-white/20 px-4 py-2" /><label><input type="checkbox" checked={quoted} onChange={e => setQuoted(e.target.checked)} /> With quoted odds</label><label><input type="checkbox" checked={includeFinished} onChange={e=>setIncludeFinished(e.target.checked)} /> Include started and finished matches</label>
+            <label className="worth-filter">Worth a bet <select value={worth} onChange={e => setWorth(e.target.value)}>
+              <option value="all">Every match</option><option value="fair">Good or fair bets</option><option value="good">Good bets only</option></select></label></div>
+          {worth !== 'all' && <p className="text-sm text-gray-400">{!rulings ? 'The conclave is looking at every match…' : worth === 'good'
+            ? 'Good bet: the AIs together give an outcome a better chance than its price needs, and enough of them back it.'
+            : 'Good bet: the price beats the chance and enough AIs back it. Fair bet: no edge either way, a fair price for fun.'} The verdict is the conclave’s, the same as on each match page.</p>}
 
           <div className="flex items-center space-x-2 overflow-x-auto pb-4 custom-scrollbar">
 
@@ -487,6 +509,7 @@ const AllBets = () => {
 
                                 <div className="font-semibold text-white text-base leading-none">{match.away_team}</div>
                                 <Link to={'/match/' + match.id} onClick={e => e.stopPropagation()} className="stats-link">Stats & model <ArrowUpRight size={13} aria-hidden="true" /></Link>
+                                {rulings?.[match.id] && <div className="worth-badge" data-grade={rulings[match.id].grade}><b>{rulings[match.id].grade} bet</b> {rulings[match.id].headline}</div>}
 
                                 <div className="text-xs text-gray-500 mt-2 flex items-center">
 
