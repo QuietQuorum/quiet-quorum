@@ -15,6 +15,7 @@ import { notifyChanges, sendReport } from './notify.js';
 import { testTick } from './testPeriod.js';
 import { applyTopUps } from './topups.js';
 import { applyMyBets } from './myBets.js';
+import { readMyFilms } from './myFilms.js';
 import { composeMessage, messageResults, messagesOf, messageText } from './messages.js';
 import { teach } from './ai/rationmeal.js';
 import { readTips } from './tips.js';
@@ -91,6 +92,7 @@ export function publicState() {
     tickets: state.tickets.filter(t => !HIDDEN.has(t.source)).map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })),
     settings: state.settings,
     copyLog: state.copyLog || [],
+    myFilms: readMyFilms().map(({ id, title, file, key, bytes, added }) => ({ id, title, file, key, bytes, added })),
     engine: engineStatus(),
     feed: feedStatus(),
     oddsApi: Boolean(config.oddsApiKey),

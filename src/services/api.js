@@ -60,6 +60,19 @@ export async function listCouncilFilms() {
   return response.ok ? (await response.json()).films || [] : [];
 }
 
+const MY_FILMS_BASE = DATA_FILE.replace(/\/data\/data\.enc\.json$/, '/my-films/');
+
+/** Downloads and decrypts one of the owner's films (its key comes inside the encrypted dashboard data). Online only. */
+export async function openMyFilm(film) {
+  if (MY_FILMS_BASE === DATA_FILE) throw new Error('Films play in the online dashboard.');
+  const response = await fetch(MY_FILMS_BASE + film.file, { cache: 'force-cache' });
+  if (!response.ok) throw new Error('This film could not be downloaded.');
+  const sealed = new Uint8Array(await response.arrayBuffer());
+  const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(film.key), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.subarray(0, 12) }, key, sealed.subarray(12));
+  return URL.createObjectURL(new Blob([plain], { type: 'video/mp4' }));
+}
+
 /** Downloads and decrypts one film; returns a blob URL for a <video>. */
 export async function openCouncilFilm(film) {
   const response = await fetch(FILM_BASE + film.file, { cache: 'force-cache' });

@@ -10,6 +10,7 @@ import { useBetContext } from '../context/BetContext';
 import { Archive, ArrowUpRight, Clock, Target } from 'lucide-react';
 import BetAnalysis from '../components/BetAnalysis';
 import CopyTicket from '../components/CopyTicket';
+import MyFilms from '../components/MyFilms';
 
 const MyBets = ({ autoOnly = false }) => {
   const { placedBets: history, currency,account } = useBetContext();
@@ -67,6 +68,7 @@ const MyBets = ({ autoOnly = false }) => {
             {['all','pending','won','lost','void'].map(value=><option key={value} value={value}>{value === 'void' ? 'Refunded' : value}</option>)}</select></label>
         </section>}
         {!autoOnly && <CopyTicket />}
+        {!autoOnly && <MyFilms films={account.myFilms} />}
         {!autoOnly && <BetAnalysis tickets={manualBets} />}
         {!autoOnly && <h2 className="tickets-heading">Your tickets</h2>}
         {visible.length === 0 ? (

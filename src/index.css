@@ -773,3 +773,5 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .news-item blockquote b { white-space: nowrap; color: #e7e5e0; }
 .news-item blockquote span { color: #a8a29e; font-style: italic; }
 .news-more { margin-top: 1rem; }
+.my-films .my-film {margin-bottom:1.5rem}
+.my-films h3 {margin:.2rem 0 .7rem;font-family:Georgia,serif;font-size:1.1rem}
