@@ -12,6 +12,7 @@ import AllBets from './pages/AllBets';
 import MyBets from './pages/MyBets';
 import Analytics from './pages/Analytics';
 import Standings from './pages/Standings';
+import News from './pages/News';
 import Council from './pages/Council';
 import SecretDoor from './components/SecretDoor';
 import MatchDetail from './pages/MatchDetail';
@@ -53,6 +54,7 @@ const App = () => {
               <Route path="/my-bets" element={<MyBets />} />
               <Route path="/auto-pilot" element={<MyBets autoOnly />} />
               <Route path="/standings" element={<Standings />} />
+              <Route path="/news" element={<News />} />
               <Route path="/analytics" element={<Analytics />} />
               <Route path="/match/:id" element={<MatchDetail />} />
               <Route path="/ticket/:id" element={<TicketDetail />} />

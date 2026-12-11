@@ -751,3 +751,25 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .worth-badge { font-size: .78rem; color: #a8a29e; line-height: 1.35; max-width: 34rem; }
 .worth-badge b { display: inline-block; margin-right: .4rem; padding: .05rem .45rem; border: 1px solid rgb(255 255 255 / .18); border-radius: 999px; font-weight: 600; text-transform: capitalize; color: #d6d3d1; }
 .worth-badge[data-grade="good"] b { border-color: rgb(255 255 255 / .7); color: #fff; }
+
+/* News: hall of fame and the gossip feed */
+.fame-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+.fame-card { border: 1px solid rgb(255 255 255 / .1); border-radius: 1rem; padding: 1rem 1.1rem; background: rgb(255 255 255 / .02); }
+.fame-card h3 { font-family: Georgia, serif; font-size: 1.05rem; margin: 0 0 .6rem; }
+.fame-card ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.fame-card li { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; }
+.desk .fame-card li a { all: unset; cursor: pointer; display: grid; min-width: 0; }
+.fame-card li a span { font-size: .78rem; color: #a8a29e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fame-card li a:hover b, .fame-card li a:focus-visible b { text-decoration: underline; }
+.news-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.news-item { border-left: 2px solid rgb(255 255 255 / .14); padding: .2rem 0 .2rem 1rem; }
+.news-item[data-kind="win"], .news-item[data-kind="up"], .news-item[data-kind="hot"] { border-left-color: rgb(255 255 255 / .55); }
+.news-item small { color: #a8a29e; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; }
+.news-item h3 { font-family: Georgia, serif; font-size: 1.15rem; margin: .2rem 0 .25rem; }
+.desk .news-item h3 a { all: unset; cursor: pointer; }
+.desk .news-item h3 a:hover, .desk .news-item h3 a:focus-visible { text-decoration: underline; }
+.news-item p { margin: 0 0 .4rem; color: #d6d3d1; }
+.news-item blockquote { margin: .35rem 0 0; display: flex; gap: .5rem; font-size: .92rem; }
+.news-item blockquote b { white-space: nowrap; color: #e7e5e0; }
+.news-item blockquote span { color: #a8a29e; font-style: italic; }
+.news-more { margin-top: 1rem; }
