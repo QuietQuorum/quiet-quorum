@@ -10,8 +10,9 @@ import { readOptions } from './strategies.js';
 const MIN = 60000, DAY = 86400000;
 
 export const RATIONMEAL = {
-  share: 0.05, min: 2,           // a fixed 5% of the wallet, at least 2 RON
-  maxOpen: 2,                    // at most two tickets open
+  share: 0.10, min: 2,           // the main ticket: 10% of the wallet, at least 2 RON (owner, 11 Dec 2026)
+  maxOpen: 2,                    // at most two main tickets open
+  bomb: { share: 0.01, min: 1, minLegs: 3, maxLegs: 6, minOdds: 5, maxOdds: 15, maxOpen: 2 },   // the small long shot: 1%, like the owner's bombs
   maxLegs: 3, minOdds: 1.90, maxOdds: 3.20,   // the message's rules, with room for small price moves
   maxLegPrice: 2.20,             // favourites only
   lead: 10 * MIN,                // never bet a match about to start
@@ -66,8 +67,8 @@ export function lessonsFrom(tickets) {
   const weeks = new Map();
   for (const t of owner) { const w = Math.floor(Date.parse(t.datePlaced) / (7 * DAY)); const g = weeks.get(w) || []; g.push(t); weeks.set(w, g); }
   const busiest = [...weeks.values()].sort((a, b) => b.reduce((s, t) => s + t.stake, 0) - a.reduce((s, t) => s + t.stake, 0))[0];
-  out.push({ key: 'stake', teacher: 'rebornScaled', rule: { share: 0.05, maxOpen: 2 },
-    text: 'The same 5% of the wallet every time, and never more than two tickets open.',
+  out.push({ key: 'stake', teacher: 'rebornScaled', rule: { share: 0.10, maxOpen: 2 },
+    text: 'Stakes follow the wallet: 10% on a main ticket, 1% on a long shot, never more than two main tickets open.',
     evidence: busiest ? 'The busiest week on record: ' + busiest.length + ' tickets, ' + money(busiest.reduce((s, t) => s + t.stake, 0)) + ' RON staked, result ' + money(group(busiest).profit) + ' RON.' : 'No busy weeks on record yet.' });
   // Competitions where short favourites kept falling short of their price.
   const byComp = new Map();
@@ -117,8 +118,8 @@ export function coach(state, now = Date.now()) {
   if (!settled.length || week.profit >= 0) return null;
   const lost = settled.filter(t => t.status === 'lost');
   const lostLegs = lost.flatMap(t => t.selections.map(l => ({ ...l, outcome: legOutcome(l) }))).filter(l => l.outcome === 'lost');
-  const advice = [{ teacher: 'rebornScaled', rule: { share: 0.03 },
-    text: 'Stake 3% of the wallet this week, not 5%. Smaller steps until it turns.',
+  const advice = [{ teacher: 'rebornScaled', rule: { share: 0.05 },
+    text: 'Half stakes this week: 5% on a main ticket, not 10% (and half a percent on a long shot). Smaller steps until it turns.',
     evidence: settled.length + ' tickets settled, ' + lost.length + ' lost, ' + money(week.profit) + ' RON.' }];
   const legsPerLoss = lost.length ? lost.reduce((s, t) => s + t.selections.length, 0) / lost.length : 0;
   if (legsPerLoss >= 2) advice.push({ teacher: 'poisson', rule: { maxLegs: Math.max(1, Math.floor(legsPerLoss) - 1) },
@@ -263,7 +264,7 @@ function priceNow(match, side, now) {
  * One scan. ctx: { now, messages, lessons }. Follows the newest message it has not answered yet;
  * every decision is written on the message (m.rationmeal) for the council page.
  */
-export function rationmeal(wallet, matches, { now = Date.now(), messages = [], lessons = [], advice = [], teachers = [] } = {}) {
+export function rationmeal(wallet, matches, { now = Date.now(), messages = [], lessons = [], advice = [], teachers = [], sitting = null } = {}) {
   const rule = rulesFrom(lessons, advice);
   const mine = wallet.tickets.filter(t => t.autoRun);
   const cash = availableFunds({ deposit: wallet.deposit, tickets: mine }) / 100;
@@ -273,7 +274,7 @@ export function rationmeal(wallet, matches, { now = Date.now(), messages = [], l
     const say = (decision, reason, blockedBy) => { m.rationmeal = { at: new Date(now).toISOString(), decision, reason, ...(blockedBy?.length ? { blockedBy } : {}) }; };
     if (mine.some(t => t.messageId === m.id)) { say('followed', 'Already on a ticket.'); continue; }
     if (m.legs.some(l => Date.parse(l.kickoff) - now < rule.lead)) { say('passed', 'A match was about to start when I saw it.'); continue; }
-    const open = mine.filter(t => t.status === 'pending').length + out.length;
+    const open = mine.filter(t => t.status === 'pending' && t.tier !== 'bomb').length + out.length;
     if (open >= rule.maxOpen) { say('passed', 'I already have ' + open + ' tickets open. That is my limit.'); continue; }
     if (teachers.length) {
       const backers = teachers.filter(t => m.votes?.[t.key] > 0), need = Math.min(SCHOOL.need, teachers.length);
@@ -303,11 +304,56 @@ export function rationmeal(wallet, matches, { now = Date.now(), messages = [], l
     const bankroll = cash + mine.filter(t => t.status === 'pending').reduce((s, t) => s + t.stake, 0);
     const stake = Math.max(rule.min, Math.floor(bankroll * rule.share * 100) / 100);
     if (cash - out.reduce((s, t) => s + t.stake, 0) < stake) { say('passed', 'Not enough money left in the wallet.'); continue; }
-    out.push({ id: crypto.randomUUID(), autoRun: true, source: 'ai', strategy: 'rationmeal', messageId: m.id, currency: 'RON', status: 'pending',
+    out.push({ id: crypto.randomUUID(), autoRun: true, source: 'ai', strategy: 'rationmeal', tier: 'main', messageId: m.id, currency: 'RON', status: 'pending',
       datePlaced: new Date(now).toISOString(), matchDate: legs.map(l => l.matchDate).sort()[0], stake, totalOdds: odds,
       potentialReturn: Math.floor(stake * 100 * odds) / 100, selections: legs,
-      rationale: 'The council’s message of ' + m.day + ': ' + legs.length + (legs.length > 1 ? ' favourites' : ' favourite') + ' at ' + odds.toFixed(2) + ', a fixed ' + pct(rule.share) + ' of the wallet' + (advice.length ? ', following the council’s advice after a bad week' : '') + '.' });
+      rationale: 'The council’s message of ' + m.day + ': ' + legs.length + (legs.length > 1 ? ' favourites' : ' favourite') + ' at ' + odds.toFixed(2) + ', ' + pct(rule.share) + ' of the wallet' + (advice.length ? ', following the council’s advice after a bad week' : '') + '.' });
     say('followed', 'Placed ' + stake.toFixed(2) + ' RON at ' + odds.toFixed(2) + '.');
   }
+  const bomb = longShot(wallet, mine, cash - out.reduce((s, t) => s + t.stake, 0), byId, { now, sitting, rule, teachers });
+  if (bomb) out.push(bomb);
   return out;
+}
+
+/**
+ * The small long shot, once per morning sitting, like the owner's bombs: 3 to 6 of the sitting's
+ * favourites at total odds 5 to 15, the most likely mix, 1% of the wallet. Lessons about ticket size
+ * and odds are for the main ticket; competitions it was told to avoid and the teachers' vote still count.
+ */
+export function longShot(wallet, mine, cash, byId, { now, sitting, rule, teachers = [] }) {
+  const B = RATIONMEAL.bomb;
+  if (!sitting || mine.some(t => t.tier === 'bomb' && t.sittingDay === sitting.day)) return null;
+  if (mine.filter(t => t.tier === 'bomb' && t.status === 'pending').length >= B.maxOpen) return null;
+  const need = Math.min(SCHOOL.need, teachers.length);
+  const pool = [];
+  for (const p of sitting.picks || []) {
+    if (!['back', 'wait'].includes(p.verdict) || (rule.onlyBack && p.verdict === 'wait')) continue;
+    if (Date.parse(p.kickoff) - now < rule.lead) continue;
+    if (rule.avoid.some(a => plainCompetition(p.competition).includes(a.competition) && p.price < a.under)) continue;
+    if (teachers.filter(t => (p.opinions || []).some(o => o.key === t.key && o.vote > 0)).length < need) continue;
+    const match = byId.get(p.matchId), q = match && priceNow(match, p.side, now);
+    if (!q || q.price > RATIONMEAL.maxLegPrice || pool.some(x => x.p.matchId === p.matchId)) continue;
+    pool.push({ p, match, q, chance: p.chance || q.fair });
+  }
+  // The most likely mix inside the odds band (small pools: try every combination up to 6 legs).
+  let best = null, bestChance = 0;
+  const walk = (legs, start, odds, chance) => {
+    if (odds > B.maxOdds) return;
+    if (legs.length >= B.minLegs && odds >= B.minOdds && chance > bestChance) { best = legs; bestChance = chance; }
+    if (legs.length === B.maxLegs) return;
+    for (let i = start; i < pool.length; i++) walk([...legs, pool[i]], i + 1, odds * pool[i].q.price, chance * pool[i].chance);
+  };
+  walk([], 0, 1, 1);
+  if (!best) return null;
+  const share = B.share * rule.share / RATIONMEAL.share;          // halved with the main stake after a bad week
+  const bankroll = cash + mine.filter(t => t.status === 'pending').reduce((s, t) => s + t.stake, 0);
+  const stake = Math.max(B.min, Math.floor(bankroll * share * 100) / 100);
+  if (cash < stake) return null;
+  const odds = Number(best.reduce((x, l) => x * l.q.price, 1).toFixed(2));
+  return { id: crypto.randomUUID(), autoRun: true, source: 'ai', strategy: 'rationmeal', tier: 'bomb', sittingDay: sitting.day, currency: 'RON', status: 'pending',
+    datePlaced: new Date(now).toISOString(), matchDate: best.map(l => l.p.kickoff).sort()[0], stake, totalOdds: odds, potentialReturn: Math.floor(stake * 100 * odds) / 100,
+    selections: best.map(({ p, match, q }) => ({ competition: p.competition, matchId: p.matchId, matchDate: p.kickoff, teams: [match.home_team, match.away_team], matchTitle: p.title,
+      bookmaker: q.bookmaker, market: 'h2h', selection: p.selection, side: p.side, price: q.price, openingPrice: q.price, marketProbability: q.fair, verdict: p.verdict,
+      rationale: 'From the council’s sitting of ' + sitting.day })),
+    rationale: 'The long shot: ' + best.length + ' of the council’s favourites from the sitting of ' + sitting.day + ' at ' + odds.toFixed(2) + ', ' + (Math.round(share * 1000) / 10) + '% of the wallet.' };
 }

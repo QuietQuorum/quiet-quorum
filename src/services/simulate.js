@@ -268,7 +268,7 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
             else { w.brokeOn ||= new Date(now).toISOString().slice(0, 10); continue; }
           }
         }
-        const extra = key === 'rationmeal' ? { messages: rational.daily.messages, lessons: teach(rational, now), advice: activeAdvice(rational.rationmeal, now), teachers: activeTeachers(rational.rationmeal) } : {};
+        const extra = key === 'rationmeal' ? { messages: rational.daily.messages, lessons: teach(rational, now), advice: activeAdvice(rational.rationmeal, now), teachers: activeTeachers(rational.rationmeal), sitting: rational.daily.meetings[0] } : {};
         const tickets = ai[key].run({ deposit: w.deposit, tickets: w.tickets }, upcoming.map(g => g.match), { ...context, ...extra });
         for (const t of tickets) t.explanation = explainTicket(t);
         w.tickets.unshift(...tickets);

@@ -298,7 +298,7 @@ export async function tick({ force = false } = {}) {
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
         const tickets = ai.run({ deposit: wallet.deposit, tickets: walletTickets(key) }, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
-          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)) } : {}) })
+          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)), sitting: dailyState(state).meetings[0] || null } : {}) })
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
         state.tickets.unshift(...tickets);

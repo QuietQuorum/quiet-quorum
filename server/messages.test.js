@@ -67,7 +67,7 @@ test('lessons come from the owner’s tickets and can only make the rules strict
   assert.ok(keys.includes('competition:champions league'), 'short favourites there fell short');
   assert.match(lessons.find(l => l.key === 'cashout').evidence, /1 cash-outs/);
   const rule = rulesFrom([...lessons, { rule: { maxLegs: 9, share: 0.5 } }]);
-  assert.equal(rule.maxLegs, 3); assert.equal(rule.share, 0.05);
+  assert.equal(rule.maxLegs, 3); assert.equal(rule.share, 0.1);
   const state = { tickets };
   assert.equal(teach(state, NOW), teach(state, NOW + H), 'kept for a week');
 });
@@ -82,7 +82,7 @@ test('RATIONMEAL bets a sent message at the price now, with a fixed stake, and s
   const wallet = { deposit: 20000, tickets: [] };
   const out = rationmeal(wallet, [match('1', 1.52), match('2', 1.48)], { now: NOW + 15 * 60000, messages: [sent, held], lessons: [] });
   assert.equal(out.length, 1);
-  assert.equal(out[0].stake, 10);
+  assert.equal(out[0].stake, 20);
   assert.equal(out[0].messageId, 'x');
   assert.equal(out[0].totalOdds, Number((1.52 * 1.48).toFixed(2)));
   assert.equal(sent.rationmeal.decision, 'followed');
@@ -107,7 +107,7 @@ test('after a bad week the council gives RATIONMEAL advice for one week; a good 
   assert.equal(session.settled, 3);
   assert.equal(session.profit, -6);
   const rules = rulesFrom([], session.advice);
-  assert.equal(rules.share, 0.03);
+  assert.equal(rules.share, 0.05);
   assert.equal(rules.maxLegs, 2);
   assert.equal(rules.maxLegPrice, 1.8);
   assert.equal(rules.onlyBack, true);
@@ -168,4 +168,26 @@ test('school: a report card grades the price against the close, not the score', 
   assert.equal(entry.report.grade, 'A', 'lost both, but beat the close by 8-9%');
   assert.equal(entry.report.profit, -20);
   assert.match(entry.note, /no class/);
+});
+
+test('RATIONMEAL also plays a small long shot from the morning sitting: 3-6 favourites at odds 5-15, 1% of the wallet, once a sitting', () => {
+  const kick = new Date(NOW + 9 * H).toISOString();
+  const match = (id, price) => ({ id: 'm' + id, home_team: 'Home' + id, away_team: 'Away' + id, commence_time: kick,
+    bookmakers: [{ title: 'Book', last_update: new Date(NOW).toISOString(), markets: [{ key: 'h2h', last_update: new Date(NOW).toISOString(),
+      outcomes: [{ name: 'Home' + id, price }, { name: 'Draw', price: 4 }, { name: 'Away' + id, price: 6 }] }] }] });
+  const prices = [1.5, 1.6, 1.7, 1.45, 1.55, 2.5];
+  const matches = prices.map((p, i) => match(String(i), p));
+  const sitting = { day: '2026-12-12', picks: prices.map((p, i) => ({ id: 'p' + i, matchId: 'm' + i, title: 'Home' + i + ' vs Away' + i, competition: 'Serie A', kickoff: kick,
+    side: 'home', selection: 'Home' + i, price: p, chance: 0.95 / p, verdict: 'back', opinions: [] })) };
+  const wallet = { deposit: 20000, tickets: [] };
+  const out = rationmeal(wallet, matches, { now: NOW, messages: [], sitting });
+  assert.equal(out.length, 1);
+  const bomb = out[0];
+  assert.equal(bomb.tier, 'bomb');
+  assert.equal(bomb.stake, 2);
+  assert.ok(bomb.selections.length >= 3 && bomb.selections.length <= 6);
+  assert.ok(bomb.totalOdds >= 5 && bomb.totalOdds <= 15);
+  assert.ok(!bomb.selections.some(l => l.price > 2.2), 'no underdog');
+  wallet.tickets.push(bomb);
+  assert.equal(rationmeal(wallet, matches, { now: NOW, messages: [], sitting }).length, 0, 'once a sitting');
 });
