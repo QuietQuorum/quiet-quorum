@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { AIS } from '../../services/aiCatalog';
 import { computeAwards } from '../../services/awards';
+import { buildAwardsFilm } from '../../../film/awards.js';
+import CeremonyPlayer from './CeremonyPlayer';
 
 // Awards night: one envelope at a time. A rehearsal on the results so far until the test ends;
 // then the frozen awards (league.awards), with speeches Groq may have written in character.
@@ -12,7 +14,10 @@ export default function Awards({ account }) {
   const rehearsal = useMemo(() => frozen ? null : computeAwards({ tickets: account.tickets, relations: account.social?.relations || {},
     seasons: Object.fromEntries(Object.entries(account.ais || {}).map(([k, v]) => [k, v.season || 1])), keys: Object.keys(AIS).filter(k => account.ais?.[k]) }), [frozen, account]);
   const list = frozen?.list || rehearsal || [];
-  const [at, setAt] = useState(0), [open, setOpen] = useState(false), [all, setAll] = useState(false);
+  // The film only changes when the awards do, not on every data refresh (that would restart the ceremony).
+  const sig = JSON.stringify([frozen?.at, list]);
+  const [at, setAt] = useState(0), [open, setOpen] = useState(false), [all, setAll] = useState(false), [watch, setWatch] = useState(false);
+  const film = useMemo(() => watch ? buildAwardsFilm({ at: frozen?.at || new Date().toISOString(), list }, Object.fromEntries(Object.entries(AIS).map(([k, v]) => [k, v.name])), { rehearsal: !frozen }) : null, [watch, sig]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list.length) return <p className="muted">Not enough settled tickets for an awards night yet.</p>;
   const a = list[Math.min(at, list.length - 1)];
   const next = () => { setOpen(false); setAt(i => Math.min(i + 1, list.length - 1)); };
@@ -20,7 +25,9 @@ export default function Awards({ account }) {
     <section><h2>{frozen ? 'Awards night' : 'The rehearsal'}</h2>
       <p>{frozen ? 'The end-of-test awards, frozen on ' + new Date(frozen.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) + ' on the 30-day test season.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
         : 'The real ceremony is on 19 December, when the test ends. Until then this is a rehearsal on the results so far: the envelopes can still change.'}
-        {' '}The ceremony is also filmed: once the awards are frozen the film is made by itself and shows on the council page (Weekly meeting tab), behind the council code.</p>
+</p>
+      {film ? <CeremonyPlayer film={film} onClose={() => setWatch(false)} />
+        : <button type="button" className="ceremony-start" onClick={() => setWatch(true)}>Watch the ceremony · about {Math.round(list.length * 20 / 60 + 1)} min</button>}
       <div className="chat-rooms" role="group" aria-label="View">
         <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>One envelope at a time</button>
         <button type="button" aria-pressed={all} onClick={() => setAll(true)}>Show every award</button></div></section>
