@@ -7,7 +7,7 @@
 import { AI, readOptions } from '../../server/ai/strategies.js';
 import { candidates, modelView, opinion, weights } from '../../server/council.js';
 import { composeMessage } from '../../server/messages.js';
-import { activeAdvice, coach, teach } from '../../server/ai/rationmeal.js';
+import { activeAdvice, activeTeachers, coach, school, teach } from '../../server/ai/rationmeal.js';
 import { COUNCIL_KEYS } from './aiCatalog.js';
 import { buildModels, buildRecords } from '../../server/ai/ratings.js';
 import { powerDevig } from '../../server/ai/math.js';
@@ -227,7 +227,12 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
         if (t.selections.some(s => byId.get(s.matchId).kickoff + 3 * HOUR > now)) return true;
         t.status = grade(t, Object.fromEntries(t.selections.map(s => [s.matchId, byId.get(s.matchId).result])));
         t.settledAt = new Date(now).toISOString();
-        for (const s of t.selections) { const r = byId.get(s.matchId).result; s.result = r.homeScore + '–' + r.awayScore; }
+        for (const s of t.selections) {
+          const g = byId.get(s.matchId), r = g.result; s.result = r.homeScore + '–' + r.awayScore;
+          // RATIONMEAL's report card grades the price against the close (the live engine records it too).
+          const i = [g.match.home_team, 'Draw', g.match.away_team].indexOf(s.selection);
+          if (t.strategy === 'rationmeal' && (s.market || 'h2h') === 'h2h' && g.close.h2h?.[i] > 1) s.closingPrice = g.close.h2h[i];
+        }
         return t.status === 'pending';
       });
     }
@@ -242,10 +247,17 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
       const context = { now, standings: tables.view(upcoming[0].season), later: [],
         models: { ...models, records: buildRecords(known.filter(r => now - r.date <= 365 * DAY)) } };
       if (rational) {
+        // Follow every message to the end, so the school knows what a teacher's lesson cost.
+        for (const m of rational.daily.messages) {
+          if (m.result || !m.legs || m.legs.some(l => byId.get(l.matchId).kickoff + 3 * HOUR > now)) continue;
+          const won = m.legs.every(l => byId.get(l.matchId).result.winningSelection === l.selection);
+          m.result = { status: won ? 'won' : 'lost', odds: m.odds };
+        }
         const sitting = simSitting(upcoming.map(g => g.match), context);
         rational.daily.meetings.unshift(sitting); rational.daily.meetings.splice(3);
         composeMessage(rational, sitting, { now });
         coach(rational, now);
+        school(rational, now, { rows: keys.filter(k => k !== 'rationmeal' && COUNCIL_KEYS.includes(k)).map(k => ({ key: k, tickets: wallets[k].tickets.filter(t => now - Date.parse(t.datePlaced) <= 270 * DAY) })), messages: rational.daily.messages });
       }
       for (const key of keys) {
         const w = wallets[key];
@@ -256,7 +268,7 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
             else { w.brokeOn ||= new Date(now).toISOString().slice(0, 10); continue; }
           }
         }
-        const extra = key === 'rationmeal' ? { messages: rational.daily.messages, lessons: teach(rational, now), advice: activeAdvice(rational.rationmeal, now) } : {};
+        const extra = key === 'rationmeal' ? { messages: rational.daily.messages, lessons: teach(rational, now), advice: activeAdvice(rational.rationmeal, now), teachers: activeTeachers(rational.rationmeal) } : {};
         const tickets = ai[key].run({ deposit: w.deposit, tickets: w.tickets }, upcoming.map(g => g.match), { ...context, ...extra });
         for (const t of tickets) t.explanation = explainTicket(t);
         w.tickets.unshift(...tickets);
@@ -282,7 +294,7 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
       const m = t.settledAt.slice(0, 7), row = months.get(m) || { month: m, tickets: 0, won: 0, profit: 0 };
       months.set(m, { ...row, tickets: row.tickets + 1, won: row.won + (t.status === 'won' ? 1 : 0), profit: row.profit + ticketProfit(t) });
     }
-    return { key, tickets: w.tickets, settled: s.settled, won: s.won, lost: s.lost, staked: s.staked, profit: s.profit, roi: s.roi, spread,
+    return { key, ...(key === 'rationmeal' && rational ? { school: rational.rationmeal?.school || [] } : {}), tickets: w.tickets, settled: s.settled, won: s.won, lost: s.lost, staked: s.staked, profit: s.profit, roi: s.roi, spread,
       winRate: s.winRate, drawdown: s.drawdown, balance: s.balance, deposit: w.deposit / 100, refills: w.refills, brokeOn: w.brokeOn,
       averageOdds: s.averageOdds, breakEven: settled.length ? settled.reduce((x, t) => x + 1 / t.totalOdds, 0) / settled.length : 0, clv: clv.length ? clv.reduce((a, b) => a + b, 0) / clv.length : null,
       // Running profit, so a top-up never looks like a win.

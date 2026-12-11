@@ -1,5 +1,5 @@
 // The 24/7 loop: settle tickets, record closing prices, refit models, run the AIs.
-import { AIS, STARTING_BALANCE } from '../src/services/aiCatalog.js';
+import { AIS, STARTING_BALANCE, COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 import { builderPrice, grade, oddsWithoutVoid } from '../src/services/practice.js';
 import { jointMarket } from '../src/services/jointMarket.js';
 import { parseSlipText } from '../src/services/copySlip.js';
@@ -17,7 +17,7 @@ import { applyTopUps } from './topups.js';
 import { applyMyBets } from './myBets.js';
 import { readMyFilms } from './myFilms.js';
 import { composeMessage, messageResults, messagesOf, messageText } from './messages.js';
-import { activeAdvice, coach, teach } from './ai/rationmeal.js';
+import { activeAdvice, activeTeachers, coach, school, teach } from './ai/rationmeal.js';
 import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
 import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
@@ -83,6 +83,9 @@ export function councilData(now = Date.now()) {
     council: state.council || null, aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
     tickets: state.tickets.filter(t => t.source === 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })) };
 }
+
+/** Each council AI's tickets of its current season, for RATIONMEAL's school. */
+const classRows = () => COUNCIL_KEYS.map(key => ({ key, tickets: state.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === (state.ais[key]?.season || 1)) }));
 
 /** What the dashboard reads (no internal fields). */
 export function publicState() {
@@ -295,7 +298,7 @@ export async function tick({ force = false } = {}) {
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
         const tickets = ai.run({ deposit: wallet.deposit, tickets: walletTickets(key) }, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
-          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)) } : {}) })
+          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)) } : {}) })
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
         state.tickets.unshift(...tickets);

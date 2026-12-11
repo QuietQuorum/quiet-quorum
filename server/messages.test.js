@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bestCombo, composeMessage, messageResults, messageText, MESSAGE } from './messages.js';
-import { activeAdvice, coach, lessonsFrom, rationmeal, rulesFrom, teach } from './ai/rationmeal.js';
+import { activeAdvice, activeTeachers, school, teacherRecord, coach, lessonsFrom, rationmeal, rulesFrom, teach } from './ai/rationmeal.js';
 import { COUNCIL_KEYS, AIS } from '../src/services/aiCatalog.js';
 
 const H = 3600000, NOW = Date.parse('2026-12-12T07:30:00Z');
@@ -127,4 +127,45 @@ test('advice makes RATIONMEAL wait out picks that were still waiting for line-up
   rationmeal({ deposit: 20000, tickets: [] }, [], { now: NOW, messages: [m], advice: [{ rule: { onlyBack: true } }] });
   assert.equal(m.rationmeal.decision, 'passed');
   assert.match(m.rationmeal.reason, /wait/);
+});
+
+test('school: the best AIs of the season teach, he listens to them, and a teacher whose lessons cost money is fired', () => {
+  const MON = Date.parse('2026-12-14T08:00:00Z'), DAYMS = 86400000;
+  const record = (key, won, lost) => ({ key, tickets: [...Array(won)].map(() => ({ status: 'won', stake: 10, potentialReturn: 20 })).concat([...Array(lost)].map(() => ({ status: 'lost', stake: 10, potentialReturn: 20 }))) });
+  const rows = [record('sharpSingles', 6, 3), record('favorites', 5, 4), record('elo', 5, 3), record('skeptic', 9, 8), record('slips', 1, 9)];
+  const state = { tickets: [] };
+  const first = school(state, MON, { rows });
+  assert.deepEqual(first.teachers.map(t => t.key), ['sharpSingles', 'elo', 'favorites'], 'in profit, 8+ tickets, best first');
+  assert.equal(school(state, MON + 3600000, { rows }), null, 'one class a week');
+  const teachers = activeTeachers(state.rationmeal);
+  const match = { id: 'm1', home_team: 'A', away_team: 'B', commence_time: new Date(MON + 9 * 3600000).toISOString(),
+    bookmakers: [{ title: 'Book', last_update: new Date(MON).toISOString(), markets: [{ key: 'h2h', last_update: new Date(MON).toISOString(), outcomes: [{ name: 'A', price: 2.1 }, { name: 'Draw', price: 3.4 }, { name: 'B', price: 3.4 }] }] }] };
+  const msg = (id, votes) => ({ id, day: '2026-12-14', at: new Date(MON).toISOString(), verdict: 'sent', odds: 2.1, chance: 0.45, votes,
+    legs: [{ pickId: id, matchId: 'm1', title: 'A vs B', competition: 'Serie A', kickoff: match.commence_time, side: 'home', selection: 'A', price: 2.1, fair: 0.45, verdict: 'back' }] });
+  const lonely = msg('x', { elo: 1 });
+  rationmeal({ deposit: 20000, tickets: [] }, [match], { now: MON, messages: [lonely], teachers, lessons: [] });
+  assert.equal(lonely.rationmeal.decision, 'passed');
+  assert.deepEqual(lonely.rationmeal.blockedBy.sort(), ['favorites', 'sharpSingles']);
+  const strict = msg('y', { elo: 1, sharpSingles: 1, favorites: 1 });
+  rationmeal({ deposit: 20000, tickets: [] }, [match], { now: MON, messages: [strict], teachers, lessons: [] });
+  assert.equal(strict.rationmeal.decision, 'passed', 'favorites: nothing above 1.80; sharp: price under fair');
+  assert.ok(strict.rationmeal.blockedBy.includes('favorites'));
+  // The skipped messages all won: the lessons cost money, so those teachers are fired next Monday.
+  const skipped = [lonely, strict, msg('z', {})].map((m, i) => ({ ...m, at: new Date(MON + i).toISOString(), rationmeal: { decision: 'passed', blockedBy: ['favorites'] }, result: { status: 'won', odds: 2.3 } }));
+  assert.equal(teacherRecord(skipped, 'favorites', MON + DAYMS).units, 3.9);
+  const next = school(state, MON + 7 * DAYMS, { rows, messages: skipped });
+  assert.ok(next.fired.some(f => f.key === 'favorites'));
+  assert.ok(!next.teachers.some(t => t.key === 'favorites'));
+  assert.ok(next.teachers.some(t => t.key === 'skeptic'), 'the next best one steps in');
+});
+
+test('school: a report card grades the price against the close, not the score', () => {
+  const MON = Date.parse('2026-12-21T08:00:00Z');
+  const t = (status, price, close) => ({ strategy: 'rationmeal', status, stake: 10, totalOdds: price, potentialReturn: 10 * price, settledAt: new Date(MON - 2 * 86400000).toISOString(),
+    selections: [{ price, closingPrice: close, marketProbability: 0.95 / price }] });
+  const state = { tickets: [t('lost', 2.5, 2.3), t('lost', 2.4, 2.2)], rationmeal: { school: [{ week: 'x', teachers: [] }], fired: {} } };
+  const entry = school(state, MON, { rows: [] });
+  assert.equal(entry.report.grade, 'A', 'lost both, but beat the close by 8-9%');
+  assert.equal(entry.report.profit, -20);
+  assert.match(entry.note, /no class/);
 });

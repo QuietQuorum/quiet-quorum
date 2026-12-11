@@ -39,6 +39,39 @@ function Message({ m, ticket }) {
   </section>;
 }
 
+/** Units a teacher's lessons would have made on the messages they made RATIONMEAL skip (same rule as the server). */
+function skippedBy(messages, key) {
+  const skipped = messages.filter(m => m.rationmeal?.blockedBy?.includes(key) && m.result && m.result.status !== 'void');
+  const won = skipped.filter(m => m.result.status === 'won');
+  return { n: skipped.length, units: won.reduce((s, m) => s + (m.result.odds || m.odds) - 1, 0) - (skipped.length - won.length) };
+}
+
+function School({ r, messages }) {
+  const classes = r?.school || [];
+  if (!classes.length) return <section><h2>School</h2><p className="muted">The first class is held at RATIONMEAL’s next scan.</p></section>;
+  const now = classes[0], cards = classes.filter(c => c.report);
+  return <section className="school">
+    <h2>School</h2>
+    <p className="muted">Every Monday the three best AIs of the season (8 or more settled tickets, in profit) teach RATIONMEAL for a week. Each passes on its own habit as a rule,
+      and he only follows a message that at least two of his teachers voted for. A teacher whose lessons made him skip bets that would have made money is fired for four weeks.</p>
+    <h3>This week’s teachers · from {now.week}</h3>
+    {now.note ? <p className="muted">{now.note}</p> : <ol className="council-transcript">{now.teachers.map(t => {
+      const rec = skippedBy(messages, t.key);
+      return <li key={t.key}><b>{who(t.key)}</b><span>{t.text} <small className="muted">Season: {t.settled} tickets, {(t.roi > 0 ? '+' : '') + (t.roi * 100).toFixed(1)}% return.
+        {rec.n ? ' Made him skip ' + rec.n + ' messages, worth ' + signed(rec.units) + ' units.' : ''}</small></span></li>;
+    })}</ol>}
+    {now.fired?.length > 0 && <><h3>Fired</h3><ul>{now.fired.map(f => <li key={f.key}><b>{who(f.key)}</b>: {f.why} Back after {when(f.until)}.</li>)}</ul></>}
+    <h3>Report cards</h3>
+    {!cards.length ? <p className="muted">The first report card comes after his first full week.</p> : <div className="table-wrap"><table className="stats-table">
+      <thead><tr><th scope="col">Week before</th><th scope="col">Grade</th><th scope="col">Tickets</th><th scope="col">Won</th><th scope="col">Profit</th><th scope="col">Expected</th><th scope="col">Price vs close</th><th scope="col">Teacher’s comment</th></tr></thead>
+      <tbody>{cards.map(c => <tr key={c.at}><th scope="row">{c.week}</th><td><b>{c.report.grade || '–'}</b></td><td>{c.report.tickets}</td><td>{c.report.won}</td>
+        <td className={c.report.profit > 0 ? 'status-won' : c.report.profit < 0 ? 'status-lost' : ''}>{signed(c.report.profit)}</td><td>{signed(c.report.expected)}</td>
+        <td>{c.report.clv === null ? '–' : (c.report.clv > 0 ? '+' : '') + (c.report.clv * 100).toFixed(1) + '%'}</td><td className="struck-reason">{c.report.comment}</td></tr>)}</tbody>
+    </table></div>}
+    <p className="muted">The grade looks at the price he got against the price at kick-off, not at the score: that is the part of a bet he controls.</p>
+  </section>;
+}
+
 export default function CouncilMessages({ daily, rationmeal }) {
   const messages = daily?.messages || [];
   const tickets = rationmeal?.tickets || [];
@@ -56,6 +89,7 @@ export default function CouncilMessages({ daily, rationmeal }) {
     </table></div>
     {!messages.length ? <p className="muted">No message yet. The first one can come after the next morning sitting.</p>
       : messages.map(m => <Message key={m.id} m={m} ticket={byMessage.get(m.id)} />)}
+    <School r={rationmeal} messages={messages} />
     {rationmeal?.coaching?.length > 0 && <section>
       <h2>After a bad week</h2>
       <p className="muted">When RATIONMEAL’s week loses money, the council sits down with it on Monday and gives it advice for the next seven days. A good week brings no advice.</p>

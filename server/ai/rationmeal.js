@@ -169,6 +169,90 @@ export function rulesFrom(lessons = [], advice = []) {
   return rule;
 }
 
+// ---------------------------------------------------------------------------------------------
+// School. Every Monday the three best AIs of the season (8+ settled tickets, in profit) teach
+// RATIONMEAL for a week. Each passes on its own habit as a rule, and RATIONMEAL only follows a
+// message at least two of its teachers voted for (one, when there is one teacher). Every message a
+// teacher made it skip is followed to the end: a teacher whose lessons cost money (3+ skipped
+// messages that would have made money together) is fired for four weeks. A weekly report card
+// grades the choices, not the luck: the price it got against the closing price.
+export const SCHOOL = { teachers: 3, minSettled: 8, need: 2, fireAfter: 3, fireFor: 28 * DAY, lookBack: 28 * DAY };
+
+const HABIT = {
+  value: { keys: ['sharpSingles', 'price', 'skeptic', 'unhinged'], rule: { minEdge: 0 }, text: 'Only bet when every price is at least as good as the fair price. That is the whole trick.' },
+  favourite: { keys: ['favorites', 'favSingles'], rule: { maxLegPrice: 1.8 }, text: 'Nothing above 1.80. Real favourites only.' },
+  form: { keys: ['reborn', 'rebornScaled', 'rebornPlus'], rule: { maxLegs: 2 }, text: 'Two matches at most, and only teams in form (my vote checks the form).' },
+  model: { keys: ['elo', 'poisson'], rule: { minValue: 0 }, text: 'Only when our numbers say the ticket is worth its price.' },
+  slips: { keys: ['slips'], rule: {}, text: 'A fixed stake every time, whatever happened yesterday.' },
+  scaled: { keys: ['slipsScaled'], rule: {}, text: 'Small stakes that grow and shrink with the wallet, never a chase.' },
+  tips: { keys: ['tester'], rule: {}, text: 'Listen to people who watch the games.' },
+};
+const habitOf = key => Object.values(HABIT).find(h => h.keys.includes(key)) || { rule: {}, text: 'Think before you bet.' };
+
+/** Season record of each AI: rows [{ key, tickets }] -> [{ key, settled, roi, profit }]. */
+export function classTable(rows) {
+  return rows.map(({ key, tickets }) => {
+    const done = tickets.filter(t => ['won', 'lost'].includes(t.status)), g = group(done);
+    return { key, settled: g.n, roi: g.roi, profit: money(g.profit) };
+  });
+}
+
+/** Messages a teacher made RATIONMEAL skip, followed to the end: units it would have made at the message's odds. */
+export function teacherRecord(messages, key, now = Date.now()) {
+  const skipped = messages.filter(m => m.rationmeal?.blockedBy?.includes(key) && m.result && m.result.status !== 'void' && now - Date.parse(m.at) <= SCHOOL.lookBack);
+  const won = skipped.filter(m => m.result.status === 'won');
+  return { skipped: skipped.length, won: won.length, units: Math.round((won.reduce((s, m) => s + (m.result.odds || m.odds) - 1, 0) - (skipped.length - won.length)) * 100) / 100 };
+}
+
+function reportCard(tickets, from, to) {
+  const done = tickets.filter(t => t.strategy === 'rationmeal' && ['won', 'lost'].includes(t.status) && Date.parse(t.settledAt || t.matchDate) >= from && Date.parse(t.settledAt || t.matchDate) < to);
+  if (!done.length) return null;
+  const g = group(done);
+  const expected = done.reduce((s, t) => s + t.stake * (t.selections.reduce((p, l) => p * (l.marketProbability || 1 / l.price), 1) * t.totalOdds - 1), 0);
+  const clvs = done.map(t => t.selections.every(l => l.closingPrice > 1) ? t.selections.reduce((p, l) => p * l.price / l.closingPrice, 1) - 1 : null).filter(v => v !== null);
+  const clv = clvs.length ? clvs.reduce((a, b) => a + b, 0) / clvs.length : null;
+  const grade = clv === null ? null : clv >= 0.03 ? 'A' : clv >= 0.01 ? 'B' : clv >= -0.01 ? 'C' : clv >= -0.03 ? 'D' : 'F';
+  const comment = grade === null ? 'No closing prices yet, so no grade: the result alone says little.'
+    : { A: 'Beat the closing price clearly. Good choices, whatever the score says.', B: 'Got better prices than the close. Keep it up.',
+        C: 'Paid about what the market paid at kick-off. No edge, no harm.', D: 'Bet before the price got better. Too early, or the wrong matches.',
+        F: 'The market moved hard against its picks. It is seeing things the market already knows.' }[grade];
+  return { tickets: g.n, won: done.filter(t => t.status === 'won').length, profit: money(g.profit), expected: money(expected), luck: money(g.profit - expected),
+    clv: clv === null ? null : Math.round(clv * 10000) / 10000, grade, comment };
+}
+
+/**
+ * The weekly class (first scan on/after Monday UTC, and once at the very start). Fires teachers
+ * whose lessons cost money, picks the new teachers, writes the report card on last week.
+ * state: { tickets, rationmeal }, rows: [{ key, tickets }] of the council AIs, messages: the council's messages.
+ */
+export function school(state, now = Date.now(), { rows = [], messages = [] } = {}) {
+  state.rationmeal ||= { lessons: [], taughtAt: 0, basis: 0 };
+  const r = state.rationmeal, start = weekStart(now);
+  r.school ||= []; r.fired ||= {};
+  if (r.classWeek === start) return null;
+  r.classWeek = start;
+  const fired = [];
+  for (const t of r.school[0]?.teachers || []) {
+    const rec = teacherRecord(messages, t.key, now);
+    if (rec.skipped >= SCHOOL.fireAfter && rec.units > 0) {
+      r.fired[t.key] = new Date(now + SCHOOL.fireFor).toISOString();
+      fired.push({ key: t.key, until: r.fired[t.key], why: 'Its lessons made him skip ' + rec.skipped + ' messages; together they would have made ' + rec.units.toFixed(2) + ' units.' });
+    }
+  }
+  const banned = key => r.fired[key] && Date.parse(r.fired[key]) > now;
+  const table = classTable(rows).filter(x => x.settled >= SCHOOL.minSettled && x.roi > 0 && !banned(x.key)).sort((a, b) => b.roi - a.roi);
+  const teachers = table.slice(0, SCHOOL.teachers).map(x => ({ ...x, roi: Math.round(x.roi * 10000) / 10000, rule: habitOf(x.key).rule, text: habitOf(x.key).text }));
+  const entry = { week: day(new Date(start).toISOString()), at: new Date(now).toISOString(), teachers, fired,
+    report: r.school.length ? reportCard(state.tickets, start - WEEK, start) : null,
+    note: teachers.length ? null : 'No AI is in profit with 8 settled tickets this season, so there is no class this week. He keeps his own rules.' };
+  r.school.unshift(entry);
+  r.school.splice(16);
+  return entry;
+}
+
+/** This week's teachers. */
+export const activeTeachers = r => r?.school?.[0]?.teachers || [];
+
 /** The price now for a home or away win: the best non-exchange price in the feed. */
 function priceNow(match, side, now) {
   const options = readOptions(match, now).filter(o => o.market === 'h2h' && o.side === side && !/exchange/i.test(o.bookmaker));
@@ -179,18 +263,22 @@ function priceNow(match, side, now) {
  * One scan. ctx: { now, messages, lessons }. Follows the newest message it has not answered yet;
  * every decision is written on the message (m.rationmeal) for the council page.
  */
-export function rationmeal(wallet, matches, { now = Date.now(), messages = [], lessons = [], advice = [] } = {}) {
+export function rationmeal(wallet, matches, { now = Date.now(), messages = [], lessons = [], advice = [], teachers = [] } = {}) {
   const rule = rulesFrom(lessons, advice);
   const mine = wallet.tickets.filter(t => t.autoRun);
   const cash = availableFunds({ deposit: wallet.deposit, tickets: mine }) / 100;
   const byId = new Map(matches.map(m => [m.id, m]));
   const out = [];
   for (const m of messages.filter(x => x.verdict === 'sent' && !x.rationmeal && now - Date.parse(x.at) < RATIONMEAL.maxAge)) {
-    const say = (decision, reason) => { m.rationmeal = { at: new Date(now).toISOString(), decision, reason }; };
+    const say = (decision, reason, blockedBy) => { m.rationmeal = { at: new Date(now).toISOString(), decision, reason, ...(blockedBy?.length ? { blockedBy } : {}) }; };
     if (mine.some(t => t.messageId === m.id)) { say('followed', 'Already on a ticket.'); continue; }
     if (m.legs.some(l => Date.parse(l.kickoff) - now < rule.lead)) { say('passed', 'A match was about to start when I saw it.'); continue; }
     const open = mine.filter(t => t.status === 'pending').length + out.length;
     if (open >= rule.maxOpen) { say('passed', 'I already have ' + open + ' tickets open. That is my limit.'); continue; }
+    if (teachers.length) {
+      const backers = teachers.filter(t => m.votes?.[t.key] > 0), need = Math.min(SCHOOL.need, teachers.length);
+      if (backers.length < need) { say('passed', 'Only ' + backers.length + ' of my ' + teachers.length + ' teachers voted for it. I need ' + need + '.', teachers.filter(t => !(m.votes?.[t.key] > 0)).map(t => t.key)); continue; }
+    }
     const unsure = rule.onlyBack && m.legs.find(l => l.verdict === 'wait');
     if (unsure) { say('passed', 'The council told me to wait with picks still waiting for line-ups (' + unsure.selection + ').'); continue; }
     const avoided = m.legs.find(l => rule.avoid.some(a => plainCompetition(l.competition).includes(a.competition) && l.price < a.under));
@@ -208,6 +296,9 @@ export function rationmeal(wallet, matches, { now = Date.now(), messages = [], l
     if (legs.length > rule.maxLegs) { say('passed', legs.length + ' matches is more than I play.'); continue; }
     if (legs.some(l => l.price > rule.maxLegPrice)) { say('passed', 'An underdog on the ticket. I only play favourites.'); continue; }
     const odds = Number(legs.reduce((x, l) => x * l.price, 1).toFixed(2));
+    const strict = teachers.filter(t => (t.rule.maxLegs && legs.length > t.rule.maxLegs) || (t.rule.maxLegPrice && legs.some(l => l.price > t.rule.maxLegPrice)) ||
+      (Number.isFinite(t.rule.minEdge) && m.legs.some((l, i) => legs[i].price * l.fair < 1 + t.rule.minEdge)) || (Number.isFinite(t.rule.minValue) && m.chance * odds - 1 < t.rule.minValue));
+    if (strict.length) { say('passed', 'My teacher' + (strict.length > 1 ? 's' : '') + ' would not: ' + strict.map(t => t.text.split('.')[0].toLowerCase()).join('; ') + '.', strict.map(t => t.key)); continue; }
     if (odds < rule.minOdds || odds > rule.maxOdds) { say('passed', 'The odds moved to ' + odds.toFixed(2) + ', outside my ' + rule.minOdds.toFixed(2) + ' to ' + rule.maxOdds.toFixed(2) + '.'); continue; }
     const bankroll = cash + mine.filter(t => t.status === 'pending').reduce((s, t) => s + t.stake, 0);
     const stake = Math.max(rule.min, Math.floor(bankroll * rule.share * 100) / 100);

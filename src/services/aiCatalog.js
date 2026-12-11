@@ -96,7 +96,7 @@ Object.assign(AIS, {
     simNote: 'In the simulator it follows a plain version of the council: the same votes, but no chair, no scouts, no line-ups and no lessons from real tickets (only from its own).',
     noCouncil: true,   // it learns from the other AIs; it has no vote of its own
     method: 'Bets the way a real punter does, but calmly',
-    description: 'Plays the kind of bets a real punter likes (favourites, a few matches a ticket) but with the discipline he wished he had: only advice the other AIs agree on, at most 3 matches a ticket, total odds 2.00 to 3.00, never an underdog or a draw, a fixed 5% of the wallet (at least 2 RON), at most 2 tickets open, and never a cash-out. Its rules come from lessons the other AIs draw every week from that punter’s real tickets and from its own results. Started on 11 Dec 2026.',
+    description: 'Plays the kind of bets a real punter likes (favourites, a few matches a ticket) but with the discipline he wished he had: only advice the other AIs agree on, at most 3 matches a ticket, total odds 2.00 to 3.00, never an underdog or a draw, a fixed 5% of the wallet (at least 2 RON), at most 2 tickets open, and never a cash-out. Its rules come from lessons the other AIs draw every week from that punter’s real tickets and from its own results. Every Monday the three best AIs of the season teach it for a week; it only follows advice two of its teachers voted for, and a teacher whose lessons cost it money is fired. Started on 11 Dec 2026.',
   },
 });
 
