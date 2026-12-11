@@ -62,6 +62,10 @@ window.TIMELINE = S.map(b => ({ type: b.type, who: b.who, start: b.start, dur: b
 const TICKET = FILM.ticket?.legs || [];
 const CHEER = new Set(FILM.credit || []), BLAME = new Set(FILM.blame || []);
 
+// A ticket card leaves when a later board takes the screen (the weekly film: only the summary and outro).
+const CARD_END = ['summary', 'outro', 'chart', 'clear'];
+const cardEnd = (t, tb) => S.find(b => b.start > tb.start && b.start <= t && CARD_END.includes(b.type)) || null;
+function cardOn(t) { const c = (FILM.ticket && last(t, 'ticket')) || (FILM.bomb && last(t, 'bticket')); return Boolean(c && !cardEnd(t, c)); }
 const beatAt = t => { let i = 0; while (i < S.length - 1 && S[i + 1].start <= t) i++; return i; };
 const last = (t, type, pred = () => true) => { let f = null; for (const b of S) if (b.start <= t && b.type === type && pred(b)) f = b; return f; };
 
@@ -74,7 +78,7 @@ function target(b) {
     return { x: s.x, y: s.y - 40 * s.s + (b.type === 'mute' ? 40 : 135) / z, z };
   }
   if (b.type === 'title') return { x: 960, y: 520, z: 1.08 };
-  if (b.type === 'outro' || b.type === 'summary') return { x: 960, y: 540, z: 1.04 };
+  if (b.type === 'outro' || b.type === 'summary' || b.type === 'chart') return { x: 960, y: 540, z: 1.04 };
   return WIDE;
 }
 function camera(t) {
@@ -301,11 +305,11 @@ function pickCard(b, t) {
   const s = 0.94 + 0.06 * back(k / 0.6); ctx.translate(960, 540); ctx.scale(s, s); ctx.translate(-960, -540);
   glass(560, 360, 800, 300, 26, 0.78);
   ctx.textAlign = 'center';
-  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText('MOTION ' + b.n + (b.when ? ' · ' + b.when.toUpperCase() : ''), 960, 412);
+  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText((b.label || 'MOTION ' + b.n) + (b.when ? ' · ' + b.when.toUpperCase() : ''), 960, 412);
   ctx.font = `400 54px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(b.home, 960, 486);
   ctx.font = `italic 400 26px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText('vs ' + b.away, 960, 528);
   ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.moveTo(660, 560); ctx.lineTo(1260, 560); ctx.stroke();
-  ctx.font = `500 30px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(b.pick + ' to win  ·  ' + b.price, 960, 612);
+  ctx.font = `500 ${b.line && b.line.length > 44 ? 22 : 30}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(b.line || b.pick + ' to win  ·  ' + b.price, 960, 612);
   ctx.restore();
 }
 function voteBar(b, t) {
@@ -346,7 +350,7 @@ function ticketCard(t) {
   const T0 = isBomb ? FILM.bomb : FILM.ticket, LEGS = T0.legs, n = LEGS.length, rowH = n <= 2 ? 104 : n === 3 ? 88 : n === 4 ? 76 : 64;
   const mine = b => b.start >= tb.start;
   const foot = 380 + n * rowH + 28, cardH = foot + 118 - 210;
-  const end = last(t, 'summary') || last(t, 'outro'); const fadeOut = end ? clamp(1 - (t - end.start) / 0.5) : 1;
+  const end = cardEnd(t, tb); const fadeOut = end ? clamp(1 - (t - end.start) / 0.5) : 1;
   const k = t - tb.start, a = Math.min(out(k / 0.6), fadeOut); if (a <= 0) return;
   const lineB = last(t, 'line', b => b.start > tb.start);
   const shrink = lineB ? ease((t - lineB.start) / 0.8) : 0;
@@ -355,7 +359,7 @@ function ticketCard(t) {
   ctx.translate(960, cy - 120 * shrink); const s = (0.9 + 0.1 * out(k / 0.7)) * (1 - 0.3 * shrink); ctx.scale(s, s); ctx.translate(-960, -cy);
   glass(510, 210, 900, cardH, 28, 0.85);
   ctx.textAlign = 'left';
-  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText((isBomb ? 'THE COUNCIL’S LONG SHOT · ' : 'THE COUNCIL’S TICKET · ') + FILM.weekLabel.toUpperCase(), 570, 268);
+  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText(T0.label || (isBomb ? 'THE COUNCIL’S LONG SHOT · ' : 'THE COUNCIL’S TICKET · ') + FILM.weekLabel.toUpperCase(), 570, 268);
   ctx.font = `400 46px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(T0.title, 570, 326);
   LEGS.forEach((leg, i) => {
     const lk = out((k - 0.6 - i * 0.35) / 0.5); if (lk <= 0) return;
@@ -364,7 +368,7 @@ function ticketCard(t) {
     ctx.fillStyle = 'rgba(255,255,255,0.04)'; rr(570, y, 780, h, 14); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.25)'; rr(570, y + 14, 3, h - 28, 2); ctx.fill();
     ctx.font = `400 ${n <= 2 ? 26 : 23}px ${SANS}`; ctx.fillStyle = '#fff'; ctx.fillText(leg.match, 596, y + h / 2 - 6);
-    ctx.font = `15px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(leg.pick + ' to win', 596, y + h / 2 + 20);
+    ctx.font = `15px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(leg.sub || leg.pick + ' to win', 596, y + h / 2 + 20);
     ctx.textAlign = 'right'; ctx.font = `500 28px ${SANS}`; ctx.fillStyle = '#fff'; ctx.fillText(leg.price, 1326, y + h / 2 + 10);
     // Result.
     const rb = last(t, 'result', b => b.leg === i && mine(b));
@@ -449,6 +453,75 @@ function summary(t) {
   if (!rows.length) { ctx.font = `italic 22px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText('No AI ticket settled in the last seven days.', 820, 390); }
   ctx.restore();
 }
+// A statistics board (films other than the weekly one): big-number tiles, then bars.
+// b: { kicker, headline, tiles: [[label, value, 'money'|'plain'|'pct']], mode: 'money'|'rate', rows: [{ name, value, expected?, note? }], foot }
+function chart(b, t) {
+  const k = t - b.start, a = Math.min(out(k / 0.6), clamp((b.start + b.dur - t) / 0.4)); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = `rgba(0,0,0,${0.55 * a})`; ctx.fillRect(0, 0, W, H);
+  glass(150, 110, 1620, 860, 28, 0.9);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText((b.kicker || '').toUpperCase(), 220, 180);
+  ctx.font = `400 52px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(b.headline || '', 220, 250);
+  const fmt = (v, kind) => kind === 'money' ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) : kind === 'pct' ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(0) + '%' : String(Math.round(v * 100) / 100);
+  let y0 = 300;
+  const tiles = b.tiles || [];
+  if (tiles.length) {
+    const tw = (1480 - (tiles.length - 1) * 20) / tiles.length;
+    tiles.forEach(([label, v, kind], i) => {
+      const tk = out((k - 0.3 - i * 0.15) / 0.5); if (tk <= 0) return;
+      const x = 220 + i * (tw + 20);
+      ctx.save(); ctx.globalAlpha *= tk; ctx.translate(0, (1 - tk) * 20);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)'; rr(x, y0, tw, 140, 18); ctx.fill();
+      ctx.font = `600 14px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText(label.toUpperCase(), x + 26, y0 + 42);
+      const shown = typeof v === 'number' ? v * out((k - 0.5 - i * 0.15) / 1.1) : v;
+      ctx.font = `600 ${tw < 300 ? 40 : 48}px ${SANS}`;
+      ctx.fillStyle = kind === 'money' || kind === 'pct' ? (v > 0 ? '#3fb950' : v < 0 ? '#f26b6b' : '#fff') : '#fff';
+      ctx.fillText(typeof v === 'number' ? fmt(shown, kind) + (kind === 'money' ? ' RON' : '') : v, x + 26, y0 + 108);
+      ctx.restore();
+    });
+    y0 += 180;
+  }
+  const rows = b.rows || [], areaH = (b.foot ? 880 : 920) - y0, rowH = Math.min(88, areaH / Math.max(rows.length, 1));
+  if (b.mode === 'money') {
+    const max = Math.max(1, ...rows.map(r => Math.abs(r.value))), zero = 1180, span = 430;
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.moveTo(zero, y0); ctx.lineTo(zero, y0 + rows.length * rowH); ctx.stroke();
+    rows.forEach((r, i) => {
+      const rk = out((k - 0.6 - i * 0.12) / 0.7); if (rk <= 0) return;
+      const y = y0 + i * rowH, w = span * Math.abs(r.value) / max * rk, col = r.value > 0 ? '#3fb950' : r.value < 0 ? '#f26b6b' : 'rgba(255,255,255,0.3)';
+      ctx.save(); ctx.globalAlpha *= clamp(rk * 1.5);
+      ctx.font = `${rowH > 44 ? 24 : 19}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.textAlign = 'left'; ctx.fillText(r.name, 220, y + rowH * 0.58);
+      if (r.note) { ctx.font = `${rowH > 44 ? 15 : 13}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillText(r.note, 220, y + rowH * 0.58 + (rowH > 44 ? 22 : 17)); }
+      ctx.fillStyle = col; if (r.value >= 0) rr(zero, y + rowH * 0.2, Math.max(2, w), rowH * 0.5, 5); else rr(zero - w, y + rowH * 0.2, Math.max(2, w), rowH * 0.5, 5); ctx.fill();
+      ctx.font = `600 ${rowH > 44 ? 20 : 16}px ${SANS}`; ctx.fillStyle = col;
+      if (r.value >= 0) { ctx.textAlign = 'left'; ctx.fillText(fmt(r.value * rk, 'money'), zero + Math.max(2, w) + 12, y + rowH * 0.53); }
+      else { ctx.textAlign = 'right'; ctx.fillText(fmt(r.value * rk, 'money'), zero - w - 12, y + rowH * 0.53); }
+      ctx.restore();
+    });
+  } else if (b.mode === 'rate') {
+    const x0 = 700, span = 900;
+    rows.forEach((r, i) => {
+      const rk = out((k - 0.6 - i * 0.12) / 0.8); if (rk <= 0) return;
+      const y = y0 + i * rowH, bh = Math.min(26, rowH * 0.42), by = y + rowH * 0.5 - bh / 2;
+      ctx.save(); ctx.globalAlpha *= clamp(rk * 1.5);
+      ctx.font = `${rowH > 44 ? 24 : 19}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.textAlign = 'left'; ctx.fillText(r.name, 220, y + rowH * 0.58);
+      if (r.note) { ctx.font = `${rowH > 44 ? 15 : 13}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillText(r.note, 220, y + rowH * 0.58 + (rowH > 44 ? 22 : 17)); }
+      ctx.fillStyle = 'rgba(255,255,255,0.07)'; rr(x0, by, span, bh, bh / 2); ctx.fill();
+      const short = r.expected != null && r.value < r.expected;
+      ctx.fillStyle = r.expected == null ? 'rgba(255,255,255,0.7)' : short ? '#f26b6b' : '#3fb950';
+      rr(x0, by, Math.max(2, span * r.value * rk), bh, bh / 2); ctx.fill();
+      if (r.expected != null) {
+        const ex = x0 + span * r.expected;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(ex, by - 8); ctx.lineTo(ex, by + bh + 8); ctx.stroke();
+      }
+      ctx.font = `600 ${rowH > 44 ? 18 : 15}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.textAlign = 'right';
+      ctx.fillText(Math.round(r.value * 100) + '%' + (r.expected != null ? '  ·  priced ' + Math.round(r.expected * 100) + '%' : ''), x0 + span, by - 8);
+      ctx.restore();
+    });
+  }
+  if (b.foot) { ctx.globalAlpha = a * out((k - 1.2) / 0.8); ctx.textAlign = 'left'; ctx.font = `italic 400 24px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.fillText(b.foot, 220, 935); }
+  ctx.restore();
+}
 // Green and white streaks when the ticket wins.
 const SPARKS = Array.from({ length: 160 }, (_, i) => ({ a: rand() * Math.PI * 2, v: 250 + rand() * 750, g: i % 3 !== 0, l: 8 + rand() * 26, d: rand() * 0.35 }));
 function sparks(t) {
@@ -471,10 +544,10 @@ function title(t) {
   ctx.fillStyle = `rgba(0,0,0,${0.82 * clamp(1.2 - k / 3.5)})`; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = `600 18px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  ctx.fillText(scramble('ENCRYPTED SESSION · ' + FILM.weekLabel.toUpperCase(), clamp(k / 1.4), 'a'), 960, 430);
+  ctx.fillText(scramble((FILM.kicker || 'ENCRYPTED SESSION') + ' · ' + FILM.weekLabel.toUpperCase(), clamp(k / 1.4), 'a'), 960, 430);
   ctx.font = `400 124px ${SERIF}`; ctx.fillStyle = '#fff';
   const tk = out((k - 0.5) / 1.2);
-  ctx.save(); ctx.globalAlpha *= tk; ctx.translate(0, (1 - tk) * 24); ctx.fillText('The AI council', 960, 560); ctx.restore();
+  ctx.save(); ctx.globalAlpha *= tk; ctx.translate(0, (1 - tk) * 24); ctx.fillText(FILM.titleText || 'The AI council', 960, 560); ctx.restore();
   ctx.font = `italic 400 34px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.7)';
   ctx.save(); ctx.globalAlpha *= out((k - 1.3) / 1); ctx.fillText(FILM.tagline, 960, 626); ctx.restore();
   ctx.restore();
@@ -486,10 +559,10 @@ function outro(t) {
   ctx.fillStyle = `rgba(0,0,0,${0.85 * out(k / 0.8)})`; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.globalAlpha = out((k - 0.4) / 0.9) * clamp((DURATION - t) / 0.6);
-  ctx.font = `400 96px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText('The AI council', 960, 500);
+  ctx.font = `400 96px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(FILM.outroTitle || 'The AI council', 960, 500);
   ctx.font = `italic 400 32px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(FILM.outroLine, 960, 566);
   ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillText(scramble('PRACTICE MONEY ONLY · NO REAL BETS', clamp((k - 1) / 1.2), 'o'), 960, 650);
+  ctx.fillText(scramble(FILM.footer || 'PRACTICE MONEY ONLY · NO REAL BETS', clamp((k - 1) / 1.2), 'o'), 960, 650);
   ctx.restore();
 }
 
@@ -511,7 +584,7 @@ function stateOf(key, t) {
   if ((wb || lb) && BLAME.has(key)) st.mood = st.mood || 'sheepish';
   // Focus: when someone speaks, the others fade back.
   if (b.type === 'line' && b.who !== key) st.dim = lerp(1, 0.45, out((t - b.start) / 0.6));
-  if (['ticket', 'bticket', 'result', 'won', 'lost', 'void', 'open', 'summary'].includes(b.type) || (b.type === 'line' && (last(t, 'ticket') || last(t, 'bticket')))) st.dim = (st.dim ?? 1) * 0.55;
+  if (['ticket', 'bticket', 'result', 'won', 'lost', 'void', 'open', 'summary', 'chart'].includes(b.type) || (b.type === 'line' && cardOn(t))) st.dim = (st.dim ?? 1) * 0.55;
   return st;
 }
 const ORDER = ['chair', ...BACK, ...FRONT];
@@ -554,8 +627,8 @@ function draw(t) {
   if (b.type === 'pick') pickCard(b, t);
   if (b.type === 'vote') voteBar(b, t);
   const card = (FILM.ticket && last(t, 'ticket')) || (FILM.bomb && last(t, 'bticket'));
-  if (card) { ctx.fillStyle = `rgba(0,0,0,${0.35 * out((t - card.start) / 0.6)})`; ctx.fillRect(0, 0, W, H); }
-  ticketCard(t); sparks(t); summary(t);
+  if (card) { const ce = cardEnd(t, card), cf = ce ? clamp(1 - (t - ce.start) / 0.5) : 1; ctx.fillStyle = `rgba(0,0,0,${0.35 * out((t - card.start) / 0.6) * cf})`; ctx.fillRect(0, 0, W, H); }
+  ticketCard(t); sparks(t); summary(t); if (b.type === 'chart') chart(b, t);
   if (b.type === 'line') speech(b, t);
   // HUD: corner marks and the session clock.
   ctx.save(); ctx.globalAlpha = clamp((t - 3.8) / 0.6) * clamp((DURATION - 5.5 - t) / 0.6);
