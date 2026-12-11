@@ -4,7 +4,11 @@
 //   - form, tables and models built from games that had already finished.
 // Results are kept apart (the `results` map) and used only to settle tickets.
 // Used by the Analytics page (in a worker) and by the tests.
-import { AI } from '../../server/ai/strategies.js';
+import { AI, readOptions } from '../../server/ai/strategies.js';
+import { candidates, modelView, opinion, weights } from '../../server/council.js';
+import { composeMessage } from '../../server/messages.js';
+import { activeAdvice, coach, teach } from '../../server/ai/rationmeal.js';
+import { COUNCIL_KEYS } from './aiCatalog.js';
 import { buildModels, buildRecords } from '../../server/ai/ratings.js';
 import { powerDevig } from '../../server/ai/math.js';
 import { aiStats, ticketProfit } from './aiStats.js';
@@ -83,6 +87,30 @@ export function decodeSeason(file, leagues = Object.keys(SIM_LEAGUES)) {
 
 // These AIs use form, tables or prices only, so fitting the rating models can be skipped.
 const NO_MODELS = new Set(['reborn', 'rebornScaled', 'rebornPlus', 'price', 'sharpSingles', 'skeptic', 'unhinged']);
+
+/**
+ * A plain morning sitting for the simulator, so RATIONMEAL has messages to follow in past seasons:
+ * the same votes as the live daily council (weights from the long tests only, the same carry rule),
+ * but no chair, no scouts and no line-ups, so every carried pick counts as "back".
+ */
+export function simSitting(matches, ctx) {
+  const now = ctx.now, votes = weights({}), view = { ...ctx, model: modelView(ctx.models) };
+  const to = Math.floor(now / DAY) * DAY + 2 * DAY + 10 * HOUR;     // until 10:00 UTC two days on, like the live sitting
+  const picks = [];
+  for (const c of candidates(matches, { now, readOptions }, { from: now + 2 * HOUR, to, minPrice: 1.2, maxPrice: 2.2 })) {
+    const opinions = COUNCIL_KEYS.map(key => ({ key, weight: votes[key].weight, ...opinion(key, c, view) })).filter(o => o.vote !== 0);
+    const backers = opinions.filter(o => o.vote > 0), yes = backers.reduce((s, o) => s + o.weight, 0);
+    const no = opinions.filter(o => o.vote < 0).reduce((s, o) => s + o.weight, 0), total = yes + no;
+    const chance = total ? opinions.reduce((s, o) => s + o.weight * (o.p ?? c.fair), 0) / total : c.fair;
+    // Same carry rule as the live sitting (daily.js DAILY.minFor 3, minValue -0.06).
+    if (backers.length < 3 || yes < 1.5 * no || chance * c.price - 1 <= -0.06) continue;
+    picks.push({ id: c.match.id + '|' + c.side, matchId: c.match.id, title: c.match.home_team + ' vs ' + c.match.away_team, competition: c.match.sport_title,
+      kickoff: c.match.commence_time, side: c.side, selection: c.side === 'home' ? c.match.home_team : c.match.away_team, price: c.price, bookmaker: c.bookmaker,
+      fair: c.fair, chance, verdict: 'back', opinions, score: (yes - no) / 3 + chance + 2 * (chance * c.price - 1) });
+  }
+  return { day: new Date(now).toISOString().slice(0, 10), members: COUNCIL_KEYS.map(key => ({ key, weight: votes[key].weight, muted: null })),
+    picks: picks.sort((a, b) => b.score - a.score).slice(0, 10) };
+}
 
 /** Value of a leg at the fair closing price (positive = better than the market's last price). */
 function closingValue(game, leg) {
@@ -182,6 +210,8 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
   const wallets = Object.fromEntries(keys.map(k => [k, { deposit: start * 100, tickets: [], open: [], refills: 0, brokeOn: null }]));
   const first = Math.floor(played[0].kickoff / DAY) * DAY, last = Math.floor(played.at(-1).kickoff / DAY) * DAY + 4 * DAY;
   const tables = makeTables(), known = [];
+  // RATIONMEAL's world: the simplified sittings, their messages, its lessons and the council's advice.
+  const rational = keys.includes('rationmeal') ? { daily: { meetings: [], messages: [] }, tickets: wallets.rationmeal.tickets } : null;
   let pointer = 0, models = null, lastFit = 0, lastYield = 0;
 
   for (let day = first; day <= last; day += DAY) {
@@ -211,6 +241,12 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
       }
       const context = { now, standings: tables.view(upcoming[0].season), later: [],
         models: { ...models, records: buildRecords(known.filter(r => now - r.date <= 365 * DAY)) } };
+      if (rational) {
+        const sitting = simSitting(upcoming.map(g => g.match), context);
+        rational.daily.meetings.unshift(sitting); rational.daily.meetings.splice(3);
+        composeMessage(rational, sitting, { now });
+        coach(rational, now);
+      }
       for (const key of keys) {
         const w = wallets[key];
         if (!w.open.length) {
@@ -220,7 +256,8 @@ export function* simulate({ games, seasons, keys, start = 200, refill = false, f
             else { w.brokeOn ||= new Date(now).toISOString().slice(0, 10); continue; }
           }
         }
-        const tickets = ai[key].run({ deposit: w.deposit, tickets: w.tickets }, upcoming.map(g => g.match), context);
+        const extra = key === 'rationmeal' ? { messages: rational.daily.messages, lessons: teach(rational, now), advice: activeAdvice(rational.rationmeal, now) } : {};
+        const tickets = ai[key].run({ deposit: w.deposit, tickets: w.tickets }, upcoming.map(g => g.match), { ...context, ...extra });
         for (const t of tickets) t.explanation = explainTicket(t);
         w.tickets.unshift(...tickets);
         w.open.push(...tickets);

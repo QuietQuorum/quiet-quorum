@@ -174,6 +174,7 @@ export default function Simulator() {
       <label>Starting money (RON)<input type="number" min="50" max="100000" step="50" value={start} onChange={e => setStart(e.target.value)} aria-invalid={!valid} /></label>
       <label>When the money runs out<select value={refill} onChange={e => setRefill(e.target.value)}><option value="stop">Stop betting</option><option value="refill">Add the starting amount again</option></select></label>
     </div></details>
+    {(ai === 'all' ? SIM_KEYS : [ai]).filter(k => AIS[k].simNote).map(k => <p key={k} className="muted">{AIS[k].name}: {AIS[k].simNote}</p>)}
     {!valid && <p className="muted">Enter a starting amount between 50 and 100000 RON.</p>}
     <div className="sim-actions">
       {progress === null ? <button type="button" className="sim-run" disabled={!valid} onClick={e => { windUp(e.currentTarget); run(); }}>Run simulation</button>

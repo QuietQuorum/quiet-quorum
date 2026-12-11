@@ -7,7 +7,9 @@
 // The owner chose to get the full bet on his phone too (ntfy is not encrypted).
 // RATIONMEAL (server/ai/rationmeal.js) bets every message it agrees with.
 import { AIS } from '../src/services/aiCatalog.js';
-import { dailyState } from './daily.js';
+
+// Same shape as daily.js dailyState (not imported: daily.js is server-only and the simulator runs this in the browser).
+const dailyState = state => { state.daily ||= { deposit: 20000, meetings: [], ai: {} }; state.daily.meetings ||= []; return state.daily; };
 
 const MIN = 60000, HOUR = 60 * MIN;
 

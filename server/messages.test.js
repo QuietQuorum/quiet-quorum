@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bestCombo, composeMessage, messageResults, messageText, MESSAGE } from './messages.js';
-import { lessonsFrom, rationmeal, rulesFrom, teach } from './ai/rationmeal.js';
+import { activeAdvice, coach, lessonsFrom, rationmeal, rulesFrom, teach } from './ai/rationmeal.js';
 import { COUNCIL_KEYS, AIS } from '../src/services/aiCatalog.js';
 
 const H = 3600000, NOW = Date.parse('2026-12-12T07:30:00Z');
@@ -91,4 +91,40 @@ test('RATIONMEAL bets a sent message at the price now, with a fixed stake, and s
   rationmeal(wallet, [match('1', 1.52), match('2', 1.48)], { now: NOW, messages: [cl], lessons: [{ rule: { avoid: { competition: 'champions league', under: 1.6 } } }] });
   assert.equal(cl.rationmeal.decision, 'passed');
   assert.match(cl.rationmeal.reason, /Lesson learned/);
+});
+
+test('after a bad week the council gives RATIONMEAL advice for one week; a good week brings none', () => {
+  const MON = Date.parse('2026-12-14T08:00:00Z');
+  const leg = (selection, price, settled, extra = {}) => ({ matchId: selection, selection, price, settled, market: 'h2h', competition: 'Premier League', ...extra });
+  const t = (status, legs, daysAgo) => ({ strategy: 'rationmeal', status, stake: 10, totalOdds: 2.4, potentialReturn: 24, settledAt: new Date(MON - daysAgo * 86400000).toISOString(), selections: legs });
+  const bad = { tickets: [
+    t('lost', [leg('A', 1.5, 'won'), leg('B', 1.9, 'lost', { verdict: 'wait' }), leg('C', 1.3, 'won')], 2),
+    t('lost', [leg('D', 1.6, 'lost'), leg('E', 1.5, 'won'), leg('F', 1.4, 'won', { competition: 'Serie A' })], 3),
+    t('won', [leg('G', 2.4, 'won')], 4),
+    t('lost', [leg('H', 1.5, 'lost')], 10),   // the week before: not counted
+  ] };
+  const session = coach(bad, MON);
+  assert.equal(session.settled, 3);
+  assert.equal(session.profit, -6);
+  const rules = rulesFrom([], session.advice);
+  assert.equal(rules.share, 0.03);
+  assert.equal(rules.maxLegs, 2);
+  assert.equal(rules.maxLegPrice, 1.8);
+  assert.equal(rules.onlyBack, true);
+  assert.equal(rules.maxOpen, 1);
+  assert.ok(rules.avoid.some(a => a.competition === 'premier league'));
+  assert.equal(coach(bad, MON + 3600000), null, 'once a week');
+  assert.equal(activeAdvice(bad.rationmeal, MON + 6 * 86400000).length, session.advice.length);
+  assert.equal(activeAdvice(bad.rationmeal, MON + 8 * 86400000).length, 0, 'gone after a week');
+  const good = { tickets: [t('won', [leg('A', 2.4, 'won')], 2), t('lost', [leg('B', 1.5, 'lost')], 3)] };
+  assert.equal(coach(good, MON), null);
+  assert.deepEqual(good.rationmeal.coaching, []);
+});
+
+test('advice makes RATIONMEAL wait out picks that were still waiting for line-ups', () => {
+  const m = { id: 'w', day: '2026-12-12', at: new Date(NOW).toISOString(), verdict: 'sent', odds: 2.25,
+    legs: [{ pickId: '1', matchId: 'm1', title: 'A vs B', competition: 'Serie A', kickoff: new Date(NOW + 9 * H).toISOString(), side: 'home', selection: 'A', price: 1.5, verdict: 'wait' }] };
+  rationmeal({ deposit: 20000, tickets: [] }, [], { now: NOW, messages: [m], advice: [{ rule: { onlyBack: true } }] });
+  assert.equal(m.rationmeal.decision, 'passed');
+  assert.match(m.rationmeal.reason, /wait/);
 });

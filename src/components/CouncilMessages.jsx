@@ -56,6 +56,14 @@ export default function CouncilMessages({ daily, rationmeal }) {
     </table></div>
     {!messages.length ? <p className="muted">No message yet. The first one can come after the next morning sitting.</p>
       : messages.map(m => <Message key={m.id} m={m} ticket={byMessage.get(m.id)} />)}
+    {rationmeal?.coaching?.length > 0 && <section>
+      <h2>After a bad week</h2>
+      <p className="muted">When RATIONMEAL’s week loses money, the council sits down with it on Monday and gives it advice for the next seven days. A good week brings no advice.</p>
+      {rationmeal.coaching.map(c => <div key={c.at} className="coaching">
+        <h3>Week of {c.week} · {c.settled} tickets, {c.lost} lost, <span className="status-lost">{signed(c.profit)} RON</span>{Date.parse(c.until) > Date.now() ? ' · in force until ' + when(c.until) : ''}</h3>
+        <ol className="council-transcript">{c.advice.map((a, i) => <li key={i}><b>{who(a.teacher)}</b><span>{a.text} <small className="muted">{a.evidence}</small></span></li>)}</ol>
+      </div>)}
+    </section>}
     <section>
       <h2>RATIONMEAL’s lessons</h2>
       <p className="muted">RATIONMEAL bets the messages it agrees with, calmly: a fixed stake and no cash-out. The council redraws its lessons every week from your tickets and from its own.

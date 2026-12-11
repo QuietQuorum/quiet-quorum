@@ -17,6 +17,7 @@ export const RATIONMEAL = {
   lead: 10 * MIN,                // never bet a match about to start
   maxAge: 2 * DAY,               // a message older than this is old news
   teachEvery: 7 * DAY,
+  coachFor: 7 * DAY,             // advice after a bad week holds for one week
 };
 
 const pct = v => Math.round(v * 100) + '%';
@@ -94,10 +95,67 @@ export function teach(state, now = Date.now()) {
   return r.lessons;
 }
 
-/** The rules after the lessons: each lesson may only make them stricter. */
-export function rulesFrom(lessons = []) {
-  const rule = { ...RATIONMEAL, avoid: [] };
-  for (const l of lessons) {
+const WEEK = 7 * DAY, MONDAY = 4 * DAY;   // 1 Jan 1970 was a Thursday
+const weekStart = now => Math.floor((now - MONDAY) / WEEK) * WEEK + MONDAY;
+const day = iso => String(iso).slice(0, 10);
+
+/**
+ * After a bad week (its tickets settled last week lost money), the council sits down with
+ * RATIONMEAL and gives it advice for the next week, each piece a stricter rule. A good or
+ * quiet week brings no advice. Once per week (Monday UTC). Returns the new session or null.
+ * state: { tickets, rationmeal } (the live state, or the simulator's own copy).
+ */
+export function coach(state, now = Date.now()) {
+  state.rationmeal ||= { lessons: [], taughtAt: 0, basis: 0 };
+  const r = state.rationmeal, start = weekStart(now);
+  r.coaching ||= [];
+  if (r.coachedWeek === start) return null;
+  r.coachedWeek = start;
+  const settled = state.tickets.filter(t => t.strategy === 'rationmeal' && ['won', 'lost'].includes(t.status) &&
+    Date.parse(t.settledAt || t.matchDate) >= start - WEEK && Date.parse(t.settledAt || t.matchDate) < start);
+  const week = group(settled);
+  if (!settled.length || week.profit >= 0) return null;
+  const lost = settled.filter(t => t.status === 'lost');
+  const lostLegs = lost.flatMap(t => t.selections.map(l => ({ ...l, outcome: legOutcome(l) }))).filter(l => l.outcome === 'lost');
+  const advice = [{ teacher: 'rebornScaled', rule: { share: 0.03 },
+    text: 'Stake 3% of the wallet this week, not 5%. Smaller steps until it turns.',
+    evidence: settled.length + ' tickets settled, ' + lost.length + ' lost, ' + money(week.profit) + ' RON.' }];
+  const legsPerLoss = lost.length ? lost.reduce((s, t) => s + t.selections.length, 0) / lost.length : 0;
+  if (legsPerLoss >= 2) advice.push({ teacher: 'poisson', rule: { maxLegs: Math.max(1, Math.floor(legsPerLoss) - 1) },
+    text: 'At most ' + Math.max(1, Math.floor(legsPerLoss) - 1) + (Math.floor(legsPerLoss) - 1 > 1 ? ' matches' : ' match') + ' a ticket this week. Every extra match is another way to lose.',
+    evidence: 'The lost tickets had ' + legsPerLoss.toFixed(1) + ' matches on average.' });
+  const waited = lostLegs.filter(l => l.verdict === 'wait');
+  if (waited.length) advice.push({ teacher: 'skeptic', rule: { onlyBack: true },
+    text: 'Only picks the chair backed outright. If we were still waiting for the line-ups, you wait too.',
+    evidence: waited.length + ' of the lost picks were still "wait for the line-ups": ' + waited.map(l => l.selection).join(', ') + '.' });
+  const long = lostLegs.filter(l => l.price >= 1.8);
+  if (long.length) advice.push({ teacher: 'favorites', rule: { maxLegPrice: 1.8 },
+    text: 'No pick above 1.80 this week. Real favourites only.',
+    evidence: 'Lost at ' + long.map(l => l.selection + ' ' + l.price.toFixed(2)).join(', ') + '.' });
+  const byComp = new Map();
+  for (const l of lostLegs) { const k = plainCompetition(l.competition); if (k) byComp.set(k, [...(byComp.get(k) || []), l]); }
+  for (const [comp, ls] of byComp) if (ls.length >= 2) advice.push({ teacher: 'elo', rule: { avoid: { competition: comp, under: 99 } },
+    text: 'Leave the ' + ls[0].competition + ' alone for a week.',
+    evidence: ls.length + ' lost picks there: ' + ls.map(l => l.selection).join(', ') + '.' });
+  if (lost.length >= 2) advice.push({ teacher: 'sharpSingles', rule: { maxOpen: 1 },
+    text: 'One ticket open at a time this week. Let one finish before the next.',
+    evidence: lost.length + ' tickets lost in the week.' });
+  const session = { week: day(new Date(start - WEEK).toISOString()), at: new Date(now).toISOString(), until: new Date(start + RATIONMEAL.coachFor).toISOString(),
+    settled: settled.length, lost: lost.length, profit: money(week.profit), advice };
+  r.coaching.unshift(session);
+  r.coaching.splice(12);
+  return session;
+}
+
+/** Advice still in force. */
+export function activeAdvice(r, now = Date.now()) {
+  return (r?.coaching || []).filter(c => Date.parse(c.until) > now).flatMap(c => c.advice);
+}
+
+/** The rules after the lessons and any advice in force: each may only make them stricter. */
+export function rulesFrom(lessons = [], advice = []) {
+  const rule = { ...RATIONMEAL, avoid: [], onlyBack: false };
+  for (const l of [...lessons, ...advice]) {
     const x = l.rule || {};
     if (x.maxLegs) rule.maxLegs = Math.min(rule.maxLegs, x.maxLegs);
     if (x.maxOdds) rule.maxOdds = Math.min(rule.maxOdds, x.maxOdds);
@@ -106,6 +164,7 @@ export function rulesFrom(lessons = []) {
     if (x.share) rule.share = Math.min(rule.share, x.share);
     if (x.maxOpen) rule.maxOpen = Math.min(rule.maxOpen, x.maxOpen);
     if (x.avoid) rule.avoid.push(x.avoid);
+    if (x.onlyBack) rule.onlyBack = true;
   }
   return rule;
 }
@@ -120,8 +179,8 @@ function priceNow(match, side, now) {
  * One scan. ctx: { now, messages, lessons }. Follows the newest message it has not answered yet;
  * every decision is written on the message (m.rationmeal) for the council page.
  */
-export function rationmeal(wallet, matches, { now = Date.now(), messages = [], lessons = [] } = {}) {
-  const rule = rulesFrom(lessons);
+export function rationmeal(wallet, matches, { now = Date.now(), messages = [], lessons = [], advice = [] } = {}) {
+  const rule = rulesFrom(lessons, advice);
   const mine = wallet.tickets.filter(t => t.autoRun);
   const cash = availableFunds({ deposit: wallet.deposit, tickets: mine }) / 100;
   const byId = new Map(matches.map(m => [m.id, m]));
@@ -132,8 +191,10 @@ export function rationmeal(wallet, matches, { now = Date.now(), messages = [], l
     if (m.legs.some(l => Date.parse(l.kickoff) - now < rule.lead)) { say('passed', 'A match was about to start when I saw it.'); continue; }
     const open = mine.filter(t => t.status === 'pending').length + out.length;
     if (open >= rule.maxOpen) { say('passed', 'I already have ' + open + ' tickets open. That is my limit.'); continue; }
+    const unsure = rule.onlyBack && m.legs.find(l => l.verdict === 'wait');
+    if (unsure) { say('passed', 'The council told me to wait with picks still waiting for line-ups (' + unsure.selection + ').'); continue; }
     const avoided = m.legs.find(l => rule.avoid.some(a => plainCompetition(l.competition).includes(a.competition) && l.price < a.under));
-    if (avoided) { say('passed', 'Lesson learned: no short favourite in the ' + avoided.competition + ' (' + avoided.selection + ' at ' + avoided.price.toFixed(2) + ').'); continue; }
+    if (avoided) { say('passed', 'Lesson learned: ' + (avoided.price < 1.6 ? 'no short favourite' : 'nothing') + ' in the ' + avoided.competition + ' (' + avoided.selection + ' at ' + avoided.price.toFixed(2) + ').'); continue; }
     const legs = [];
     for (const l of m.legs) {
       const match = byId.get(l.matchId);
@@ -141,7 +202,7 @@ export function rationmeal(wallet, matches, { now = Date.now(), messages = [], l
       if (!match || !q) break;
       legs.push({ competition: l.competition, matchId: l.matchId, matchDate: l.kickoff, teams: [match.home_team, match.away_team], matchTitle: l.title,
         bookmaker: q.bookmaker, market: 'h2h', selection: l.selection, side: l.side, price: q.price, openingPrice: q.price, marketProbability: q.fair,
-        rationale: 'From the council’s message of ' + m.day });
+        verdict: l.verdict, rationale: 'From the council’s message of ' + m.day });
     }
     if (legs.length !== m.legs.length) { say('passed', 'A match or its price is no longer in the feed.'); continue; }
     if (legs.length > rule.maxLegs) { say('passed', legs.length + ' matches is more than I play.'); continue; }
@@ -154,7 +215,7 @@ export function rationmeal(wallet, matches, { now = Date.now(), messages = [], l
     out.push({ id: crypto.randomUUID(), autoRun: true, source: 'ai', strategy: 'rationmeal', messageId: m.id, currency: 'RON', status: 'pending',
       datePlaced: new Date(now).toISOString(), matchDate: legs.map(l => l.matchDate).sort()[0], stake, totalOdds: odds,
       potentialReturn: Math.floor(stake * 100 * odds) / 100, selections: legs,
-      rationale: 'The council’s message of ' + m.day + ': ' + legs.length + (legs.length > 1 ? ' favourites' : ' favourite') + ' at ' + odds.toFixed(2) + ', a fixed ' + pct(rule.share) + ' of the wallet.' });
+      rationale: 'The council’s message of ' + m.day + ': ' + legs.length + (legs.length > 1 ? ' favourites' : ' favourite') + ' at ' + odds.toFixed(2) + ', a fixed ' + pct(rule.share) + ' of the wallet' + (advice.length ? ', following the council’s advice after a bad week' : '') + '.' });
     say('followed', 'Placed ' + stake.toFixed(2) + ' RON at ' + odds.toFixed(2) + '.');
   }
   return out;

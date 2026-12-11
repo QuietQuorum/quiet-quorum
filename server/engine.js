@@ -17,7 +17,7 @@ import { applyTopUps } from './topups.js';
 import { applyMyBets } from './myBets.js';
 import { readMyFilms } from './myFilms.js';
 import { composeMessage, messageResults, messagesOf, messageText } from './messages.js';
-import { teach } from './ai/rationmeal.js';
+import { activeAdvice, coach, teach } from './ai/rationmeal.js';
 import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
 import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
@@ -295,7 +295,7 @@ export async function tick({ force = false } = {}) {
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
         const tickets = ai.run({ deposit: wallet.deposit, tickets: walletTickets(key) }, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
-          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state) } : {}) })
+          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)) } : {}) })
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
         state.tickets.unshift(...tickets);
