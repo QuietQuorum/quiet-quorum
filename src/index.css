@@ -883,3 +883,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .mk-extra {grid-column:1 / -1}
   .mk-seg {order:3}
 }
+
+/* Simulator table: AI names are plain text you can tap, not pills. The picked one is amber. */
+.desk .sim-pick {display:inline;margin:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;color:var(--text);font-weight:600;text-align:left}
+.desk .sim-pick:enabled:hover {background:none;transform:none;color:var(--accent)}
+.desk .sim-pick[aria-pressed="true"] {color:var(--accent);text-decoration-color:var(--accent)}
