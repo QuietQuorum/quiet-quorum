@@ -4,6 +4,9 @@ import { EXTRA_MARKETS, readScore, settleExtra } from './legRules.js';
 
 /** Win / lose for one leg from its final score ("2-1"), or null before it is known. */
 export function legOutcome(leg) {
+  // Imported bookmaker tickets carry their own result (refunds, early wins, picks without a score).
+  if (leg.settled) return leg.settled === 'won' || leg.settled === 'lost' ? leg.settled : null;
+  if (leg.market === 'special') return null;
   const m = String(leg.result || '').match(/(\d+)\D+(\d+)/);
   if (!m) return null;
   const h = Number(m[1]), a = Number(m[2]);

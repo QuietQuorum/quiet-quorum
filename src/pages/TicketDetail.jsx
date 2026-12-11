@@ -105,7 +105,7 @@ export default function TicketDetail() {
           <td>{pct(l.marketProbability ?? l.referenceProbability)}</td><td>{pct(l.modelProbability)}</td>
           <td title={l.source}>{l.builderId ? '-' : pct(l.p)}</td><td className={l.builderId ? '' : cls(l.p * l.price - 1)}>{l.builderId ? '-' : signed(l.p * l.price - 1)}</td>
           <td>{l.closingPrice ? Number(l.closingPrice).toFixed(2) : '-'}</td><td className={cls(l.clv)}>{signed(l.clv)}</td>
-          <td className={l.outcome === 'won' ? 'pl-up' : l.outcome === 'lost' ? 'pl-down' : ''}>{l.result ? String(l.result).replace('–', '-') + (l.outcome ? ', ' + l.outcome : '') : '-'}</td>
+          <td className={l.outcome === 'won' ? 'pl-up' : l.outcome === 'lost' ? 'pl-down' : ''}>{l.result ? String(l.result).replace('–', '-') + (l.outcome ? ', ' + l.outcome : '') : l.settled || '-'}</td>
         </tr>)}</tbody>
       </table></div>
     </Reveal>

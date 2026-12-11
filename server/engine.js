@@ -14,6 +14,7 @@ import { log } from './log.js';
 import { notifyChanges, sendReport } from './notify.js';
 import { testTick } from './testPeriod.js';
 import { applyTopUps } from './topups.js';
+import { applyMyBets } from './myBets.js';
 import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
 import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
@@ -278,6 +279,7 @@ export async function tick({ force = false } = {}) {
     trackClosingPrices(matches, Date.now());
     const betting = await testTick({ state, now: Date.now(), newSeason, walletTickets });
     applyTopUps(state, { now: Date.now() });
+    applyMyBets(state);
     const standings = await getStandings().catch(() => ({}));
     // Days 3-11, only for 60/10 REBORN; the other AIs keep their own window.
     const later = betting ? await getLaterFixtures() : [];
