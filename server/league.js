@@ -6,6 +6,8 @@
 // reshape the tickets its own rules produce (stake size, ticket length, price range); they never invent picks.
 import { AIS } from '../src/services/aiCatalog.js';
 import { settledAt, ticketProfit } from '../src/services/aiStats.js';
+import { alive, birth, nurseryState } from './nursery.js';
+import { computeAwards } from '../src/services/awards.js';
 
 const DAY = 86400000;
 export const LEAGUE = {
@@ -39,7 +41,8 @@ const settledIn = (tickets, key, from, to) => tickets.filter(t => t.source === '
 
 /** Table rows for one division over the AIs' current wallet season: profit, staked, settled, ROI. */
 export function table(state, division) {
-  return Object.keys(AIS).filter(key => state.ais[key] && key !== 'manual' && divisionOf(state, key) === division).map(key => {
+  const retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
+  return Object.keys(AIS).filter(key => state.ais[key] && key !== 'manual' && !retired.has(key) && divisionOf(state, key) === division).map(key => {
     const season = state.ais[key].season || 1;
     const all = state.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === season);
     const done = all.filter(t => SETTLED.has(t.status));
@@ -77,11 +80,16 @@ export function leagueTick(state, { now = Date.now(), newSeason }) {
   if (!lg.started) {
     const down = LEAGUE.candidates.filter(key => state.ais[key] && seasonProfit(state, key) <= 0);
     const spared = LEAGUE.candidates.filter(key => state.ais[key] && !down.includes(key));
+    const testRows = table(state, 1);   // everyone is still in one division here
     lg.testSeasons = Object.fromEntries(Object.keys(state.ais).map(key => [key, state.ais[key].season || 1]));
+    // Awards night: frozen now, on the test season, before every wallet starts again.
+    lg.awards = { at: new Date(now).toISOString(), by: 'rules', list: computeAwards({ tickets: state.tickets, seasons: lg.testSeasons, relations: state.social?.relations || {},
+      keys: Object.keys(AIS).filter(k => state.ais[k]) }) };
     lg.divisions = Object.fromEntries(Object.keys(AIS).map(key => [key, down.includes(key) ? 2 : 1]));
     for (const key of down) lg.tactics[key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
     lg.started = new Date(now).toISOString();
     startSeason(state, lg, now, newSeason);
+    newborn(state, lg, now, testRows, 0);
     event(lg, now, 'relegated', down.length ? down.map(k => AIS[k].name).join(', ') + ' drop to the second division after the test.' : 'Nobody drops: every candidate finished the test in profit.', down);
     if (spared.length) event(lg, now, 'spared', spared.map(k => AIS[k].name).join(', ') + ' finished the test in profit and stay up.', spared);
     return true;
@@ -101,6 +109,7 @@ function startSeason(state, lg, now, newSeason) {
 
 function endSeason(state, lg, now, newSeason) {
   const one = table(state, 1), two = table(state, 2);
+  const everyone = [...one, ...two], season = lg.season;
   const up = two.find(r => r.settled >= LEAGUE.minSettled && r.profit > 0);
   const down = up && [...one].reverse().find(r => r.settled >= LEAGUE.minSettled);
   lg.history.unshift({ season: lg.season, from: new Date(lg.seasonStart).toISOString(), to: new Date(lg.seasonEnd).toISOString(), one, two,
@@ -116,6 +125,25 @@ function endSeason(state, lg, now, newSeason) {
     event(lg, now, 'stay', 'Season ' + lg.season + ' ends with no swap: nobody in the second division made a profit over ' + LEAGUE.minSettled + '+ tickets.');
   }
   startSeason(state, lg, now, newSeason);
+  newborn(state, lg, now, everyone, season);
+}
+
+/** Once a month (each season end, and at the start of the league): a newborn bred from the winners. */
+function newborn(state, lg, now, rows, season) {
+  const { born, note } = birth(state, rows, now, season);
+  if (!born) { event(lg, now, 'nobirth', note); return; }
+  state.ais[born.key] = { season: 1, deposit: 20000, enabled: true, lastScan: 0, note: 'Just born. Starts in the second division.' };
+  lg.divisions[born.key] = 2;
+  lg.tactics[born.key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
+  const parents = born.parents.map(p => AIS[p.key]?.name || p.key);
+  event(lg, now, 'born', born.name + ' is born, bred from ' + (parents.length > 1 ? parents.slice(0, -1).join(', ') + ' and ' + parents.at(-1) : parents[0] + ' alone') + '. Starts in the second division.', [born.key, ...born.parents.map(p => p.key)]);
+  if (born.replaced) {
+    const old = born.replaced;
+    if (state.ais[old]) { state.ais[old].enabled = false; state.ais[old].note = 'Retired to make room for a newborn.'; }
+    event(lg, now, 'retired', (AIS[old]?.name || old) + ' retires to make room. Its tickets stay on record.', [old]);
+  }
+  nurseryState(state);
+  return alive(state);
 }
 
 /** Mondays: a second-division AI that lost money over the last seven days tries the next tactic. */
@@ -169,5 +197,5 @@ export function leaguePublic(state, now = Date.now()) {
   const at = { candidates: LEAGUE.candidates, start: state.test ? state.test.end : LEAGUE.start, seasonDays: LEAGUE.seasonDays, minSettled: LEAGUE.minSettled, tactics: TACTICS };
   if (!lg?.started) return { ...at, started: null };
   return { ...at, started: lg.started, season: lg.season, seasonStart: lg.seasonStart, seasonEnd: lg.seasonEnd, divisions: lg.divisions,
-    history: lg.history, tactics: lg.tactics, events: lg.events, testSeasons: lg.testSeasons, now };
+    history: lg.history, tactics: lg.tactics, events: lg.events, testSeasons: lg.testSeasons, awards: lg.awards || null, now };
 }

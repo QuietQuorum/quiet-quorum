@@ -54,7 +54,7 @@ export function readOptions(match, now = Date.now(), { includeExtra = true } = {
 const sameOutcome = (a, b) => a.market === b.market && a.side === b.side &&
   (a.market === 'h2h' || a.line === b.line);
 
-function upcoming(matches, now, hours) {
+export function upcoming(matches, now, hours) {
   return matches.filter(m => {
     const kickoff = Date.parse(m.commence_time);
     return !m.archived && kickoff > now + 5 * 60000 && kickoff <= now + hours * HOUR &&
@@ -88,7 +88,7 @@ function walletState(wallet) {
  * matches while the combined odds stay under `maxOdds`. Every ticket has at
  * least 2 matches: a pick left without a partner waits for the next scan.
  */
-function place(wallet, candidates, { strategy, exposure, perScan, stake, now, maxLegs = 4, maxOdds = 10, minLegs = 2 }) {
+export function place(wallet, candidates, { strategy, exposure, perScan, stake, now, maxLegs = 4, maxOdds = 10, minLegs = 2 }) {
   const state = walletState(wallet);
   let capacity = Math.min(state.cash, Math.floor(state.bankroll * exposure) - state.reserved);
   const pool = [];
@@ -135,7 +135,7 @@ function consensus(options, option) {
   return median(options.filter(o => sameOutcome(o, option)).map(o => o.fair));
 }
 
-function modelProbability(prediction, option, source) {
+export function modelProbability(prediction, option, source) {
   if (!prediction) return NaN;
   if (source === 'elo') return option.market === 'h2h' && prediction.elo ? prediction.elo[option.side] : NaN;
   if (prediction.poisson) return marketProbability(prediction.poisson.matrix, option);

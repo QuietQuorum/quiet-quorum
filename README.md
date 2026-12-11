@@ -46,6 +46,8 @@ Each AI has one bet per match, a cap on how much of its wallet is at risk, and o
 - Your own practice bets, including copying a real Betano / Superbet ticket pasted as text
 - After the first 30-day test, a league with two divisions and four-week seasons: the weakest AIs drop,
   try new tactics, and the best of the second division can climb back up
+- A newborn AI each month, bred from that month's winners (each group of betting traits comes from one parent)
+- A hidden fun page: group chats, press conferences after big results, derby days, a weekly prediction game against the AIs (no money) and an awards night
 
 ## What the tests showed so far
 

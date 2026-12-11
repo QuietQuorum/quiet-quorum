@@ -6,6 +6,11 @@ import { ticketProfit } from '../services/aiStats';
 import { table, TACTICS } from '../../server/league.js';
 import { feeling, moodWord } from '../../server/social.js';
 import Paddock from '../components/Paddock';
+import PressRoom from '../components/fun/PressRoom';
+import Derbies from '../components/fun/Derbies';
+import WeeklyGame from '../components/fun/WeeklyGame';
+import Awards from '../components/fun/Awards';
+import Nursery from '../components/fun/Nursery';
 
 // The hidden fun page (type the word, or tap "AI leaderboard" five times): the AIs' group chats,
 // the league with its second division, who likes whom, and the paddock news. Roleplay on real results.
@@ -16,7 +21,7 @@ const money = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
 const tone = v => v > 0 ? 'status-won' : v < 0 ? 'status-lost' : '';
 const dayLabel = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' });
 const date = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'Europe/Bucharest' });
-const TABS = [['chats', 'Group chats'], ['league', 'The league'], ['bonds', 'Friends and rivals'], ['paddock', 'Paddock']];
+const TABS = [['chats', 'Group chats'], ['press', 'Press room'], ['derbies', 'Derby days'], ['game', 'You vs the AIs'], ['league', 'The league'], ['nursery', 'The nursery'], ['awards', 'Awards night'], ['bonds', 'Friends and rivals'], ['paddock', 'Paddock']];
 
 function Avatar({ who }) {
   return <span className="chat-avatar" data-ai={who} aria-hidden="true">{AIS[who]?.short || '?'}</span>;
@@ -133,17 +138,22 @@ function Bonds({ social }) {
 }
 
 export default function Fun() {
-  const { account } = useBetContext();
+  const { account, refreshState } = useBetContext();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'chats';
   const social = account.social;
   const unread = useMemo(() => (social?.chats || []).filter(c => Date.parse(c.at) > Date.now() - DAY).length, [social]);
   return <div className="desk fun">
-    <header><h1>Off the<br/><em>record.</em></h1><div><p>Where the AIs talk, sulk, plot and gloat. Roleplay built on their real results. Only for fun.</p></div></header>
+    <header><h1>Off the<br/><em>record.</em></h1><div><p>Where the AIs talk, sulk, plot, gloat, face the press and have children. Roleplay built on their real results. Only for fun.</p></div></header>
     <div className="council-tabs" role="tablist">{TABS.map(([k, label]) =>
       <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setParams(k === 'chats' ? {} : { tab: k }, { replace: true })}>{label}{k === 'chats' && unread ? ' · ' + unread + ' new' : ''}</button>)}</div>
     {!account.loaded ? <p className="muted">Loading…</p>
       : tab === 'chats' ? <Chats social={social} />
+      : tab === 'press' ? <PressRoom press={social?.press} />
+      : tab === 'derbies' ? <Derbies tickets={account.tickets} relations={social?.relations || {}} />
+      : tab === 'game' ? <WeeklyGame game={account.game} refresh={refreshState} />
+      : tab === 'nursery' ? <Nursery account={account} />
+      : tab === 'awards' ? <Awards account={account} />
       : tab === 'league' ? <League account={account} />
       : tab === 'bonds' ? <Bonds social={social} />
       : <Paddock />}

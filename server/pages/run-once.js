@@ -41,7 +41,7 @@ const { getMatches } = await import('../feed.js');
 const { inboxTopic, processInbox } = await import('../inbox.js');
 const { sendReport } = await import('../notify.js');
 const { config: settings } = await import('../config.js');
-await processInbox({ key, state: engine.state, place: engine.placeCopy, server: settings.ntfyServer,
+await processInbox({ key, state: engine.state, place: engine.placeCopy, game: engine.submitGame, server: settings.ntfyServer,
   notify: ({ title, body }) => sendReport(title, body, undefined, 3) });
 await engine.refit();
 await engine.tick({ force: true });

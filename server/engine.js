@@ -27,6 +27,9 @@ import { backup, readJson, writeJson } from './store.js';
 import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
 import { socialPublic, socialTick } from './social.js';
 import { availableFunds } from '../src/services/practice.js';
+import { alive, nurseryPublic, registerNewborns } from './nursery.js';
+import { bred } from './ai/bred.js';
+import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
 // Tickets of the two hidden councils: never on the normal dashboard or in the normal notifications.
 const HIDDEN = new Set(['council', 'daily']);
@@ -45,6 +48,7 @@ let lastFit = 0;
 function load() {
   const s = readJson('state.json', null) || { version: 2, tickets: [], settings: {} };
   s.ais ||= {};
+  registerNewborns(s.nursery?.born || []);   // newborn AIs (nursery.js) join the catalog before their wallets are checked
   for (const key of [...Object.keys(AIS), 'manual']) {
     s.ais[key] = { season: 1, deposit: STARTING_BALANCE * 100, enabled: true, lastScan: 0, note: '', ...s.ais[key] };
   }
@@ -106,6 +110,8 @@ export function publicState() {
     standings: knownStandings(),
     league: leaguePublic(state),
     social: socialPublic(state),
+    nursery: nurseryPublic(state),
+    game: gamePublic(state),
   };
 }
 
@@ -298,6 +304,8 @@ export async function tick({ force = false } = {}) {
     const standings = await getStandings().catch(() => ({}));
     // Days 3-11, only for 60/10 REBORN; the other AIs keep their own window.
     const later = betting ? await getLaterFixtures() : [];
+    // Newborn AIs bet with the generic strategy their traits describe; retired ones stop.
+    for (const b of state.nursery?.born || []) { if (b.retired) delete AI[b.key]; else AI[b.key] ||= { run: bred(b.genome, b.key) }; }
     for (const [key, ai] of Object.entries(AI)) {
       const wallet = state.ais[key];
       if (!betting) { wallet.note = 'Test period finished · no new bets. Final results are on the leaderboard.'; continue; }
@@ -351,6 +359,16 @@ export async function tick({ force = false } = {}) {
     } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
     // The AIs' social life: moods, relations and the evening group chats (fun page only).
     try { await socialTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Social failed: ' + error.stack); }
+    // You against the AIs: the weekly prediction game (game.js). No money involved.
+    try {
+      const opened = openWeek(state, [...matches, ...(betting ? later : await getLaterFixtures().catch(() => []))], { now: Date.now(), models });
+      if (opened) councilNews.push(['Weekly game', opened.slate.length + ' weekend matches are up. Pick yours on the fun page (Off the record, You vs the AIs) before kick-off.']);
+      const finished = await settleGame(state, { now: Date.now(), results: days => getResults(days.map(d => d.replaceAll('-', ''))).then(r => r.results) });
+      for (const w of finished) {
+        const place = w.table.findIndex(r => r.key === 'you') + 1, you = w.table[place - 1];
+        if (you.picked) councilNews.push(['Weekly game', 'Week of ' + w.id + ': you scored ' + you.points.toFixed(2) + ' points (' + you.right + ' right), place ' + place + ' of ' + w.table.length + '. Winner: ' + (w.table[0].key === 'you' ? 'you' : AIS[w.table[0].key]?.name) + '.']);
+      }
+    } catch (error) { log.error('Weekly game failed: ' + error.stack); }
   } finally {
     // Council tickets stay out of the normal notifications. Their own message says only that
     // something happened (ntfy is not encrypted): picks and amounts stay on the council page.
@@ -358,7 +376,7 @@ export async function tick({ force = false } = {}) {
     const shown = t => !HIDDEN.has(t.source) && !(t.source === 'ai' && inSecond(state, t.strategy));
     await notifyChanges({ placed: placed.filter(shown), settled: settled.filter(shown), state, now: Date.now() });
     for (const t of settled.filter(t => t.source === 'council')) councilNews.push('The council ticket ' + (t.status === 'won' ? 'WON' : t.status === 'lost' ? 'lost' : 'was refunded') + '. Details on the council page.');
-    for (const body of councilNews) await sendReport('AI council', body).catch(() => {});
+    for (const body of councilNews) await (Array.isArray(body) ? sendReport(body[0], body[1]) : sendReport('AI council', body)).catch(() => {});
     state.engine.lastTick = Date.now();
     busy = false;
     save();
@@ -389,6 +407,14 @@ export function setEnabled(key, enabled) {
   state.ais[key].enabled = enabled;
   state.ais[key].lastScan = 0;
   save();
+}
+
+/** The owner's picks for the weekly game (local app, or the online inbox). */
+export function submitGame({ week, picks, at = Date.now() } = {}) {
+  gameState(state);
+  const saved = submitPicks(state, { week, picks, at: Math.min(Number(at) || Date.now(), Date.now()) });
+  save();
+  return { saved };
 }
 
 export function newSeason(key) {

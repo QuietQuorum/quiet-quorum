@@ -175,6 +175,7 @@ async function api(req, res, session, url) {
     log.audit('copy-ticket user=' + session.user + ' from=' + ticket.copiedFrom + ' legs=' + ticket.selections.length);
     return json(res, 201, { ticket });
   }
+  if (route === 'POST /api/game') return json(res, 200, engine.submitGame({ week: body.week, picks: body.picks }));
   if (route === 'POST /api/matches/refresh') {
     try { await getMatches({ maxAge: 10000 }); } catch { /* reported in state */ }
     return json(res, 200, { ok: true });

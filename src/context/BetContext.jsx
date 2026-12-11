@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useLiveOdds } from '../hooks/useLiveOdds';
 import { get, me, post } from '../services/api';
 import { newSlipNotifications, showSlipNotification } from '../services/slipNotifications';
+import { registerNewborns } from '../../server/nursery.js';
 
 // The server runs the AIs around the clock; this context only displays its
 // state and sends the user's own actions.
@@ -22,6 +23,7 @@ export function BetProvider({ children }) {
   const refreshState = useCallback(async () => {
     try {
       const next = await get('/api/state');
+      registerNewborns(next.nursery?.born || []);   // newborn AIs: names and family before anything renders
       if (previous.current && next.settings?.slipNotifications) {
         for (const alert of newSlipNotifications(previous.current, next.tickets)) showSlipNotification(alert.title, alert.options);
       }

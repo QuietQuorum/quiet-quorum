@@ -137,6 +137,16 @@ async function staticPost(path, body = {}) {
     if (!response.ok) throw new Error('The inbox refused the ticket (HTTP ' + response.status + '). Try again in a minute.');
     return { queued: true, id: request.id };
   }
+  // Weekly game picks travel the same encrypted way; a pick counts as of the moment it is sent.
+  if (path === '/api/game') {
+    const inbox = staticData.inbox || await inboxTopic(staticKey);
+    const sealed = await sealMessage(staticKey, { id: crypto.randomUUID(), kind: 'game', at: Date.now(), week: body.week, picks: body.picks });
+    let response;
+    try { response = await fetch('https://ntfy.sh/' + inbox, { method: 'POST', body: sealed }); }
+    catch { throw new Error('Could not reach the inbox (ntfy.sh). Check the connection and try again.'); }
+    if (!response.ok) throw new Error('The inbox refused the picks (HTTP ' + response.status + '). Try again in a minute.');
+    return { queued: true };
+  }
   if (path === '/api/matches/refresh') { await reloadStatic(true); return { ok: true }; }
   throw new Error(READ_ONLY);
 }

@@ -11,10 +11,12 @@ import { settledAt, ticketProfit } from '../src/services/aiStats.js';
 import { legOutcome } from '../src/services/betAnalysis.js';
 import { VOICE } from '../src/services/gossip.js';
 import { LEAGUE, divisionOf } from './league.js';
+import { pressTick } from './press.js';
 
 const DAY = 86400000;
 export const SOCIAL = { hour: 17, keepChats: 42, maxLines: 14, maxText: 220, groqRooms: 3 };
-const PLAYERS = Object.keys(AIS);
+// Read each time: newborn AIs join the catalog while the engine runs.
+const players = () => Object.keys(AIS);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const round1 = v => Math.round(v * 10) / 10;
 const name = key => AIS[key]?.name || key;
@@ -43,7 +45,7 @@ const legKey = leg => (leg.market || 'h2h') + ':' + (leg.selection || '') + ':' 
 /** Move relations with every result settled since the last call. Returns the number of tickets read. */
 export function readResults(state, now = Date.now()) {
   const social = socialState(state);
-  const fresh = state.tickets.filter(t => t.source === 'ai' && PLAYERS.includes(t.strategy) && ['won', 'lost'].includes(t.status) && settledAt(t) > social.cursor && settledAt(t) <= now);
+  const fresh = state.tickets.filter(t => t.source === 'ai' && players().includes(t.strategy) && ['won', 'lost'].includes(t.status) && settledAt(t) > social.cursor && settledAt(t) <= now);
   if (!fresh.length) return 0;
   // Every settled leg of every AI on each match.
   const byMatch = new Map();
@@ -72,7 +74,7 @@ export function readResults(state, now = Date.now()) {
 export function updateMoods(state, now = Date.now()) {
   const social = socialState(state);
   const events = (state.league?.events || []).filter(e => Date.parse(e.at) > now - DAY);
-  for (const key of PLAYERS) {
+  for (const key of players()) {
     const recent = state.tickets.filter(t => t.source === 'ai' && t.strategy === key && ['won', 'lost'].includes(t.status) && settledAt(t) > now - 2 * DAY && settledAt(t) <= now);
     const profit = recent.reduce((s, t) => s + ticketProfit(t), 0);
     const share = profit / Math.max(50, (state.ais[key]?.deposit || 20000) / 100);   // deposit is in bani
@@ -89,7 +91,7 @@ export function updateMoods(state, now = Date.now()) {
   for (const e of events) {
     if (social.notes.includes(e.at + e.kind)) continue;
     social.notes.unshift(e.at + e.kind); social.notes.length = Math.min(social.notes.length, 40);
-    for (const k of e.keys || []) for (const other of PLAYERS) {
+    for (const k of e.keys || []) for (const other of players()) {
       if (other === k) continue;
       if (e.kind === 'relegated' && divisionOf(state, other) === 2) nudge(social, other, k, 1);   // welcome to the basement
       if (e.kind === 'promoted' && divisionOf(state, other) === 2) nudge(social, other, k, relation(social, other, k) >= 0 ? 0.5 : -1);
@@ -99,7 +101,8 @@ export function updateMoods(state, now = Date.now()) {
 
 /** The rooms that talk today. Before the league: everyone, plus the six who fear the drop. */
 export function rooms(state) {
-  const active = PLAYERS.filter(k => state.ais[k]);
+  const retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
+  const active = players().filter(k => state.ais[k] && !retired.has(k));
   if (!state.league?.started) {
     const fear = LEAGUE.candidates.filter(k => state.ais[k]);
     return [
@@ -117,7 +120,7 @@ export function rooms(state) {
 function hottestPair(state) {
   const social = socialState(state);
   let best = null;
-  for (const a of PLAYERS) for (const b of PLAYERS) {
+  for (const a of players()) for (const b of players()) {
     if (a >= b) continue;
     const v = relation(social, a, b) + relation(social, b, a);
     if (!best || Math.abs(v) > Math.abs(best.v)) best = { a, b, v };
@@ -134,7 +137,7 @@ export function facts(state, members, now = Date.now()) {
     const seasonProfit = mine.filter(t => (t.season || 1) === season).reduce((s, t) => s + ticketProfit(t), 0);
     const day = mine.filter(t => ['won', 'lost', 'void'].includes(t.status) && settledAt(t) > now - DAY && settledAt(t) <= now);
     const next = mine.filter(t => t.status === 'pending' && t.selections.some(s => Date.parse(s.matchDate) > now && Date.parse(s.matchDate) < now + 1.5 * DAY));
-    const feelings = PLAYERS.filter(o => o !== key && members.includes(o)).map(o => ({ o, v: relation(social, key, o) }))
+    const feelings = players().filter(o => o !== key && members.includes(o)).map(o => ({ o, v: relation(social, key, o) }))
       .filter(r => Math.abs(r.v) >= 1).sort((x, y) => Math.abs(y.v) - Math.abs(x.v)).slice(0, 3);
     return {
       key, name: name(key), style: AIS[key].method, mood: moodWord(social.mood[key] || 0), division: state.league?.started ? divisionOf(state, key) : null,
@@ -170,7 +173,7 @@ export function rulesChat(room, info, day, state) {
   const say = (who, text) => lines.push({ who, text });
   // Pick a line not yet said in this chat (falls back to any).
   const fresh = (list, seed) => { const start = hash(seed) % list.length; for (let i = 0; i < list.length; i++) { const t = list[(start + i) % list.length]; if (!used.has(t)) { used.add(t); return t; } } return list[start]; };
-  const v = key => VOICE[key] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
+  const v = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
   const sorted = [...info].sort((a, b) => b.today.reduce((s, t) => s + t.profit, 0) - a.today.reduce((s, t) => s + t.profit, 0));
   const best = sorted[0], worst = sorted[sorted.length - 1];
   if (room.id === 'dropzone') say(worst?.key || room.members[0], pick(['Eight days until the council decides. Anyone else not sleeping?', 'If we all win this week they cannot drop us. Right? Right?', 'I heard the second division has no Wi-Fi.'], day + room.id));
@@ -208,10 +211,35 @@ async function groqChat(room, info, extra, usage) {
   return out ? cleanLines(out.messages, room.members) : null;
 }
 
+const SPEECHES = 'You write acceptance speeches for an awards night between betting AIs in a practice-money betting lab (no real money). '
+  + 'Each winner speaks in character (its personality follows its betting style), one to two sentences, under 220 characters, funny, English, no emoji. '
+  + 'A heckler may answer in one short line. Use ONLY the facts given; never invent results. Reply as JSON: {"speeches":[{"id":"<award id>","speech":"...","heckle":"..."}]}';
+
+/** Awards night: once the awards are frozen, Groq may rewrite the speeches in character (one call). */
+async function awardSpeeches(state, usage) {
+  const aw = state.league?.awards;
+  if (!aw || aw.by !== 'rules' || aw.tried || !usage) return;
+  aw.tried = true;
+  const { askJson } = await import('./groq.js');
+  const facts = aw.list.map(a => ({ id: a.id, award: a.title, for: a.for, winner: a.nominees[0].keys.map(name).join(' and '), value: a.nominees[0].value,
+    style: AIS[a.speech.who]?.method, runnersUp: a.nominees.slice(1).map(n => n.keys.map(name).join(' and ') + ' (' + n.value + ')'), heckler: a.heckle ? name(a.heckle.who) : null }));
+  const out = await askJson(SPEECHES, JSON.stringify(facts), { usage, maxTokens: 2200 }).catch(() => null);
+  const clean = v => String(v || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  let n = 0;
+  for (const s of Array.isArray(out?.speeches) ? out.speeches : []) {
+    const a = aw.list.find(x => x.id === s?.id);
+    if (!a || !clean(s.speech)) continue;
+    a.speech.text = clean(s.speech); n++;
+    if (a.heckle && clean(s.heckle)) a.heckle.text = clean(s.heckle);
+  }
+  if (n >= 3) aw.by = 'groq';
+}
+
 /** Once a day after SOCIAL.hour UTC: read results, update moods, write the chats. */
 export async function socialTick(state, { now = Date.now(), usage } = {}) {
   const social = socialState(state);
   readResults(state, now);
+  await awardSpeeches(state, usage).catch(() => {});
   const day = new Date(now).toISOString().slice(0, 10);
   if (social.day === day || new Date(now).getUTCHours() < SOCIAL.hour) return [];
   social.day = day;
@@ -239,6 +267,9 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
     made.push({ id: day + '-' + room.id, day, at: new Date(now).toISOString(), room: room.id, title: room.title, note: room.note, dm: Boolean(room.dm), by, lines });
   }
   social.chats = [...made, ...social.chats.filter(c => !made.some(m => m.id === c.id))].slice(0, SOCIAL.keepChats);
+  // The evening's press conferences after a big win or a painful loss (press.js).
+  const rival = key => { const worst = players().filter(o => o !== key).map(o => ({ o, v: relation(social, key, o) })).sort((a, b) => a.v - b.v)[0]; return worst && worst.v < 0 ? worst.o : null; };
+  await pressTick(state, { now, usage, rel: (a, b) => relation(social, a, b), rival, division: k => divisionOf(state, k), players: players() }).catch(() => []);
   return made;
 }
 
@@ -246,5 +277,5 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
 export function socialPublic(state) {
   const social = state.social;
   if (!social) return { chats: [], relations: {}, mood: {} };
-  return { chats: social.chats, relations: social.relations, mood: social.mood, hour: SOCIAL.hour };
+  return { chats: social.chats, relations: social.relations, mood: social.mood, hour: SOCIAL.hour, press: social.press || [] };
 }
