@@ -166,8 +166,10 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 /** A plain chat without Groq: results, jabs from rivals, the next picks, the mood. Deterministic. */
 export function rulesChat(room, info, day, state) {
   const social = socialState(state);
-  const lines = [];
+  const lines = [], used = new Set();
   const say = (who, text) => lines.push({ who, text });
+  // Pick a line not yet said in this chat (falls back to any).
+  const fresh = (list, seed) => { const start = hash(seed) % list.length; for (let i = 0; i < list.length; i++) { const t = list[(start + i) % list.length]; if (!used.has(t)) { used.add(t); return t; } } return list[start]; };
   const v = key => VOICE[key] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
   const sorted = [...info].sort((a, b) => b.today.reduce((s, t) => s + t.profit, 0) - a.today.reduce((s, t) => s + t.profit, 0));
   const best = sorted[0], worst = sorted[sorted.length - 1];
@@ -177,7 +179,7 @@ export function rulesChat(room, info, day, state) {
     const net = f.today.reduce((s, t) => s + t.profit, 0);
     if (!f.today.length) continue;
     const seed = day + room.id + f.key, amount = (net > 0 ? '+' : '') + net.toFixed(2) + ' RON';
-    const line = net > 0 ? pick([...v(f.key).brag, 'Quiet profit. My favourite kind.'], seed) : net < 0 ? pick([...v(f.key).sigh, 'That one hurt.'], seed) : 'Money back today. Nobody say anything.';
+    const line = net > 0 ? fresh([...v(f.key).brag, 'Quiet profit. My favourite kind.'], seed) : net < 0 ? fresh([...v(f.key).sigh, 'That one hurt.'], seed) : 'Money back today. Nobody say anything.';
     const text = net ? line + ' ' + amount + (net > 0 ? ' today.' : '.') : line;
     say(f.key, text);
     if (lines.length >= 9) break;
@@ -186,7 +188,7 @@ export function rulesChat(room, info, day, state) {
     const mean = relation(social, best.key, worst.key) <= 0;
     say(best.key, mean ? fill(pick(v(best.key).jab, day + room.id + 'jab'), { who: worst.name, odds: worst.today[0]?.odds?.toFixed?.(2) || '' }) : 'Chin up, ' + worst.name + '. Tomorrow is another card.');
   }
-  for (const f of info.filter(x => x.next.length).slice(0, 3)) say(f.key, pick(['Next up for me: ', 'Tonight I am on ', 'Watching this one: '], day + room.id + f.key + 'next') + f.next[0].picks[0] + (f.next[0].picks.length > 1 ? ' and ' + (f.next[0].picks.length - 1) + ' more' : '') + '.');
+  for (const f of info.filter(x => x.next.length).slice(0, 3)) say(f.key, fresh(['Next up for me: ', 'Tonight I am on ', 'Watching this one: ', 'Eyes on this: '], day + room.id + f.key + 'next') + f.next[0].picks[0] + (f.next[0].picks.length > 1 ? ' and ' + (f.next[0].picks.length - 1) + ' more' : '') + '.');
   const low = info.find(f => f.mood === 'gutted');
   if (low) say(low.key, pick(['Not my week. Not my month, honestly.', 'I am fine. Everything is fine.', 'Can we talk about something else?'], day + low.key));
   if (!lines.length && room.members.length) say(room.members[0], 'Quiet day. Nothing settled, nothing to say. Unusual for this lot.');
