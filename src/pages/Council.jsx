@@ -6,6 +6,7 @@ import { COUNCIL_STORES, enrollPasskey, forgetPasskey, hasPasskey, passkeySkippe
 import { AIS } from '../services/aiCatalog';
 import DailyCouncil from '../components/DailyCouncil';
 import PostMortem from '../components/PostMortem';
+import CouncilMessages from '../components/CouncilMessages';
 import StakeVotes from '../components/StakeVotes';
 
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
@@ -118,9 +119,10 @@ export default function Council() {
   return <div className="desk council">
     <header><h1>The AI<br/><em>council.</em></h1><div><p>Every morning the AIs vote, the scouts report and the chair weighs it all; just before kick-off the line-ups and the price are checked again, and only then does the council bet. Once a week they also hold the big meeting. Families count equally, so five versions of one idea cannot outvote the rest.</p></div></header>
     {!data ? (loading ? <p className="muted">Loading…</p> : error ? <p className="status-lost">{error}</p> : <Unlock onOpen={setData} />) : <>
-      <div className="council-tabs" role="tablist">{[['daily', 'Daily sitting'], ['post', 'Post-mortem'], ['week', 'Weekly meeting']].map(([k, label]) =>
+      <div className="council-tabs" role="tablist">{[['daily', 'Daily sitting'], ['messages', 'Messages'], ['post', 'Post-mortem'], ['week', 'Weekly meeting']].map(([k, label]) =>
         <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>)}</div>
       {tab === 'daily' && <DailyCouncil daily={data.daily} />}
+      {tab === 'messages' && <CouncilMessages daily={data.daily} rationmeal={data.rationmeal} />}
       {tab === 'post' && <PostMortem scouts={data.scouts} />}
       {tab === 'week' && <>
       <section className="council-wallet" aria-label="Council wallet">

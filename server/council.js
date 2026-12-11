@@ -4,7 +4,7 @@
 // Council tickets (source 'council') are settled like any ticket but never shown
 // on the normal dashboard: they are published only in council.enc.json, encrypted
 // with the separate COUNCIL_CODE (see server/pages/run-once.js).
-import { AIS, AI_GROUPS } from '../src/services/aiCatalog.js';
+import { AIS, AI_GROUPS, COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 import { slipMatchAllowed } from '../src/services/eligibleCompetition.js';
 import { availableFunds } from '../src/services/practice.js';
 import { predict } from './ai/ratings.js';
@@ -52,7 +52,7 @@ export const MUTE = { minSettled: 8, roi: -0.25, wallet: 0.30 };
  */
 export function weights(state) {
   const out = {};
-  for (const key of Object.keys(AIS)) {
+  for (const key of COUNCIL_KEYS) {
     const wallet = state.ais?.[key] || {};
     const season = wallet.season || 1;
     const mine = (state.tickets || []).filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === season);
@@ -240,7 +240,7 @@ export async function holdCouncil(state, ctx) {
     return { elo: p.elo, poisson };
   };
   const view = { ...ctx, model };
-  const speakers = Object.keys(AIS).filter(k => !votes[k].muted);
+  const speakers = COUNCIL_KEYS.filter(k => !votes[k].muted);
   const debated = [];
   for (const c of candidates(ctx.matches, ctx)) {
     const opinions = speakers.map(key => ({ key, weight: votes[key].weight, ...opinion(key, c, view) }));

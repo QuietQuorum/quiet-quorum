@@ -4,7 +4,7 @@
 // Built in the browser from what the dashboard already has (prices, model numbers,
 // form facts, tables, tickets). The reasons follow each AI's main rules; the engine
 // has a few more limits (wallet, open tickets, ticket size) that are not repeated here.
-import { AIS } from './aiCatalog.js';
+import { AIS, COUNCIL_KEYS } from './aiCatalog.js';
 import { slipMatchAllowed } from './eligibleCompetition.js';
 import { readOptions } from '../../server/ai/strategies.js';
 import { weights } from '../../server/council.js';
@@ -172,7 +172,7 @@ export function conclave(match, { state, insight, now = Date.now() }) {
   const tip = tipLeg && { side: tipLeg.side === 'home' || tipLeg.selection === match.home_team ? 'home' : tipLeg.side === 'away' || tipLeg.selection === match.away_team ? 'away' : 'draw', text: tipLeg.selection };
   const c = { match, mk, model, insight, standings: state.standings, tip };
   const votes = weights(state);
-  const members = Object.keys(AIS).map(key => ({ key, name: AIS[key].name, weight: votes[key]?.weight || 0, muted: votes[key]?.muted || null,
+  const members = COUNCIL_KEYS.map(key => ({ key, name: AIS[key].name, weight: votes[key]?.weight || 0, muted: votes[key]?.muted || null,
     picked: picked.filter(p => p.key === key), why: picked.some(p => p.key === key) ? null : whyNot(key, c) }));
   const outcomes = SIDES.filter(s => mk[s]).map(side => {
     const opinions = members.filter(m => !m.muted).map(m => ({ key: m.key, name: m.name, weight: m.weight, ...vote(m.key, side, c) }));
@@ -224,7 +224,7 @@ function chair(match, picked, outcomes) {
   const top = [...outcomes].sort((a, b) => b.chance - a.chance)[0];
   const lines = [];
   lines.push(picked.length ? title + ': ' + [...new Set(picked.map(p => p.name))].join(', ') + (picked.length === 1 ? ' picked it.' : ' picked it.')
-    : title + ': none of the ' + Object.keys(AIS).length + ' AIs picked it. Each one says why below.');
+    : title + ': none of the ' + COUNCIL_KEYS.length + ' AIs picked it. Each one says why below.');
   lines.push('Most likely, by the conclave: ' + (top.side === 'draw' ? 'a draw' : top.label.replace(' to win', ' winning')) + ', about ' + pct(top.chance) + '.');
   if (draw) {
     const inN = Math.max(2, Math.round(1 / draw.chance));

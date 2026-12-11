@@ -3,6 +3,7 @@ import { availableFunds } from '../../src/services/practice.js';
 import { buildSlips } from '../../src/services/buildSlips.js';
 import { reborn, scaledStake } from './reborn.js';
 import { tester } from './tester.js';
+import { rationmeal } from './rationmeal.js';
 import { blend, kellyStake, median, powerDevig } from './math.js';
 import { marketProbability, predict } from './ratings.js';
 
@@ -336,4 +337,6 @@ export const AI = {
   rebornPlus: { run: (w, m, ctx) => reborn(w, m, { ...ctx, readOptions, key: 'rebornPlus', plus: true }) },
   // The weekly tips of a tipster the owner follows (see tester.js and server/tips.js).
   tester: { run: (w, m, ctx) => tester(w, m, { ...ctx, readOptions }) },
+  // Follows the council's messages to the owner, with lessons from his tickets (see rationmeal.js).
+  rationmeal: { run: (w, m, ctx) => rationmeal(w, m, ctx) },
 };

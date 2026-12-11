@@ -12,7 +12,7 @@
 // Own hidden wallet (200 RON), source 'daily'; published only in council.enc.json.
 // Every pick is followed to the final score, bet or not, so the record shows whether
 // the chair's "back" beats its "skip".
-import { AIS } from '../src/services/aiCatalog.js';
+import { AIS, COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 import { availableFunds } from '../src/services/practice.js';
 import { candidates, modelView, opinion, stakeVote, weights } from './council.js';
 import { getResults } from './feed.js';
@@ -127,7 +127,7 @@ export async function holdDaily(state, ctx) {
   const earlier = new Set(d.meetings.slice(0, 3).flatMap(m => m.picks.map(p => p.matchId)));
   const votes = weights(state);
   const view = { ...ctx, model: modelView(ctx.models) };
-  const speakers = Object.keys(AIS).filter(k => !votes[k].muted);
+  const speakers = COUNCIL_KEYS.filter(k => !votes[k].muted);
   const debated = [];
   const pool = ctx.matches.filter(m => !earlier.has(m.id) && !m.resumed);
   for (const c of candidates(pool, ctx, { from: now + DAILY.finalTo + 15 * MIN, to: until, minPrice: DAILY.minPrice, maxPrice: DAILY.maxPrice })) {

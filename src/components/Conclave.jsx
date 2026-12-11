@@ -4,10 +4,10 @@ import { X } from 'lucide-react';
 import Overlay from './Overlay';
 import { useBetContext } from '../context/BetContext';
 import { SPRING } from '../services/motion';
-import { AIS } from '../services/aiCatalog';
+import { AIS, COUNCIL_KEYS } from '../services/aiCatalog';
 import { legOutcome } from '../services/betAnalysis';
 
-const SEATS = Object.keys(AIS);
+const SEATS = COUNCIL_KEYS;
 const EASE = [0.76, 0, 0.24, 1];
 
 /** The opening: the room goes dark, one seat lights up per AI, then the doors part. Tap or any key skips it. */

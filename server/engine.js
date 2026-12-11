@@ -15,6 +15,8 @@ import { notifyChanges, sendReport } from './notify.js';
 import { testTick } from './testPeriod.js';
 import { applyTopUps } from './topups.js';
 import { applyMyBets } from './myBets.js';
+import { composeMessage, messageResults, messagesOf, messageText } from './messages.js';
+import { teach } from './ai/rationmeal.js';
 import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
 import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
@@ -74,7 +76,8 @@ export function councilData(now = Date.now()) {
   }
   const scouts = scoutState(state), daily = dailyState(state);
   return { daily: { deposit: daily.deposit, meetings: daily.meetings.slice(0, 14), chairReady: Boolean(config.groqKey), ai: { day: daily.ai.day, calls: daily.ai.calls, tokens: daily.ai.tokens || 0, lastError: daily.ai.lastError || null },
-      tickets: state.tickets.filter(t => t.source === 'daily') },
+      tickets: state.tickets.filter(t => t.source === 'daily'), messages: messagesOf(state).slice(0, 30) },
+    rationmeal: { ...(state.rationmeal || {}), tickets: state.tickets.filter(t => t.strategy === 'rationmeal').slice(0, 30) },
     scouts: { postmortems: scouts.postmortems, ledger: scouts.ledger, lab: LAB },
     council: state.council || null, aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
     tickets: state.tickets.filter(t => t.source === 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })) };
@@ -289,7 +292,8 @@ export async function tick({ force = false } = {}) {
       if (!wallet.enabled || (!force && Date.now() - wallet.lastScan < SCAN_EVERY)) continue;
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
-        const tickets = ai.run({ deposit: wallet.deposit, tickets: walletTickets(key) }, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined })
+        const tickets = ai.run({ deposit: wallet.deposit, tickets: walletTickets(key) }, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
+          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state) } : {}) })
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
         state.tickets.unshift(...tickets);
@@ -318,7 +322,10 @@ export async function tick({ force = false } = {}) {
       const first = daily.meetings.slice(0, 2).flatMap(m => m.picks.filter(p => !p.final).map(p => p.matchId));
       await scoutLineups(state, matches, { now: Date.now(), first });
       const ctx = { now: Date.now(), matches, models, standings, tips: readTips(), readOptions };
-      if (models) await holdDaily(state, ctx);
+      const sitting = models ? await holdDaily(state, ctx) : null;
+      // After the sitting the council may write to the owner (the full bet goes to his phone, his choice).
+      const message = sitting && composeMessage(state, sitting, { now: Date.now() });
+      if (message?.verdict === 'sent') await sendReport('A message from the AI council', messageText(message)).catch(() => {});
       const bets = await finalChecks(state, { ...ctx, now: Date.now() });
       if (bets.length) {
         log.info('The daily council placed ' + bets.length + ' bet(s)');
@@ -326,6 +333,7 @@ export async function tick({ force = false } = {}) {
         if (daily.notified !== today) { daily.notified = today; councilNews.push('The daily council placed its first bets of the day. Details on the council page.'); }
       }
       await dailyResults(state, Date.now());
+      messageResults(state, Date.now());
       await postMortem(state, { now: Date.now() });
     } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
   } finally {
@@ -344,6 +352,7 @@ function noBetNote(key, matches) {
   const now = Date.now();
   const soon = matches.filter(m => Date.parse(m.commence_time) > now && Date.parse(m.commence_time) <= now + 3 * DAY);
   const priced = soon.filter(m => m.bookmakers?.length);
+  if (key === 'rationmeal') return 'Waiting for advice the council agrees on: 1 to 3 favourites at odds 2.00 to 3.00.';
   if (key === 'tester') return readTips() ? 'Waiting: this week’s tips are on open tickets, already played, or do not fit a 2.00–3.00 main ticket.' : 'No tips loaded yet.';
   if (!priced.length) return 'No priced fixtures in the next 72 hours.';
   if (['price', 'skeptic', 'unhinged'].includes(key) && !priced.some(m => m.bookmakers.length > 1)) return 'Waiting for a second bookmaker. Add an Odds API key to switch it on.';

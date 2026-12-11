@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { bestCombo, composeMessage, messageResults, messageText, MESSAGE } from './messages.js';
+import { lessonsFrom, rationmeal, rulesFrom, teach } from './ai/rationmeal.js';
+import { COUNCIL_KEYS, AIS } from '../src/services/aiCatalog.js';
+
+const H = 3600000, NOW = Date.parse('2026-12-12T07:30:00Z');
+const members = ['favorites', 'favSingles', 'sharpSingles', 'skeptic', 'elo', 'poisson', 'reborn'].map(key => ({ key, weight: 1, muted: null }));
+const pick = (id, price, hours, votes, extra = {}) => ({ id, matchId: 'm' + id, title: 'Home' + id + ' vs Away' + id, competition: 'Serie A', kickoff: new Date(NOW + hours * H).toISOString(),
+  side: 'home', selection: 'Home' + id, price, bookmaker: 'Book', chance: 1 / price, fair: 1 / price - 0.02, verdict: 'back',
+  opinions: Object.entries(votes).map(([key, vote]) => ({ key, vote, why: key + (vote > 0 ? ' likes it' : ' does not'), weight: 1 })), result: null, ...extra });
+const backers = { favorites: 1, favSingles: 1, sharpSingles: 1, reborn: 1 };
+
+test('RATIONMEAL listens but never votes in the council', () => {
+  assert.ok(AIS.rationmeal);
+  assert.ok(!COUNCIL_KEYS.includes('rationmeal'));
+});
+
+test('the message is the best 1-3 favourites at odds 2 to 3', () => {
+  const combo = bestCombo([{ price: 1.5, chance: 0.68 }, { price: 1.6, chance: 0.64 }, { price: 1.3, chance: 0.78 }, { price: 1.4, chance: 0.72 }]);
+  const odds = combo.reduce((x, l) => x * l.price, 1);
+  assert.ok(combo.length <= 3 && odds >= 2 && odds <= 3);
+  assert.equal(bestCombo([{ price: 1.2, chance: 0.8 }]), null);
+});
+
+test('the council sends a message it backs, once a sitting, and follows it to the end', () => {
+  const state = { daily: { meetings: [] } };
+  const meeting = { day: '2026-12-12', members, picks: [pick('1', 1.5, 9, backers), pick('2', 1.55, 11, backers), pick('3', 1.3, 1, backers), pick('4', 3.1, 10, backers)] };
+  state.daily.meetings.unshift(meeting);
+  const m = composeMessage(state, meeting, { now: NOW });
+  assert.equal(m.verdict, 'sent');
+  assert.deepEqual(m.legs.map(l => l.pickId), ['1', '2'], 'not the match in an hour, not the underdog');
+  assert.ok(m.odds >= MESSAGE.minOdds && m.odds <= MESSAGE.maxOdds);
+  assert.equal(m.debate[0].who, 'chair');
+  assert.match(messageText(m), /Home1 to win/);
+  assert.equal(composeMessage(state, meeting, { now: NOW }), null, 'one a day');
+  meeting.picks[0].result = { won: true, score: '2–0' };
+  messageResults(state, NOW + 20 * H);
+  assert.equal(m.result, null, 'waits for every match');
+  meeting.picks[1].result = { won: false, score: '1–1' };
+  messageResults(state, NOW + 20 * H);
+  assert.equal(m.result.status, 'lost');
+  assert.deepEqual(m.scores, ['2–0', '1–1']);
+});
+
+test('doubts hold a message back; nothing usable means silence', () => {
+  const state = { daily: { meetings: [] } };
+  const against = { favorites: 1, favSingles: 1, sharpSingles: 1, skeptic: -1, elo: -1, poisson: -1, reborn: -1 };
+  const held = composeMessage(state, { day: 'a', members, picks: [pick('1', 1.5, 9, against), pick('2', 1.55, 11, against)] }, { now: NOW });
+  assert.equal(held.verdict, 'held');
+  assert.ok(held.debate.some(l => l.mood === 'against'));
+  const silent = composeMessage(state, { day: 'b', members, picks: [pick('5', 1.2, 9, backers)] }, { now: NOW });
+  assert.equal(silent.verdict, 'silent');
+});
+
+test('lessons come from the owner’s tickets and can only make the rules stricter', () => {
+  const leg = (price, result, competition = 'Champions League', selection = 'A') => ({ matchId: Math.random() + '', price, competition, selection, market: 'h2h', settled: result, teams: ['A', 'B'] });
+  const t = (n, status, odds, legs, extra = {}) => ({ importedFrom: 'superbet', status, stake: 10, totalOdds: odds, potentialReturn: 10 * odds, datePlaced: '2026-12-01T10:00:00Z', selections: legs, ...extra });
+  const tickets = [
+    ...Array.from({ length: 4 }, (_, i) => t(i, 'lost', 8, Array.from({ length: 5 }, () => leg(1.4, i % 2 ? 'lost' : 'won')))),
+    t(9, 'won', 2.5, [leg(1.5, 'won', 'Serie A'), leg(1.65, 'won', 'Serie A')]),
+    t(10, 'won', 0.2, [leg(1.3, 'won', 'Serie A')], { cashedOut: true, potentialReturn: 2 }),
+  ];
+  const lessons = lessonsFrom(tickets);
+  const keys = lessons.map(l => l.key);
+  for (const k of ['size', 'odds', 'favourites', 'cashout', 'stake']) assert.ok(keys.includes(k), k);
+  assert.ok(keys.includes('competition:champions league'), 'short favourites there fell short');
+  assert.match(lessons.find(l => l.key === 'cashout').evidence, /1 cash-outs/);
+  const rule = rulesFrom([...lessons, { rule: { maxLegs: 9, share: 0.5 } }]);
+  assert.equal(rule.maxLegs, 3); assert.equal(rule.share, 0.05);
+  const state = { tickets };
+  assert.equal(teach(state, NOW), teach(state, NOW + H), 'kept for a week');
+});
+
+test('RATIONMEAL bets a sent message at the price now, with a fixed stake, and says why it passes', () => {
+  const match = (id, price) => ({ id: 'm' + id, home_team: 'Home' + id, away_team: 'Away' + id, commence_time: new Date(NOW + 9 * H).toISOString(),
+    bookmakers: [{ title: 'Book', last_update: new Date(NOW).toISOString(), markets: [{ key: 'h2h', last_update: new Date(NOW).toISOString(),
+      outcomes: [{ name: 'Home' + id, price }, { name: 'Draw', price: 4 }, { name: 'Away' + id, price: 6 }] }] }] });
+  const legs = ['1', '2'].map(id => ({ pickId: id, matchId: 'm' + id, title: 'Home' + id + ' vs Away' + id, competition: 'Serie A', kickoff: new Date(NOW + 9 * H).toISOString(), side: 'home', selection: 'Home' + id, price: 1.5, chance: 0.66 }));
+  const sent = { id: 'x', day: '2026-12-12', at: new Date(NOW).toISOString(), verdict: 'sent', legs, odds: 2.25 };
+  const held = { ...sent, id: 'y', verdict: 'held' };
+  const wallet = { deposit: 20000, tickets: [] };
+  const out = rationmeal(wallet, [match('1', 1.52), match('2', 1.48)], { now: NOW + 15 * 60000, messages: [sent, held], lessons: [] });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].stake, 10);
+  assert.equal(out[0].messageId, 'x');
+  assert.equal(out[0].totalOdds, Number((1.52 * 1.48).toFixed(2)));
+  assert.equal(sent.rationmeal.decision, 'followed');
+  assert.equal(held.rationmeal, undefined);
+  const cl = { ...sent, rationmeal: undefined, id: 'z', legs: legs.map(l => ({ ...l, competition: 'UEFA Champions League' })) };
+  rationmeal(wallet, [match('1', 1.52), match('2', 1.48)], { now: NOW, messages: [cl], lessons: [{ rule: { avoid: { competition: 'champions league', under: 1.6 } } }] });
+  assert.equal(cl.rationmeal.decision, 'passed');
+  assert.match(cl.rationmeal.reason, /Lesson learned/);
+});

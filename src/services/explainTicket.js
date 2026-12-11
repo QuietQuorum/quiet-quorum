@@ -33,6 +33,7 @@ INTRO.tester = (n, t) => (t.tier === 'bomb'
   ? 'The bomb: every tip of the week from the tipster that has not started yet, ' + n + ' matches on one small ticket.'
   : 'The main ticket: ' + n + ' of the tipster’s tips, the mix most likely to win at combined odds between 2.00 and 3.00.') +
   (t.estimatedPrice ? ' Some prices are estimated, because the feed does not price those markets: a bookmaker may differ.' : '');
+INTRO.rationmeal = n => 'Advice the other AIs agreed on and sent to the owner: ' + n + (n > 1 ? ' favourites' : ' favourite') + ' at total odds between 2.00 and 3.00. RATIONMEAL checked it against its lessons first.';
 INTRO.slipsScaled = INTRO.slips;
 INTRO.rebornScaled = INTRO.reborn;
 INTRO.rebornPlus = (n, t) => (t.tier === 'bomb'
@@ -50,6 +51,7 @@ const STAKE = {
   unhinged: 'The stake is a flat 1.5% of the wallet, because long odds lose often.',
   rebornPlus: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
   tester: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
+  rationmeal: 'The stake is a fixed 5% of the wallet (at least 2 RON), whatever happened before.',
   rebornScaled: 'The stake follows the wallet: 10% for the main ticket, 1% for the bomb, so it grows after wins and shrinks after losses.',
 };
 

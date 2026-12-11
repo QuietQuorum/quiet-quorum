@@ -90,6 +90,14 @@ Object.assign(AIS, {
     method: 'A tipster’s weekly tips, 60/10 style',
     description: 'Bets only on the weekly tips of a tipster the owner follows: home or away wins, half-time or full-time, and wins with a goals line (played as a Bet Builder). Main ticket: 60 RON on 2–4 of his tips kicking off in the next 72 hours, combined odds 2.00–3.00, choosing the mix most likely to win; one open at a time, and a tip goes on at most one main ticket. Bomb: 10 RON on every tip of the week that has not started yet, once a week. Prices come from the feed when it has them; half-time or full-time, goals lines and matches without odds are estimated from the market or our models and marked “estimated”, so a bookmaker may differ. Started on 2 Dec 2026.',
   },
+  rationmeal: {
+    name: 'RATIONMEAL',
+    short: 'RTM',
+    noSim: true,       // it follows advice that did not exist in past seasons
+    noCouncil: true,   // it learns from the other AIs; it has no vote of its own
+    method: 'Bets the way a real punter does, but calmly',
+    description: 'Plays the kind of bets a real punter likes (favourites, a few matches a ticket) but with the discipline he wished he had: only advice the other AIs agree on, at most 3 matches a ticket, total odds 2.00 to 3.00, never an underdog or a draw, a fixed 5% of the wallet (at least 2 RON), at most 2 tickets open, and never a cash-out. Its rules come from lessons the other AIs draw every week from that punter’s real tickets and from its own results. Started on 11 Dec 2026.',
+  },
 });
 
 /** Families of AIs, for the home page. Every AI belongs to exactly one. */
@@ -98,10 +106,12 @@ export const AI_GROUPS = [
   { key: 'prices', name: 'Price hunters', hint: 'Look for prices that are too high', ais: ['skeptic', 'unhinged', 'sharpSingles', 'price'] },
   { key: 'favourites', name: 'Favourites', hint: 'Back the market’s strong favourites', ais: ['favSingles', 'favorites'] },
   { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo'] },
-  { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester'] },
+  { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester', 'rationmeal'] },
 ];
 
 /** AIs the simulator can replay on past seasons. */
 export const SIM_KEYS = Object.keys(AIS).filter(k => !AIS[k].noSim);
+/** AIs that sit and vote in the council (RATIONMEAL only listens). */
+export const COUNCIL_KEYS = Object.keys(AIS).filter(k => !AIS[k].noCouncil);
 
 export const MANUAL = { name: 'You (manual)', short: 'YOU' };

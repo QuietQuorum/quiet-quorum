@@ -1,7 +1,7 @@
 // Turns one council meeting (from council.enc.json) into the film's script: who speaks,
 // which picks are debated, how the votes went, the ticket and the week in numbers.
 // Pure function, no I/O: film/make.mjs feeds it, film/stage.js plays it.
-import { AIS } from '../src/services/aiCatalog.js';
+import { AIS, COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 
 const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen',
   'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
@@ -40,7 +40,7 @@ export function buildFilm(data, week) {
   if (index < 0) throw new Error('No meeting for the week of ' + week);
   const m = meetings[index];
   const keyOf = new Map(Object.entries(AIS).map(([k, v]) => [v.name, k]));
-  const seated = new Set(Object.keys(AIS));
+  const seated = new Set(COUNCIL_KEYS);
   const name = k => AIS[k]?.name || k;
   const beats = [], add = (type, o = {}) => beats.push({ type, ...o });
   const members = m.members.filter(x => seated.has(x.key));
