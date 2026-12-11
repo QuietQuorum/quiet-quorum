@@ -19,7 +19,8 @@ export default function Awards({ account }) {
   return <div className="awards">
     <section><h2>{frozen ? 'Awards night' : 'The rehearsal'}</h2>
       <p>{frozen ? 'The end-of-test awards, frozen on ' + new Date(frozen.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) + ' on the 30-day test season.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
-        : 'The real ceremony is on 19 December, when the test ends. Until then this is a rehearsal on the results so far: the envelopes can still change.'}</p>
+        : 'The real ceremony is on 19 December, when the test ends. Until then this is a rehearsal on the results so far: the envelopes can still change.'}
+        {' '}The ceremony is also filmed: once the awards are frozen the film is made by itself and shows on the council page (Weekly meeting tab), behind the council code.</p>
       <div className="chat-rooms" role="group" aria-label="View">
         <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>One envelope at a time</button>
         <button type="button" aria-pressed={all} onClick={() => setAll(true)}>Show every award</button></div></section>

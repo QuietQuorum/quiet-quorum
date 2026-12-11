@@ -307,7 +307,7 @@ function pickCard(b, t) {
   ctx.textAlign = 'center';
   ctx.font = `600 16px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText((b.label || 'MOTION ' + b.n) + (b.when ? ' · ' + b.when.toUpperCase() : ''), 960, 412);
   ctx.font = `400 54px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(b.home, 960, 486);
-  ctx.font = `italic 400 26px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText('vs ' + b.away, 960, 528);
+  ctx.font = `italic 400 26px ${SERIF}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillText(b.sub ?? 'vs ' + b.away, 960, 528);   // sub: free text under the title (awards night)
   ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.moveTo(660, 560); ctx.lineTo(1260, 560); ctx.stroke();
   ctx.font = `500 ${b.line && b.line.length > 44 ? 22 : 30}px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fillText(b.line || b.pick + ' to win  ·  ' + b.price, 960, 612);
   ctx.restore();

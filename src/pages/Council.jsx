@@ -84,7 +84,7 @@ function Unlock({ onOpen }) {
 }
 
 /** The week's film, made and encrypted by GitHub Actions (film/make.mjs). Online only. */
-function Film({ week }) {
+function Film({ week, title = 'The film of the week' }) {
   const [films, setFilms] = useState([]), [url, setUrl] = useState(''), [state, setState] = useState('');
   React.useEffect(() => { listCouncilFilms().then(setFilms, () => setFilms([])); }, []);
   React.useEffect(() => () => url && URL.revokeObjectURL(url), [url]);
@@ -95,8 +95,8 @@ function Film({ week }) {
     try { setUrl(await openCouncilFilm(film)); setState(''); } catch (e) { setState(e.message); }
   };
   return <section className="council-film">
-    <h2>The film of the week</h2>
-    <p className="muted">{film.cut === 'first' ? 'First cut, made right after the meeting. The final cut, with the results, replaces it once every bet has settled.' : 'Final cut, with the results.'}</p>
+    <h2>{title}</h2>
+    <p className="muted">{week === 'awards' ? 'The end-of-test ceremony, every envelope opened by the Chair.' : film.cut === 'first' ? 'First cut, made right after the meeting. The final cut, with the results, replaces it once every bet has settled.' : 'Final cut, with the results.'}</p>
     {url ? <video src={url} controls autoPlay playsInline />
       : <button type="button" onClick={play} disabled={state === 'loading'}>{state === 'loading' ? 'Decrypting…' : 'Play the film · ' + Math.round(film.seconds / 60 * 10) / 10 + ' min'}</button>}
     {state && state !== 'loading' && <p role="alert" className="status-lost">{state}</p>}
@@ -125,6 +125,7 @@ export default function Council() {
       {tab === 'messages' && <CouncilMessages daily={data.daily} rationmeal={data.rationmeal} />}
       {tab === 'post' && <PostMortem scouts={data.scouts} />}
       {tab === 'week' && <>
+        <Film week="awards" title="Awards night" />
       <section className="council-wallet" aria-label="Council wallet">
         <div><span>Balance</span><b>{money(w.balance)}</b></div>
         <div><span>Profit</span><b className={w.profit > 0 ? 'status-won' : w.profit < 0 ? 'status-lost' : ''}>{(w.profit > 0 ? '+' : '') + money(w.profit)}</b></div>

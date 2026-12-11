@@ -140,3 +140,17 @@ test('awards: champion, spoon and long shot from the test season only', () => {
   assert.deepEqual(by('longshot').nominees[0].keys, ['unhinged']);
   assert.ok(by('champion').speech.text && by('champion').heckle?.text);
 });
+
+test('awards night film: due once, every envelope opened, unseated AIs speak through the Chair', async () => {
+  const { buildAwardsFilm } = await import('../film/awards.js');
+  const { filmDue } = await import('../film/script.js');
+  const tickets = [ticket('favorites', 'won', 20, 2), ticket('rationmeal', 'won', 30, 2), ticket('slips', 'lost', 60, 2.5)];
+  const list = computeAwards({ tickets, keys: ['favorites', 'rationmeal', 'slips'] });
+  const awards = { at: new Date(NOW).toISOString(), by: 'rules', list };
+  assert.deepEqual(filmDue({ awards }, []), { week: 'awards', cut: 'final' });
+  assert.equal(filmDue({ awards }, [{ week: 'awards' }]), null, 'only once');
+  const film = buildAwardsFilm(awards, { favorites: 'Favorites', rationmeal: 'RATIONMEAL', slips: '60 / 10 slips' });
+  assert.equal(film.beats.filter(b => b.type === 'pick').length, list.length);
+  assert.ok(film.beats.some(b => b.type === 'line' && b.who === 'chair' && b.text.startsWith('RATIONMEAL could not be here')), 'RATIONMEAL has no seat');
+  assert.ok(!film.beats.some(b => b.type === 'line' && b.who === 'rationmeal'));
+});

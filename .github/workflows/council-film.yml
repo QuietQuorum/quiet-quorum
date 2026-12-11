@@ -71,5 +71,6 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           CUT: ${{ steps.check.outputs.cut }}
         run: |
-          if [ "$CUT" = "first" ]; then MSG="The council's film of the week is ready: the first cut, before the games."; else MSG="The final cut of the council's film is ready, with the results."; fi
+          if [ "${{ steps.check.outputs.due }}" = "awards" ]; then MSG="Awards night: the film of the end-of-test ceremony is ready on the council page.";
+          elif [ "$CUT" = "first" ]; then MSG="The council's film of the week is ready: the first cut, before the games."; else MSG="The final cut of the council's film is ready, with the results."; fi
           [ -n "$NTFY_TOPIC" ] && curl -fsS -H "Title: AI council" -d "$MSG" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null || true

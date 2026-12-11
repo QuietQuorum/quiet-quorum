@@ -87,7 +87,10 @@ export function councilData(now = Date.now()) {
       tickets: state.tickets.filter(t => t.source === 'daily'), messages: messagesOf(state).slice(0, 30) },
     rationmeal: { ...(state.rationmeal || {}), tickets: state.tickets.filter(t => t.strategy === 'rationmeal').slice(0, 30) },
     scouts: { postmortems: scouts.postmortems, ledger: scouts.ledger, lab: LAB },
-    council: state.council || null, aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
+    council: state.council || null,
+    // Awards night (frozen when the league starts): the film workflow makes its film once.
+    awards: state.league?.awards ? { ...state.league.awards, names: Object.fromEntries(Object.entries(AIS).map(([k, v]) => [k, v.name])) } : null,
+    aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
     tickets: state.tickets.filter(t => t.source === 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })) };
 }
 

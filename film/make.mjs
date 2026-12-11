@@ -11,6 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { decrypt, deriveKey } from '../server/pages/vault.js';
 import { buildFilm, filmDue } from './script.js';
+import { buildAwardsFilm } from './awards.js';
 import { timeline, video } from './render.mjs';
 import { soundtrack } from './sound.mjs';
 
@@ -37,7 +38,7 @@ if (!week) { console.log('No film due.'); process.exit(0); }
 console.log('Film due for the week of ' + week + ' (' + due.cut + ' cut)');
 if (flag('check')) process.exit(0);
 
-const film = buildFilm(data, week);
+const film = week === 'awards' ? buildAwardsFilm(data.awards, data.awards.names) : buildFilm(data, week);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'council-film-'));
 try {
   const tl = await timeline(film);
@@ -52,9 +53,9 @@ try {
   const sealed = Buffer.concat([iv, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
   const file = 'film-' + week + '-' + due.cut + '.bin';   // a new name per cut, so no cache serves the old one
   fs.writeFileSync(path.join(dir, file), sealed);
-  const heldAt = data.council.meetings.find(m => m.week === week)?.heldAt || null;
+  const heldAt = data.council?.meetings?.find(m => m.week === week)?.heldAt || null;
   manifest.films = [{ week, cut: due.cut, heldAt, file, bytes: sealed.length, seconds: Math.round(tl.duration), salt: box.salt, at: new Date().toISOString() },
-    ...manifest.films.filter(f => f.week !== week)].slice(0, KEEP);
+    ...manifest.films.filter(f => f.week !== week)].filter((f, i, all) => f.week === 'awards' || all.filter(x => x.week !== 'awards').indexOf(f) < KEEP);   // the awards film is kept for good
   for (const f of fs.readdirSync(dir)) if (/^film-.*\.bin$/.test(f) && !manifest.films.some(x => x.file === f)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
   console.log('Film ready: ' + file + ' (' + (sealed.length / 1e6).toFixed(1) + ' MB)');
