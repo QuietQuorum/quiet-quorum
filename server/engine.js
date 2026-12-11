@@ -24,6 +24,9 @@ import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
 import { postMortem, recordPrices, scoutLineups, scoutReport, scoutState } from './scouts.js';
 import LAB from './ai/signals.json' with { type: 'json' };
 import { backup, readJson, writeJson } from './store.js';
+import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
+import { socialPublic, socialTick } from './social.js';
+import { availableFunds } from '../src/services/practice.js';
 
 // Tickets of the two hidden councils: never on the normal dashboard or in the normal notifications.
 const HIDDEN = new Set(['council', 'daily']);
@@ -101,6 +104,8 @@ export function publicState() {
     oddsApi: Boolean(config.oddsApiKey),
     test: state.test || null,
     standings: knownStandings(),
+    league: leaguePublic(state),
+    social: socialPublic(state),
   };
 }
 
@@ -285,7 +290,9 @@ export async function tick({ force = false } = {}) {
       return;
     }
     trackClosingPrices(matches, Date.now());
-    const betting = await testTick({ state, now: Date.now(), newSeason, walletTickets });
+    const inTest = await testTick({ state, now: Date.now(), newSeason, walletTickets });
+    // After the test the league takes over (league.js): two divisions, four-week seasons.
+    const betting = leagueTick(state, { now: Date.now(), newSeason }) || inTest;
     applyTopUps(state, { now: Date.now() });
     applyMyBets(state);
     const standings = await getStandings().catch(() => ({}));
@@ -297,8 +304,9 @@ export async function tick({ force = false } = {}) {
       if (!wallet.enabled || (!force && Date.now() - wallet.lastScan < SCAN_EVERY)) continue;
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
-        const tickets = ai.run({ deposit: wallet.deposit, tickets: walletTickets(key) }, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
-          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)), sitting: dailyState(state).meetings[0] || null } : {}) })
+        const own = { deposit: wallet.deposit, tickets: walletTickets(key) };
+        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
+          ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)), sitting: dailyState(state).meetings[0] || null } : {}) }), availableFunds(own) / 100)
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
         state.tickets.unshift(...tickets);
@@ -341,10 +349,14 @@ export async function tick({ force = false } = {}) {
       messageResults(state, Date.now());
       await postMortem(state, { now: Date.now() });
     } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
+    // The AIs' social life: moods, relations and the evening group chats (fun page only).
+    try { await socialTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Social failed: ' + error.stack); }
   } finally {
     // Council tickets stay out of the normal notifications. Their own message says only that
     // something happened (ntfy is not encrypted): picks and amounts stay on the council page.
-    await notifyChanges({ placed, settled: settled.filter(t => !HIDDEN.has(t.source)), state, now: Date.now() });
+    // The second division's bets stay on the fun page: no phone messages for them either.
+    const shown = t => !HIDDEN.has(t.source) && !(t.source === 'ai' && inSecond(state, t.strategy));
+    await notifyChanges({ placed: placed.filter(shown), settled: settled.filter(shown), state, now: Date.now() });
     for (const t of settled.filter(t => t.source === 'council')) councilNews.push('The council ticket ' + (t.status === 'won' ? 'WON' : t.status === 'lost' ? 'lost' : 'was refunded') + '. Details on the council page.');
     for (const body of councilNews) await sendReport('AI council', body).catch(() => {});
     state.engine.lastTick = Date.now();
@@ -515,40 +527,4 @@ function legNumbers(match, leg) {
   if (p?.poisson) out.modelProbability = marketProbability(p.poisson.matrix, option);
   else if (p?.elo && option.market === 'h2h') out.modelProbability = p.elo[option.side];
   return out;
-}
-
-/* ------------------------------------------------- import old browser data --- */
-
-const text = (v, max = 200) => typeof v === 'string' ? v.slice(0, max) : undefined;
-const num = v => Number.isFinite(Number(v)) ? Number(v) : undefined;
-const legacyStrategy = { favorites: 'favorites', price: 'price', slips: 'slips' };
-
-export function importLegacy(account) {
-  if (!account || !Array.isArray(account.tickets)) throw new UserError('No tickets found to import.');
-  const known = new Set(state.tickets.map(t => t.id));
-  let added = 0, skipped = 0;
-  for (const raw of account.tickets.slice(0, 5000)) {
-    const id = text(raw?.id, 64);
-    if (!id || known.has(id) || !['pending', 'won', 'lost', 'void'].includes(raw.status) || !Array.isArray(raw.selections)) { skipped++; continue; }
-    let source, strategy;
-    if (raw.source === 'manual' && !raw.autoRun) source = 'manual';
-    else if (raw.autoRun && raw.trialId && legacyStrategy[raw.strategy]) { source = 'ai'; strategy = legacyStrategy[raw.strategy]; }
-    else { skipped++; continue; } // The old single-bankroll Auto-Pilot has no matching AI wallet.
-    const ticket = { id, source, strategy, autoRun: source === 'ai' || undefined, imported: true, status: raw.status,
-      season: state.ais[strategy || 'manual'].season, tier: text(raw.tier, 20), currency: 'RON',
-      datePlaced: Number.isFinite(Date.parse(raw.datePlaced)) ? new Date(raw.datePlaced).toISOString() : new Date().toISOString(),
-      matchDate: text(raw.matchDate, 40), stake: num(raw.stake) ?? 0, totalOdds: num(raw.totalOdds) ?? 1,
-      potentialReturn: num(raw.potentialReturn) ?? 0,
-      selections: raw.selections.slice(0, 12).map(s => ({ matchId: text(String(s?.matchId ?? ''), 40), matchDate: text(s?.matchDate, 40),
-        matchTitle: text(s?.matchTitle), competition: text(s?.competition), bookmaker: text(s?.bookmaker, 80),
-        market: ['h2h', 'total', 'handicap'].includes(s?.market) ? s.market : undefined, selection: text(s?.selection),
-        side: text(s?.side, 10), line: num(s?.line), price: num(s?.price), teams: Array.isArray(s?.teams) ? s.teams.slice(0, 2).map(x => text(x)) : undefined })) };
-    if (!(ticket.stake > 0 && ticket.stake <= 100000)) { skipped++; continue; }
-    state.tickets.push(ticket);
-    known.add(id);
-    added++;
-  }
-  state.tickets.sort((a, b) => Date.parse(b.datePlaced) - Date.parse(a.datePlaced));
-  save();
-  return { added, skipped };
 }

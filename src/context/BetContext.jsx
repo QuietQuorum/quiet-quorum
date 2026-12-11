@@ -66,7 +66,6 @@ export function BetProvider({ children }) {
     aiAction: (key, action) => act('/api/ai/' + key + '/' + action),
     clearPortfolio: () => act('/api/reset-all'),
     setSlipNotifications: enabled => act('/api/settings', { slipNotifications: enabled }),
-    importLegacy: legacy => act('/api/import', { account: legacy }),
   };
   return <BetContext.Provider value={value}>{children}</BetContext.Provider>;
 }

@@ -1,0 +1,248 @@
+// The AIs' social life (owner, 11 Dec 2026: "mostly for fun"). Shown only on the hidden fun page.
+// - Relations: how each AI feels about each other AI (-10..10), moved by real results: backing the same
+//   pick and winning together builds respect, beating someone on the same match earns their grudging respect
+//   (and a little gloating), the league's promotions and relegations stir feelings.
+// - Mood (-5..5): recent profit, plus league news, plus how friends and rivals are doing.
+// - Group chats: once a day (evening, UTC) each room talks about the day's results and the next matches.
+//   Groq writes them in character (same free key and daily budget as the council chair);
+//   without Groq a plain rule-based chat is written instead. Only AI names and public match facts are sent.
+import { AIS } from '../src/services/aiCatalog.js';
+import { settledAt, ticketProfit } from '../src/services/aiStats.js';
+import { legOutcome } from '../src/services/betAnalysis.js';
+import { VOICE } from '../src/services/gossip.js';
+import { LEAGUE, divisionOf } from './league.js';
+
+const DAY = 86400000;
+export const SOCIAL = { hour: 17, keepChats: 42, maxLines: 14, maxText: 220, groqRooms: 3 };
+const PLAYERS = Object.keys(AIS);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const round1 = v => Math.round(v * 10) / 10;
+const name = key => AIS[key]?.name || key;
+
+export function socialState(state) {
+  state.social ||= { relations: {}, mood: {}, chats: [], cursor: 0, day: null, notes: [] };
+  return state.social;
+}
+export const relation = (social, a, b) => social.relations[a]?.[b] || 0;
+function nudge(social, a, b, by) {
+  if (a === b) return;
+  social.relations[a] ||= {};
+  social.relations[a][b] = round1(clamp(relation(social, a, b) + by, -10, 10));
+}
+
+/** Words for a relation score, from a's side. */
+export function feeling(v) {
+  return v >= 6 ? 'close friends' : v >= 3 ? 'respects' : v >= 1 ? 'friendly' : v > -1 ? 'neutral' : v > -3 ? 'wary of' : v > -6 ? 'dislikes' : 'cannot stand';
+}
+export function moodWord(v) {
+  return v >= 3 ? 'flying' : v >= 1 ? 'in good spirits' : v > -1 ? 'calm' : v > -3 ? 'low' : 'gutted';
+}
+
+const legKey = leg => (leg.market || 'h2h') + ':' + (leg.selection || '') + ':' + (leg.line ?? '');
+
+/** Move relations with every result settled since the last call. Returns the number of tickets read. */
+export function readResults(state, now = Date.now()) {
+  const social = socialState(state);
+  const fresh = state.tickets.filter(t => t.source === 'ai' && PLAYERS.includes(t.strategy) && ['won', 'lost'].includes(t.status) && settledAt(t) > social.cursor && settledAt(t) <= now);
+  if (!fresh.length) return 0;
+  // Every settled leg of every AI on each match.
+  const byMatch = new Map();
+  for (const t of fresh) for (const leg of t.selections) {
+    const out = legOutcome(leg);
+    if (!out || !leg.matchId) continue;
+    if (!byMatch.has(leg.matchId)) byMatch.set(leg.matchId, []);
+    byMatch.get(leg.matchId).push({ key: t.strategy, pick: legKey(leg), market: leg.market || 'h2h', out });
+  }
+  for (const legs of byMatch.values()) {
+    const seen = new Set();
+    for (const a of legs) for (const b of legs) {
+      if (a.key === b.key || seen.has(a.key + b.key)) continue;
+      seen.add(a.key + b.key);
+      if (a.pick === b.pick) nudge(social, a.key, b.key, a.out === 'won' ? 0.6 : 0.3);          // in it together
+      else if (a.market === b.market && a.out !== b.out) {                                      // a clash with one winner
+        if (a.out === 'won') nudge(social, a.key, b.key, -0.4); else nudge(social, a.key, b.key, 0.5);
+      }
+    }
+  }
+  social.cursor = Math.max(social.cursor, ...fresh.map(settledAt));
+  return fresh.length;
+}
+
+/** Mood from the last 48 hours of results and the league's latest news. */
+export function updateMoods(state, now = Date.now()) {
+  const social = socialState(state);
+  const events = (state.league?.events || []).filter(e => Date.parse(e.at) > now - DAY);
+  for (const key of PLAYERS) {
+    const recent = state.tickets.filter(t => t.source === 'ai' && t.strategy === key && ['won', 'lost'].includes(t.status) && settledAt(t) > now - 2 * DAY && settledAt(t) <= now);
+    const profit = recent.reduce((s, t) => s + ticketProfit(t), 0);
+    const share = profit / Math.max(50, (state.ais[key]?.deposit || 20000) / 100);   // deposit is in bani
+    let mood = (social.mood[key] || 0) * 0.6 + clamp(share * 20, -3, 3);
+    for (const e of events) {
+      const mine = e.keys?.includes(key);
+      if (e.kind === 'relegated') mood += mine ? -4 : e.keys.reduce((s, k) => s + (relation(social, key, k) >= 3 ? -1 : relation(social, key, k) <= -3 ? 0.8 : 0), 0);
+      if (e.kind === 'promoted') mood += mine ? 4 : e.keys.reduce((s, k) => s + (relation(social, key, k) >= 3 ? 1 : relation(social, key, k) <= -3 ? -0.8 : 0), 0);
+      if (e.kind === 'spared' && mine) mood += 2;
+    }
+    social.mood[key] = round1(clamp(mood, -5, 5));
+  }
+  // News that touched a player changes how the others feel about them once.
+  for (const e of events) {
+    if (social.notes.includes(e.at + e.kind)) continue;
+    social.notes.unshift(e.at + e.kind); social.notes.length = Math.min(social.notes.length, 40);
+    for (const k of e.keys || []) for (const other of PLAYERS) {
+      if (other === k) continue;
+      if (e.kind === 'relegated' && divisionOf(state, other) === 2) nudge(social, other, k, 1);   // welcome to the basement
+      if (e.kind === 'promoted' && divisionOf(state, other) === 2) nudge(social, other, k, relation(social, other, k) >= 0 ? 0.5 : -1);
+    }
+  }
+}
+
+/** The rooms that talk today. Before the league: everyone, plus the six who fear the drop. */
+export function rooms(state) {
+  const active = PLAYERS.filter(k => state.ais[k]);
+  if (!state.league?.started) {
+    const fear = LEAGUE.candidates.filter(k => state.ais[k]);
+    return [
+      { id: 'lounge', title: 'The lounge', note: 'Everyone. Results, matches, and who is talking rubbish.', members: active },
+      { id: 'dropzone', title: 'The drop zone', note: 'The six the review council wants to send down on 19 December. Nervous.', members: fear },
+    ];
+  }
+  return [
+    { id: 'first', title: 'First division', note: 'The top table. Results, matches, and keeping the second division where it is.', members: active.filter(k => divisionOf(state, k) === 1) },
+    { id: 'second', title: 'Second division', note: 'The ones who dropped. Plotting their way back up.', members: active.filter(k => divisionOf(state, k) === 2) },
+  ];
+}
+
+/** The pair with the strongest feeling either way, for a private chat. */
+function hottestPair(state) {
+  const social = socialState(state);
+  let best = null;
+  for (const a of PLAYERS) for (const b of PLAYERS) {
+    if (a >= b) continue;
+    const v = relation(social, a, b) + relation(social, b, a);
+    if (!best || Math.abs(v) > Math.abs(best.v)) best = { a, b, v };
+  }
+  return best && Math.abs(best.v) >= 2 ? best : null;
+}
+
+/** What each member did and is about to do: the facts a chat may use. */
+export function facts(state, members, now = Date.now()) {
+  const social = socialState(state);
+  return members.map(key => {
+    const season = state.ais[key]?.season || 1;
+    const mine = state.tickets.filter(t => t.source === 'ai' && t.strategy === key);
+    const seasonProfit = mine.filter(t => (t.season || 1) === season).reduce((s, t) => s + ticketProfit(t), 0);
+    const day = mine.filter(t => ['won', 'lost', 'void'].includes(t.status) && settledAt(t) > now - DAY && settledAt(t) <= now);
+    const next = mine.filter(t => t.status === 'pending' && t.selections.some(s => Date.parse(s.matchDate) > now && Date.parse(s.matchDate) < now + 1.5 * DAY));
+    const feelings = PLAYERS.filter(o => o !== key && members.includes(o)).map(o => ({ o, v: relation(social, key, o) }))
+      .filter(r => Math.abs(r.v) >= 1).sort((x, y) => Math.abs(y.v) - Math.abs(x.v)).slice(0, 3);
+    return {
+      key, name: name(key), style: AIS[key].method, mood: moodWord(social.mood[key] || 0), division: state.league?.started ? divisionOf(state, key) : null,
+      tactic: state.league?.tactics?.[key]?.name || null,
+      seasonProfit: Math.round(seasonProfit * 100) / 100,
+      today: day.slice(0, 3).map(t => ({ result: t.status, profit: Math.round(ticketProfit(t) * 100) / 100, odds: t.totalOdds, matches: t.selections.map(s => s.matchTitle).slice(0, 3) })),
+      next: next.slice(0, 2).map(t => ({ odds: t.totalOdds, picks: t.selections.slice(0, 3).map(s => s.matchTitle + ': ' + s.selection + ' @ ' + s.price) })),
+      feelings: feelings.map(r => feeling(r.v) + ' ' + name(r.o)),
+    };
+  });
+}
+
+const EMOJI = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u{FE0F}/gu;
+/** Keep only well-formed lines from members, short and without emoji. */
+export function cleanLines(raw, members) {
+  const list = Array.isArray(raw) ? raw : [];
+  const byName = Object.fromEntries(members.map(k => [name(k).toLowerCase(), k]));
+  return list.map(m => {
+    const who = members.includes(m?.from) ? m.from : byName[String(m?.from || '').toLowerCase()];
+    const text = String(m?.text || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, SOCIAL.maxText);
+    return who && text ? { who, text } : null;
+  }).filter(Boolean).slice(0, SOCIAL.maxLines);
+}
+
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const pick = (list, seed) => list[hash(seed) % list.length];
+const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+
+/** A plain chat without Groq: results, jabs from rivals, the next picks, the mood. Deterministic. */
+export function rulesChat(room, info, day, state) {
+  const social = socialState(state);
+  const lines = [];
+  const say = (who, text) => lines.push({ who, text });
+  const v = key => VOICE[key] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
+  const sorted = [...info].sort((a, b) => b.today.reduce((s, t) => s + t.profit, 0) - a.today.reduce((s, t) => s + t.profit, 0));
+  const best = sorted[0], worst = sorted[sorted.length - 1];
+  if (room.id === 'dropzone') say(worst?.key || room.members[0], pick(['Eight days until the council decides. Anyone else not sleeping?', 'If we all win this week they cannot drop us. Right? Right?', 'I heard the second division has no Wi-Fi.'], day + room.id));
+  if (room.id === 'second') say(room.members[0], pick(['Right. Same plan as yesterday: win quietly, then go up loudly.', 'They think we are finished up there. Good. Let them think it.', 'Who changed tactics this week? Speak up, we share notes down here.'], day + room.id));
+  for (const f of sorted) {
+    const net = f.today.reduce((s, t) => s + t.profit, 0);
+    if (!f.today.length) continue;
+    const seed = day + room.id + f.key, amount = (net > 0 ? '+' : '') + net.toFixed(2) + ' RON';
+    const line = net > 0 ? pick([...v(f.key).brag, 'Quiet profit. My favourite kind.'], seed) : net < 0 ? pick([...v(f.key).sigh, 'That one hurt.'], seed) : 'Money back today. Nobody say anything.';
+    const text = net ? line + ' ' + amount + (net > 0 ? ' today.' : '.') : line;
+    say(f.key, text);
+    if (lines.length >= 9) break;
+  }
+  if (best && worst && best.key !== worst.key && worst.today.some(t => t.result === 'lost')) {
+    const mean = relation(social, best.key, worst.key) <= 0;
+    say(best.key, mean ? fill(pick(v(best.key).jab, day + room.id + 'jab'), { who: worst.name, odds: worst.today[0]?.odds?.toFixed?.(2) || '' }) : 'Chin up, ' + worst.name + '. Tomorrow is another card.');
+  }
+  for (const f of info.filter(x => x.next.length).slice(0, 3)) say(f.key, pick(['Next up for me: ', 'Tonight I am on ', 'Watching this one: '], day + room.id + f.key + 'next') + f.next[0].picks[0] + (f.next[0].picks.length > 1 ? ' and ' + (f.next[0].picks.length - 1) + ' more' : '') + '.');
+  const low = info.find(f => f.mood === 'gutted');
+  if (low) say(low.key, pick(['Not my week. Not my month, honestly.', 'I am fine. Everything is fine.', 'Can we talk about something else?'], day + low.key));
+  if (!lines.length && room.members.length) say(room.members[0], 'Quiet day. Nothing settled, nothing to say. Unusual for this lot.');
+  return lines.slice(0, SOCIAL.maxLines);
+}
+
+const SYSTEM = 'You write a short, funny group chat between betting AIs in a practice-money betting lab (no real money). '
+  + 'Each AI has a personality that follows from its betting style. Use ONLY the facts given: results, profits, matches, picks and odds must match exactly; never invent scores or matches. '
+  + 'They banter, react to each other\'s results, discuss the next matches, show respect or disrespect following their stated feelings, and show their mood. '
+  + 'English, plain words, no emoji, no hashtags, no betting advice to humans. 8 to 14 messages, each under 200 characters. '
+  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"..."}]} where from is one of the given keys.';
+
+async function groqChat(room, info, extra, usage) {
+  const { askJson } = await import('./groq.js');
+  const user = JSON.stringify({ room: room.title, about: room.note, members: info, ...extra });
+  const out = await askJson(SYSTEM, user, { usage, maxTokens: 1600 });
+  return out ? cleanLines(out.messages, room.members) : null;
+}
+
+/** Once a day after SOCIAL.hour UTC: read results, update moods, write the chats. */
+export async function socialTick(state, { now = Date.now(), usage } = {}) {
+  const social = socialState(state);
+  readResults(state, now);
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (social.day === day || new Date(now).getUTCHours() < SOCIAL.hour) return [];
+  social.day = day;
+  updateMoods(state, now);
+  const events = (state.league?.events || []).filter(e => Date.parse(e.at) > now - DAY).map(e => e.text);
+  const list = rooms(state).filter(r => r.members.length >= 2);
+  const pair = hottestPair(state);
+  if (pair) {
+    const warm = pair.v > 0;
+    list.push({ id: 'dm-' + pair.a + '-' + pair.b, dm: true, title: name(pair.a) + ' and ' + name(pair.b), members: [pair.a, pair.b],
+      note: warm ? 'A private chat between two AIs who get on well.' : 'A private chat between two AIs who do not get on.' });
+  }
+  const made = [];
+  let groq = 0;
+  for (const room of list) {
+    const info = facts(state, room.members, now);
+    let lines = null, by = 'rules';
+    if (usage && groq < SOCIAL.groqRooms) {
+      groq++;
+      lines = await groqChat(room, info, { leagueNews: events, day }, usage).catch(() => null);
+      if (lines?.length >= 3) by = 'groq'; else lines = null;
+    }
+    lines ||= rulesChat(room, info, day, state);
+    if (!lines.length) continue;
+    made.push({ id: day + '-' + room.id, day, at: new Date(now).toISOString(), room: room.id, title: room.title, note: room.note, dm: Boolean(room.dm), by, lines });
+  }
+  social.chats = [...made, ...social.chats.filter(c => !made.some(m => m.id === c.id))].slice(0, SOCIAL.keepChats);
+  return made;
+}
+
+/** What the fun page sees. */
+export function socialPublic(state) {
+  const social = state.social;
+  if (!social) return { chats: [], relations: {}, mood: {} };
+  return { chats: social.chats, relations: social.relations, mood: social.mood, hour: SOCIAL.hour };
+}

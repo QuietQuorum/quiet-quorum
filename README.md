@@ -44,6 +44,8 @@ Each AI has one bet per match, a cap on how much of its wallet is at risk, and o
 - A simulator that replays any AI on 14 past seasons (2012/13 onwards) with no look-ahead,
   plus a luck check: how many random replays did as well
 - Your own practice bets, including copying a real Betano / Superbet ticket pasted as text
+- After the first 30-day test, a league with two divisions and four-week seasons: the weakest AIs drop,
+  try new tactics, and the best of the second division can climb back up
 
 ## What the tests showed so far
 

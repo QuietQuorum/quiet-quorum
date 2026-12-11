@@ -184,11 +184,6 @@ async function api(req, res, session, url) {
     engine.save();
     return json(res, 200, { settings: engine.state.settings });
   }
-  if (route === 'POST /api/import') {
-    const result = engine.importLegacy(body.account);
-    log.audit('import user=' + session.user + ' added=' + result.added);
-    return json(res, 200, result);
-  }
   if (route === 'POST /api/reset-all') {
     for (const key of Object.keys(engine.state.ais)) engine.newSeason(key);
     log.audit('reset-all user=' + session.user);

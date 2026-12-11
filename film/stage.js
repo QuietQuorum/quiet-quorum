@@ -63,7 +63,7 @@ const TICKET = FILM.ticket?.legs || [];
 const CHEER = new Set(FILM.credit || []), BLAME = new Set(FILM.blame || []);
 
 // A ticket card leaves when a later board takes the screen (the weekly film: only the summary and outro).
-const CARD_END = ['summary', 'outro', 'chart', 'clear'];
+const CARD_END = ['summary', 'outro', 'chart', 'clear', 'shot'];
 const cardEnd = (t, tb) => S.find(b => b.start > tb.start && b.start <= t && CARD_END.includes(b.type)) || null;
 function cardOn(t) { const c = (FILM.ticket && last(t, 'ticket')) || (FILM.bomb && last(t, 'bticket')); return Boolean(c && !cardEnd(t, c)); }
 const beatAt = t => { let i = 0; while (i < S.length - 1 && S[i + 1].start <= t) i++; return i; };
@@ -78,7 +78,7 @@ function target(b) {
     return { x: s.x, y: s.y - 40 * s.s + (b.type === 'mute' ? 40 : 135) / z, z };
   }
   if (b.type === 'title') return { x: 960, y: 520, z: 1.08 };
-  if (b.type === 'outro' || b.type === 'summary' || b.type === 'chart') return { x: 960, y: 540, z: 1.04 };
+  if (b.type === 'outro' || b.type === 'summary' || b.type === 'chart' || b.type === 'shot') return { x: 960, y: 540, z: 1.04 };
   return WIDE;
 }
 function camera(t) {
@@ -455,6 +455,47 @@ function summary(t) {
 }
 // A statistics board (films other than the weekly one): big-number tiles, then bars.
 // b: { kicker, headline, tiles: [[label, value, 'money'|'plain'|'pct']], mode: 'money'|'rate', rows: [{ name, value, expected?, note? }], foot }
+/* Screenshots (FILM.shots: name -> image data URL), shown in a browser frame with a slow push-in.
+   Beat: { type: 'shot', shot, kicker, caption, focus: [x, y] (0..1, where the push-in heads), dur }. */
+const SHOTS = {};
+let loading = 0;
+for (const [name, src] of Object.entries(FILM.shots || {})) {
+  loading++; const im = new Image();
+  im.onload = im.onerror = () => { if (--loading === 0) window.ready = true; };
+  im.src = src; SHOTS[name] = im;
+}
+function shot(b, t) {
+  const im = SHOTS[b.shot]; if (!im?.width) return;
+  const k = t - b.start, a = Math.min(out(k / 0.5), clamp((b.start + b.dur - t) / 0.4)); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.fillStyle = `rgba(0,0,0,${0.7 * a})`; ctx.fillRect(0, 0, W, H);
+  const fw = 1440, fh = 900 * fw / im.width + 44, fx = (W - fw) / 2, fy = 70 + (1 - out(k / 0.6)) * 24;
+  glass(fx - 2, fy - 2, fw + 4, fh + 4, 16, 0.95);
+  // Browser bar.
+  ctx.fillStyle = '#202024'; rr(fx, fy, fw, 44, 14); ctx.fill(); ctx.fillRect(fx, fy + 24, fw, 20);
+  ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(fx + 24 + i * 20, fy + 22, 6, 0, Math.PI * 2); ctx.fill(); });
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; rr(fx + 110, fy + 10, 520, 24, 12); ctx.fill();
+  ctx.font = `500 13px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(b.url || 'quiet quorum', fx + 126, fy + 23);
+  // The page, slowly pushing in towards the focus point.
+  const ih = fh - 44, z = 1 + 0.07 * clamp(k / b.dur), [px, py] = b.focus || [0.5, 0.4];
+  ctx.save(); ctx.beginPath(); ctx.rect(fx, fy + 44, fw, ih); ctx.clip();
+  const sw = im.width / z, sh = im.height / z, sx = (im.width - sw) * px, sy = (im.height - sh) * py;
+  ctx.drawImage(im, sx, sy, sw, sh, fx, fy + 44, fw, ih);
+  ctx.restore();
+  // Caption.
+  if (b.caption || b.kicker) {
+    const cy = fy + fh - 120, ck = out((k - 0.5) / 0.5);
+    ctx.save(); ctx.globalAlpha *= ck;
+    const g = ctx.createLinearGradient(0, cy - 40, 0, fy + fh); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.85)');
+    ctx.fillStyle = g; ctx.fillRect(fx, cy - 40, fw, fy + fh - cy + 40);
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `600 15px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText((b.kicker || '').toUpperCase(), fx + 40, cy + 40);
+    ctx.font = `400 40px ${SERIF}`; ctx.fillStyle = '#fff'; ctx.fillText(b.caption || '', fx + 40, cy + 90);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function chart(b, t) {
   const k = t - b.start, a = Math.min(out(k / 0.6), clamp((b.start + b.dur - t) / 0.4)); if (a <= 0) return;
   ctx.save(); ctx.globalAlpha = a;
@@ -472,6 +513,13 @@ function chart(b, t) {
       const tk = out((k - 0.3 - i * 0.15) / 0.5); if (tk <= 0) return;
       const x = 220 + i * (tw + 20);
       ctx.save(); ctx.globalAlpha *= tk; ctx.translate(0, (1 - tk) * 20);
+      if (kind === 'swatch') {   // a colour sample: [label, '#hex', 'swatch']
+        ctx.fillStyle = v; rr(x, y0, tw, 140, 18); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 1; ctx.stroke();
+        const light = parseInt(v.slice(1, 3), 16) + parseInt(v.slice(3, 5), 16) + parseInt(v.slice(5, 7), 16) > 384;
+        ctx.fillStyle = light ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.85)';
+        ctx.font = `600 14px ${SANS}`; ctx.fillText(label.toUpperCase(), x + 22, y0 + 40); ctx.font = `500 20px Consolas, monospace`; ctx.fillText(v.toUpperCase(), x + 22, y0 + 118);
+        ctx.restore(); return;
+      }
       ctx.fillStyle = 'rgba(255,255,255,0.05)'; rr(x, y0, tw, 140, 18); ctx.fill();
       ctx.font = `600 14px ${SANS}`; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillText(label.toUpperCase(), x + 26, y0 + 42);
       const shown = typeof v === 'number' ? v * out((k - 0.5 - i * 0.15) / 1.1) : v;
@@ -584,7 +632,7 @@ function stateOf(key, t) {
   if ((wb || lb) && BLAME.has(key)) st.mood = st.mood || 'sheepish';
   // Focus: when someone speaks, the others fade back.
   if (b.type === 'line' && b.who !== key) st.dim = lerp(1, 0.45, out((t - b.start) / 0.6));
-  if (['ticket', 'bticket', 'result', 'won', 'lost', 'void', 'open', 'summary', 'chart'].includes(b.type) || (b.type === 'line' && cardOn(t))) st.dim = (st.dim ?? 1) * 0.55;
+  if (['ticket', 'bticket', 'result', 'won', 'lost', 'void', 'open', 'summary', 'chart', 'shot'].includes(b.type) || (b.type === 'line' && cardOn(t))) st.dim = (st.dim ?? 1) * 0.55;
   return st;
 }
 const ORDER = ['chair', ...BACK, ...FRONT];
@@ -628,7 +676,7 @@ function draw(t) {
   if (b.type === 'vote') voteBar(b, t);
   const card = (FILM.ticket && last(t, 'ticket')) || (FILM.bomb && last(t, 'bticket'));
   if (card) { const ce = cardEnd(t, card), cf = ce ? clamp(1 - (t - ce.start) / 0.5) : 1; ctx.fillStyle = `rgba(0,0,0,${0.35 * out((t - card.start) / 0.6) * cf})`; ctx.fillRect(0, 0, W, H); }
-  ticketCard(t); sparks(t); summary(t); if (b.type === 'chart') chart(b, t);
+  ticketCard(t); sparks(t); summary(t); if (b.type === 'chart') chart(b, t); if (b.type === 'shot') shot(b, t);
   if (b.type === 'line') speech(b, t);
   // HUD: corner marks and the session clock.
   ctx.save(); ctx.globalAlpha = clamp((t - 3.8) / 0.6) * clamp((DURATION - 5.5 - t) / 0.6);
@@ -651,4 +699,4 @@ function draw(t) {
   if (t < 0.6) { ctx.fillStyle = `rgba(0,0,0,${1 - t / 0.6})`; ctx.fillRect(0, 0, W, H); }
 }
 window.draw = draw;
-window.ready = true;
+window.ready = loading === 0;

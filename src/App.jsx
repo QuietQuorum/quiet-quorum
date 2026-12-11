@@ -1,10 +1,12 @@
 import React, { useLayoutEffect } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { BrowserRouter, HashRouter, Routes, Route, useLocation, useNavigationType } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Routes, Route, useLocation, useNavigationType } from 'react-router-dom';
 import { STATIC } from './services/api';
 import { markSeen, wasSeen } from './services/motion';
 
 const Router = STATIC ? HashRouter : BrowserRouter;
+/** The page was called Auto-Pilot once: old links and bookmarks still land on AI tickets. */
+function OldAddress() { const { search } = useLocation(); return <Navigate to={'/ai-tickets' + search} replace />; }
 
 import TopNav from './components/TopNav';
 import Home from './pages/Home';
@@ -12,7 +14,7 @@ import AllBets from './pages/AllBets';
 import MyBets from './pages/MyBets';
 import Analytics from './pages/Analytics';
 import Standings from './pages/Standings';
-import News from './pages/News';
+import Fun from './pages/Fun';
 import Council from './pages/Council';
 import SecretDoor from './components/SecretDoor';
 import MatchDetail from './pages/MatchDetail';
@@ -52,9 +54,11 @@ const App = () => {
               <Route path="/" element={<Home />} />
               <Route path="/bets" element={<AllBets />} />
               <Route path="/my-bets" element={<MyBets />} />
-              <Route path="/auto-pilot" element={<MyBets autoOnly />} />
+              <Route path="/ai-tickets" element={<MyBets autoOnly />} />
+              <Route path="/auto-pilot" element={<OldAddress />} />
               <Route path="/standings" element={<Standings />} />
-              <Route path="/news" element={<News />} />
+              <Route path="/fun" element={<Fun />} />
+              <Route path="/news" element={<Navigate to="/fun?tab=paddock" replace />} />
               <Route path="/analytics" element={<Analytics />} />
               <Route path="/match/:id" element={<MatchDetail />} />
               <Route path="/ticket/:id" element={<TicketDetail />} />

@@ -228,7 +228,7 @@ const AllBets = () => {
 
           <div>
 
-            <h1 className="text-4xl md:text-5xl font-extrabold text-white mb-2 tracking-tight">Global Markets</h1>
+            <h1 className="text-4xl md:text-5xl font-extrabold text-white mb-2 tracking-tight">Markets</h1>
 
             <div className="flex items-center space-x-2">
 
@@ -303,7 +303,7 @@ const AllBets = () => {
 
                   selectedLeague === league 
 
-                    ? 'bg-accent-green text-white shadow-[0_0_15px_rgba(59,89,73,0.4)]' 
+                    ? 'bg-accent-green text-bg-dark shadow-[0_0_15px_rgba(232,176,75,0.35)]' 
 
                     : 'bg-white/5 text-gray-400 hover:bg-white/10 border border-white/5'
 
@@ -576,7 +576,7 @@ const AllBets = () => {
 
                                       betInSlip
 
-                                        ? 'bg-accent-green border-accent-green text-bg-dark shadow-[0_0_15px_rgba(59,89,73,0.4)]' 
+                                        ? 'bg-accent-green border-accent-green text-bg-dark shadow-[0_0_15px_rgba(232,176,75,0.35)]' 
 
                                         : 'bg-black/30 border-white/10 hover:border-accent-green hover:bg-black/50 text-white'
 
@@ -655,7 +655,7 @@ const AllBets = () => {
 
                                                 betInSlip
 
-                                                  ? 'bg-accent-green border-accent-green text-bg-dark shadow-[0_0_10px_rgba(59,89,73,0.3)]' 
+                                                  ? 'bg-accent-green border-accent-green text-bg-dark shadow-[0_0_10px_rgba(232,176,75,0.3)]' 
 
                                                   : 'bg-white/5 border-white/10 hover:border-accent-green hover:bg-white/10 text-white'
 

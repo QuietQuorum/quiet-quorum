@@ -17,7 +17,7 @@ export function showSlipNotification(title, options) {
     const notification = new Notification(title, options);
     notification.onclick = () => {
       window.focus();
-      window.location.assign('/auto-pilot?strategy=slips');
+      window.location.assign('/ai-tickets?strategy=slips');
       notification.close();
     };
     return true;

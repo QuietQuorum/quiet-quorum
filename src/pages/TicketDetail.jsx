@@ -44,7 +44,7 @@ export default function TicketDetail() {
   const { id } = useParams();
   const { account } = useBetContext();
   const t = account.tickets.find(x => x.id === id);
-  if (!t) return <div className="desk detail"><Link to="/auto-pilot" className="back"><ArrowLeft size={15} aria-hidden="true" /> AI tickets</Link><h1>Ticket</h1>
+  if (!t) return <div className="desk detail"><Link to="/ai-tickets" className="back"><ArrowLeft size={15} aria-hidden="true" /> AI tickets</Link><h1>Ticket</h1>
     <p>{account.loaded ? 'Ticket not found.' : 'Loading…'}</p></div>;
 
   const who = t.source === 'manual' ? 'You (manual)' : AIS[t.strategy]?.name || t.strategy;
@@ -74,7 +74,7 @@ export default function TicketDetail() {
   const explanation = t.explanation || explainTicket(t);
 
   return <div className="desk detail">
-    <Link to={t.source === 'manual' ? '/my-bets' : '/auto-pilot?strategy=' + t.strategy} className="back"><ArrowLeft size={15} aria-hidden="true" /> {who} tickets</Link>
+    <Link to={t.source === 'manual' ? '/my-bets' : '/ai-tickets?strategy=' + t.strategy} className="back"><ArrowLeft size={15} aria-hidden="true" /> {who} tickets</Link>
     <Reveal as="header" className="detail-head">
       <p className="eyebrow">{who}{t.season ? ', season ' + t.season : ''}. Placed {when(t.datePlaced)}{t.settledAt ? ', settled ' + when(t.settledAt) : ''}</p>
       <h1>{matches > 1 ? matches + '-match ticket' : t.selections.length > 1 ? 'Bet Builder' : 'Single bet'} <em>@ {odds.toFixed(2)}</em></h1>

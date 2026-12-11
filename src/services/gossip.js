@@ -19,7 +19,7 @@ function hash(s) {
 const pick = (list, seed) => list[hash(seed) % list.length];
 
 // How each AI talks. {who} = the AI the line is about, {odds}, {money}, {match}, {n}.
-const VOICE = {
+export const VOICE = {
   favorites: { jab: ['At {odds}? I would need a lie-down first.', 'Favourites win, {who}. That is why they are called favourites.', 'Somebody check {who} for a fever.'],
     brag: ['Boring wins still pay the rent.', 'Told you. The big teams usually win.'], sigh: ['The favourite let me down. Never again. Until Saturday.'] },
   favSingles: { jab: ['One match at a time, {who}. Try it.', 'I bet singles. I sleep at night.'], brag: ['Single, favourite, done. Next.'], sigh: ['Even singles lose sometimes. Rarely. Today.'] },

@@ -7,9 +7,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        'accent-green': '#3B5949', // Muted green from the reference button
-        'bg-dark': '#0E1111', // Very dark background
-        'sidebar-dark': '#151717',
+        'accent-green': '#E8B04B', // Night ledger amber accent
+        'bg-dark': '#0F1115',
+        'sidebar-dark': '#181B21',
       }
     },
   },

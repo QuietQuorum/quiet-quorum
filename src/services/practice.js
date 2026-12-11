@@ -1,40 +1,9 @@
-import { buildSlips } from './buildSlips.js';
 import { jointProbability } from './jointMarket.js';
 import { EXTRA_MARKETS, settleExtra } from './legRules.js';
-import { rankMarkets } from './rankMarkets.js';
 
 export function availableFunds(account) {
   return account.tickets.filter(t => t.autoRun).reduce((sum,t) =>
     sum - Math.round(t.stake * 100) + (t.status === 'won' ? Math.round(t.potentialReturn * 100) : t.status === 'void' ? Math.round(t.stake * 100) : 0), account.deposit);
-}
-
-export function pilotCandidates(matches, strategy, now = new Date()) {
-  const soon = matches.filter(m => Date.parse(m.commence_time) <= +now + 86400000);
-  if (strategy === 'price') return rankMarkets(soon, 'price', soon.length, 'all', now);
-  return rankMarkets(soon, 'safe', soon.length, 'all', now)
-    .filter(p => p.rankingProbability >= .60 && p.margin <= .08 && p.spread <= .08);
-}
-
-export function scan(account, matches) {
-  const cash = availableFunds(account);
-  if (account.strategy === 'slips') return buildSlips(account,matches,cash);
-  const reserved = account.tickets.filter(t => t.autoRun && t.status === 'pending').reduce((sum,t) => sum + Math.round(t.stake * 100), 0);
-  const stake = Math.floor(cash * .02);
-  let capacity = Math.min(cash, Math.floor((cash + reserved) * .10) - reserved);
-  const used = new Set(account.tickets.filter(t => t.autoRun).flatMap(t => t.selections.map(s => s.matchId)));
-  const unseen = matches.filter(m => !used.has(m.id));
-  const tickets = [];
-  for (const p of pilotCandidates(unseen, account.strategy)) {
-    if (!stake || capacity < stake || tickets.length >= 3) break;
-    if (used.has(p.match.id)) continue;
-    used.add(p.match.id);
-    capacity -= stake;
-    tickets.push({id: crypto.randomUUID(), autoRun: true, strategy:account.strategy || 'favorites', source: 'ai', status:'pending', datePlaced:new Date().toISOString(),
-      matchDate:p.match.commence_time, stake:stake/100, potentialReturn:Math.round(stake*p.price)/100, totalOdds:p.price,
-      selections:[{matchId:p.match.id, matchDate:p.match.commence_time, matchTitle:p.match.home_team+' vs '+p.match.away_team,
-        selection:p.selection, price:p.price, bookmaker:p.bookmaker, referenceProbability:p.referenceProbability, estimatedReturn:p.expectedReturn}]});
-  }
-  return tickets;
 }
 
 export function grade(ticket, results) {

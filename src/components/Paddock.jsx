@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useBetContext } from '../context/BetContext';
 import { AIS } from '../services/aiCatalog';
 import { newsFeed } from '../services/gossip';
-import { Reveal } from '../components/Reveal';
+import { Reveal } from './Reveal';
 
 const when = ms => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 const money = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + ' RON';
@@ -21,13 +21,13 @@ function Fame({ title, rows }) {
   </div>;
 }
 
-/** The paddock: biggest wins so far and a feed of what the AIs did, with them gossiping about each other. */
-export default function News() {
+/** The paddock: biggest wins so far and a feed of what the AIs did, with them gossiping about each other. Lives on the fun page. */
+export default function Paddock() {
   const { account } = useBetContext();
   const [shown, setShown] = useState(20);
   const { items, fame } = useMemo(() => newsFeed(account), [account]);
-  return <div className="desk">
-    <header><h1>The<br/><em>paddock.</em></h1><div><p>Biggest wins, worst days and what the AIs say about each other behind their backs. Just for fun: the quotes are made up from each AI’s character, the results are real.</p></div></header>
+  return <div className="paddock">
+    <p className="muted">Biggest wins, worst days and what the AIs say about each other behind their backs. The quotes are made up from each AI’s character; the results are real.</p>
     {!account.loaded ? <p className="muted">Loading…</p> : <>
       <Reveal className="fame">
         <h2>Hall of fame</h2>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBetContext } from '../context/BetContext';
 import { AI_GROUPS, AIS, MANUAL, STARTING_BALANCE } from '../services/aiCatalog';
+import { secondDivision } from '../services/division';
 import { aiStats, dailyProfit } from '../services/aiStats';
 import { STATIC } from '../services/api';
 import { testDay } from '../services/fixtureDay';
@@ -113,7 +114,8 @@ export default function Leaderboard() {
   const choose = key => { setFull(false); setParams(key ? { group: key } : {}, { replace: true }); };
 
   const rows = useMemo(() => {
-    const out = Object.entries(AIS).map(([key, meta]) => {
+    const down = secondDivision(account);
+    const out = Object.entries(AIS).filter(([key]) => !down.has(key)).map(([key, meta]) => {
       const wallet = account.ais[key] || { season: 1, deposit: STARTING_BALANCE * 100 };
       const tickets = account.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === wallet.season);
       return { key, ...meta, wallet, tickets, stats: aiStats(tickets, wallet.deposit / 100) };
@@ -135,7 +137,7 @@ export default function Leaderboard() {
   const inGroup = group ? ranked.filter(r => group.ais.includes(r.key)) : ranked;
   const SHORT = 5;
   const shown = group || full ? inGroup : inGroup.slice(0, SHORT);
-  const families = AI_GROUPS.map(g => {
+  const families = AI_GROUPS.filter(g => ranked.some(r => g.ais.includes(r.key))).map(g => {
     const own = ranked.filter(r => g.ais.includes(r.key));
     const sum = f => own.reduce((s, r) => s + f(r.stats), 0);
     return { ...g, best: own[0], profit: sum(s => s.profit), open: sum(s => s.pending), won: sum(s => s.won), lost: sum(s => s.lost) };
@@ -172,7 +174,7 @@ export default function Leaderboard() {
       </tr></thead>
       <tbody>{shown.map(r => <tr key={r.key} className={r.wallet.enabled === false ? 'paused' : ''}>
         <td className="rank">{r.rank}</td>
-        <th scope="row"><Link to={r.manual ? '/my-bets' : '/auto-pilot?strategy=' + r.key}>{r.name}</Link><small>{r.manual ? 'Your bet slips' : r.method}{r.wallet.topUps?.length ? ' · topped up +' + r.wallet.topUps.reduce((s, t) => s + t.amount, 0) + ' RON' : ''}{r.wallet.enabled === false ? ' · paused' : ''}</small></th>
+        <th scope="row"><Link to={r.manual ? '/my-bets' : '/ai-tickets?strategy=' + r.key}>{r.name}</Link><small>{r.manual ? 'Your bet slips' : r.method}{r.wallet.topUps?.length ? ' · topped up +' + r.wallet.topUps.reduce((s, t) => s + t.amount, 0) + ' RON' : ''}{r.wallet.enabled === false ? ' · paused' : ''}</small></th>
         <td className="num"><PL value={r.stats.profit} animated /></td>
         <td className={'num pl-' + trend(r.stats.roi)}>{r.stats.settled ? percent(r.stats.roi) : '-'}</td>
         <td className="num">{r.manual ? '-' : r.stats.balance.toFixed(2)}<small>{r.stats.pending} open{r.stats.reserved ? ' · ' + r.stats.reserved.toFixed(2) : ''}</small></td>
@@ -193,7 +195,7 @@ export default function Leaderboard() {
     <DailyGrid rows={shown} /></details>
 
     <h3 className="lb-sub">The AIs</h3>
-    {AI_GROUPS.filter(g => !group || g.key === group.key).map(g => <details className="fold family-fold" key={g.key + (group ? '-open' : '')} open={Boolean(group)}>
+    {AI_GROUPS.map(g => ({ ...g, ais: g.ais.filter(k => rows.some(r => r.key === k)) })).filter(g => g.ais.length && (!group || g.key === group.key)).map(g => <details className="fold family-fold" key={g.key + (group ? '-open' : '')} open={Boolean(group)}>
       <summary><span className="fold-title">{g.name}</span><small>{g.ais.map(k => AIS[k].name).join(', ')}</small></summary>
       <div className="strategy-grid ai-grid">{g.ais.map(key => {
       const meta = AIS[key];
@@ -215,7 +217,7 @@ export default function Leaderboard() {
           <button disabled={!!busy || wallet.enabled === false} onClick={() => run(key, 'scan')}>Scan now</button>
           <HoldButton disabled={!!busy} onConfirm={() => run(key, 'new-season')} confirmText={'Start a new season for ' + meta.name + '? Its balance goes back to ' + STARTING_BALANCE + ' RON. Old tickets stay in the history.'}>Hold for new season</HoldButton>
         </div>}
-        <Link to={'/auto-pilot?strategy=' + key}>View tickets <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" /></Link>
+        <Link to={'/ai-tickets?strategy=' + key}>View tickets <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" /></Link>
       </article>;
       })}</div>
     </details>)}

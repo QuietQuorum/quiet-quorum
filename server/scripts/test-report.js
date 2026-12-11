@@ -65,7 +65,7 @@ export function buildReport(data, now = Date.now()) {
   for (const key of Object.keys(AIS)) {
     const wallet = st.ais?.[key];
     if (!wallet) continue;
-    const season = wallet.season || 1;
+    const season = st.league?.testSeasons?.[key] ?? (wallet.season || 1); // the test season, also once the league has started
     const mine = st.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === season);
     const firstBet = Math.min(...mine.map(t => Date.parse(t.datePlaced)));
     const stats = aiStats(mine, wallet.deposit / 100, now);

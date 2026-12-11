@@ -57,7 +57,7 @@ const BetSlip = () => {
             <div className="p-6 border-b border-white/10 flex justify-between items-center bg-white/5">
               <h2 className="text-xl font-bold text-white flex items-center">
                 Bet Slip
-                <motion.span key={bets.length} initial={{ scale: 1.5 }} animate={{ scale: 1 }} transition={SOFT_SPRING} className="ml-3 bg-accent-green text-white text-xs px-2 py-0.5 rounded-full">
+                <motion.span key={bets.length} initial={{ scale: 1.5 }} animate={{ scale: 1 }} transition={SOFT_SPRING} className="ml-3 bg-accent-green text-bg-dark text-xs px-2 py-0.5 rounded-full">
                   {bets.length}
                 </motion.span>
               </h2>
@@ -142,7 +142,7 @@ const BetSlip = () => {
                 {error && <p role="alert" className="text-sm text-red-300 mb-4">{error}</p>}
                 <button
                   disabled={busy || !(Number(stake) > 0 && Number.isFinite(Number(potentialReturn)))} onClick={handlePlaceBet}
-                  className="w-full py-4 rounded-xl bg-accent-green text-white font-bold hover:bg-[#466956] transition-all shadow-[0_0_20px_rgba(59,89,73,0.4)]"
+                  className="w-full py-4 rounded-xl bg-accent-green text-bg-dark font-bold hover:bg-[#F2C46A] transition-all shadow-[0_0_20px_rgba(232,176,75,0.3)]"
                 >
                   {busy ? 'Placing…' : 'Place Bet'}
                 </button>

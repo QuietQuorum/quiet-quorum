@@ -1,6 +1,7 @@
 import { calculateStats } from '../services/ticketStats';
 import { explainTicket } from '../services/explainTicket';
 import { AIS } from '../services/aiCatalog';
+import { secondDivision } from '../services/division';
 
 const strategies = Object.fromEntries(Object.entries(AIS).map(([key, ai]) => [key, ai.name]));
 import { Link, useSearchParams } from 'react-router-dom';
@@ -15,14 +16,15 @@ import MyFilms from '../components/MyFilms';
 const MyBets = ({ autoOnly = false }) => {
   const { placedBets: history, currency,account } = useBetContext();
   const manualBets = history.filter(b => b.source === 'manual' && !b.autoRun);
-  const placedBets = autoOnly ? history.filter(b => b.autoRun) : manualBets;
+  const down = secondDivision(account);
+  const placedBets = autoOnly ? history.filter(b => b.autoRun && !down.has(b.strategy)) : manualBets;
   const [status,setStatus] = useState('all');
   const [params,setParams]=useSearchParams();
   const strategy=params.get('strategy') || 'all';
   const trialOnly=params.get('season') !== 'all';
   const currentSeason = b => (b.season || 1) === (account.ais?.[b.source === 'manual' ? 'manual' : b.strategy]?.season || 1);
   const comparisonBets = placedBets.filter(b =>
-    (!autoOnly || strategy==='all' || (b.strategy || 'favorites')===strategy) &&
+    (!autoOnly || strategy==='all' || b.strategy===strategy) &&
     (!autoOnly || !trialOnly || currentSeason(b)));
   const visible = comparisonBets.filter(b => status === 'all' || b.status === status);
 
@@ -52,14 +54,14 @@ const MyBets = ({ autoOnly = false }) => {
 
         {autoOnly && <div className="ticket-filters">
           <label>Strategy<select value={strategy} onChange={e=>setParams(previous=>{previous.set('strategy',e.target.value);return previous;})}>
-          <option value="all">All strategies</option>{Object.entries(strategies).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
+          <option value="all">All strategies</option>{Object.entries(strategies).filter(([key])=>!down.has(key)).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
           <label><input type="checkbox" checked={trialOnly} onChange={e=>setParams(previous=>{previous.set('season',e.target.checked?'current':'all');return previous;})}/> Current season only</label>
           <span>{visible.length} tickets</span>
         </div>}
         {autoOnly && <section className="mb-8 overflow-x-auto">
-          <h2 className="text-xl mb-3">Auto-Pilot vs. you</h2>
+          <h2 className="text-xl mb-3">AIs vs. you</h2>
           <table className="w-full text-left text-sm"><thead><tr>{['Account','Settled','Pending','Win rate','Net profit','ROI'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
-          <tbody>{[[strategy==='all' ? 'Auto-Pilot' : strategies[strategy] || 'Auto-Pilot',comparisonBets],['Manual',manualBets]].map(([label,tickets])=>{
+          <tbody>{[[strategy==='all' ? 'All AIs' : strategies[strategy] || 'AI',comparisonBets],['Manual',manualBets]].map(([label,tickets])=>{
             const stats=calculateStats(tickets);
             return <tr key={label} className="border-t border-white/10">{[label,stats.count,tickets.filter(b=>b.status==='pending').length,
               stats.count ? stats.winRate.toFixed(1)+'%' : '—',stats.netProfit.toFixed(2)+' '+currency,stats.count ? stats.roi.toFixed(1)+'%' : '—'].map((cell,i)=><td className="p-2" key={i}>{cell}</td>)}</tr>;
@@ -75,7 +77,7 @@ const MyBets = ({ autoOnly = false }) => {
           <div className="flex flex-col items-center justify-center py-20 bg-white/5 border border-white/5 rounded-3xl">
             <Archive className="w-16 h-16 text-gray-600 mb-4" />
             <h3 className="text-xl font-bold text-white mb-2">{placedBets.length ? 'No tickets with this status' : 'No bets placed yet'}</h3>
-            <p className="text-gray-400">{autoOnly ? <Link to='/' className='underline'>View Auto-Pilot bankroll and scan status</Link> : 'Go to Markets to make your first selection.'}</p>
+            <p className="text-gray-400">{autoOnly ? <Link to='/' className='underline'>See every AI’s wallet on the leaderboard</Link> : 'Go to Markets to make your first selection.'}</p>
           </div>
         ) : (
           <motion.div 
@@ -102,7 +104,7 @@ const MyBets = ({ autoOnly = false }) => {
                     variants={itemVariants}
                     layout
                     className={`bg-white/5 backdrop-blur-md rounded-[32px] overflow-hidden border ${
-                      receipt.status === 'won' ? 'border-accent-green/50 shadow-[0_0_30px_rgba(59,89,73,0.2)]' : 
+                      receipt.status === 'won' ? 'border-[var(--up)]/50 shadow-[0_0_30px_rgba(63,207,142,0.15)]' : 
                       receipt.status === 'lost' ? 'border-red-500/30' : 'border-white/10 hover:bg-white/10'
                     } transition-all`}
                   >
@@ -118,7 +120,7 @@ const MyBets = ({ autoOnly = false }) => {
                       <div className="flex items-center gap-3">
                         <Link to={'/ticket/' + receipt.id} className="stats-link">Details & maths <ArrowUpRight size={13} aria-hidden="true" /></Link>
                         <div className={`text-[10px] font-bold px-3 py-1 rounded-full text-bg-dark uppercase tracking-wider ${statusColor}`}>
-                          {receipt.source === 'ai' ? 'Auto-Pilot' : 'Manual'} · {statusText}
+                          {receipt.source === 'ai' ? 'AI' : 'Manual'} · {statusText}
                         </div>
                       </div>
                     </div>
@@ -130,7 +132,7 @@ const MyBets = ({ autoOnly = false }) => {
                           <div>
                             <div className="text-sm text-gray-400 mb-1">{sel.matchTitle}{sel.competition ? ' · '+sel.competition : ''}{sel.result ? ' · final '+sel.result : ''}</div>
                             <div className="text-xs text-gray-400 mb-1">{[
-                              receipt.autoRun ? (strategies[receipt.strategy] || 'Auto-Pilot') + (receipt.season ? ' · season ' + receipt.season : '') : null,
+                              receipt.autoRun ? (strategies[receipt.strategy] || receipt.strategy) + (receipt.season ? ' · season ' + receipt.season : '') : null,
                               sel.bookmaker,
                               idx === 0 && receipt.selections.length > 1 && receipt.rationale ? 'Ticket: ' + receipt.rationale : null,
                               sel.rationale || (receipt.selections.length === 1 ? receipt.rationale : null),
@@ -181,7 +183,7 @@ const MyBets = ({ autoOnly = false }) => {
                       
                       <div className="w-full md:w-auto bg-black/30 px-6 py-3 rounded-xl border border-white/5 flex flex-col md:items-end">
                         <span className="text-xs text-gray-400 mb-1 uppercase tracking-wider">{receipt.status === 'won' ? 'Returned' : receipt.status === 'lost' ? 'Returned' : receipt.status === 'void' ? 'Refunded' : 'Potential Return'}</span>
-                        <span className="text-2xl font-bold text-accent-green">{receipt.status === 'lost' ? '0.00' : receipt.status === 'void' ? Number(receipt.stake).toFixed(2) : receipt.potentialReturn} {receipt.currency || currency}</span>
+                        <span className={`text-2xl font-bold ${receipt.status === 'won' ? 'text-[var(--up)]' : receipt.status === 'lost' ? 'text-[var(--down)]' : 'text-white'}`}>{receipt.status === 'lost' ? '0.00' : receipt.status === 'void' ? Number(receipt.stake).toFixed(2) : receipt.potentialReturn} {receipt.currency || currency}</span>
                         {receipt.bookAdjustment ? <span className="text-xs text-gray-400 mt-1">incl. {receipt.copiedFrom || 'bookmaker'} bonus and tax ({receipt.bookAdjustment > 0 ? '+' : '−'}{Math.abs(receipt.bookAdjustment).toFixed(2)})</span> : null}
                       </div>
                     </div>
