@@ -259,7 +259,9 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
     let lines = null, by = 'rules';
     if (usage && groq < SOCIAL.groqRooms) {
       groq++;
-      lines = await groqChat(room, info, { leagueNews: events, day }, usage).catch(() => null);
+      // What the owner wrote in this room today (he agreed these texts may go to Groq).
+      const owner = (social.live || []).filter(m => m.who === 'you' && m.room === room.id && Date.parse(m.at) > now - DAY).slice(-5).map(m => m.text);
+      lines = await groqChat(room, info, { leagueNews: events, day, ...(owner.length ? { ownerWroteToday: owner } : {}) }, usage).catch(() => null);
       if (lines?.length >= 3) by = 'groq'; else lines = null;
     }
     lines ||= rulesChat(room, info, day, state);

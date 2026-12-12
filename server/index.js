@@ -176,6 +176,12 @@ async function api(req, res, session, url) {
     return json(res, 201, { ticket });
   }
   if (route === 'POST /api/game') return json(res, 200, engine.submitGame({ week: body.week, picks: body.picks }));
+  if (route === 'POST /api/chat') {
+    let result;
+    try { result = engine.chatAction({ ...(body.action || {}), id: body.id }); } catch (error) { return json(res, 400, { error: error.message }); }
+    if (body.action?.type === 'message') engine.answerChats();   // not awaited: the page polls for the answer
+    return json(res, 200, result);
+  }
   if (route === 'POST /api/matches/refresh') {
     try { await getMatches({ maxAge: 10000 }); } catch { /* reported in state */ }
     return json(res, 200, { ok: true });

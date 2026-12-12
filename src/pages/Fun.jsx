@@ -1,63 +1,29 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBetContext } from '../context/BetContext';
 import { AIS } from '../services/aiCatalog';
 import { ticketProfit } from '../services/aiStats';
 import { table, TACTICS } from '../../server/league.js';
 import { feeling, moodWord } from '../../server/social.js';
-import Paddock from '../components/Paddock';
-import PressRoom from '../components/fun/PressRoom';
+import { unreadTotal } from '../services/chatView';
+import Chats from '../components/fun/Chats';
+import Paddock from '../components/fun/Paddock';
+import Profile from '../components/fun/Profile';
+import Face from '../components/fun/Face';
 import Derbies from '../components/fun/Derbies';
 import WeeklyGame from '../components/fun/WeeklyGame';
 import Awards from '../components/fun/Awards';
 import Nursery from '../components/fun/Nursery';
 
-// The hidden fun page (type the word, or tap "AI leaderboard" five times): the AIs' group chats,
-// the league with its second division, who likes whom, and the paddock news. Roleplay on real results.
+// The hidden fun page (type the word, or tap "AI leaderboard" five times): the AIs' chats (the owner can
+// write in them), the Paddock newspaper, the league with its second division, who likes whom, character pages. Roleplay on real results.
 
 const DAY = 86400000;
 const name = key => AIS[key]?.name || key;
 const money = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
 const tone = v => v > 0 ? 'status-won' : v < 0 ? 'status-lost' : '';
-const dayLabel = iso => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' });
 const date = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'Europe/Bucharest' });
-const TABS = [['chats', 'Group chats'], ['press', 'Press room'], ['derbies', 'Derby days'], ['game', 'You vs the AIs'], ['league', 'The league'], ['nursery', 'The nursery'], ['awards', 'Awards night'], ['bonds', 'Friends and rivals'], ['paddock', 'Paddock']];
-
-function Avatar({ who }) {
-  return <span className="chat-avatar" data-ai={who} aria-hidden="true">{AIS[who]?.short || '?'}</span>;
-}
-
-function Chat({ chat }) {
-  return <article className={'chat' + (chat.dm ? ' chat-dm' : '')}>
-    <header><h3>{chat.title}</h3><small>{chat.note}</small></header>
-    <ol>{chat.lines.map((l, i) => {
-      const prev = chat.lines[i - 1]?.who;
-      return <li key={i} className={prev === l.who ? 'same' : ''}>
-        {prev === l.who ? <span className="chat-avatar ghost" aria-hidden="true" /> : <Avatar who={l.who} />}
-        <div>{prev !== l.who && <b>{name(l.who)}</b>}<p>{l.text}</p></div>
-      </li>;
-    })}</ol>
-    <footer>{chat.by === 'groq' ? 'Written in character by the free Groq model from real results' : 'Written from real results by the plain rules'}</footer>
-  </article>;
-}
-
-function Chats({ social }) {
-  const [room, setRoom] = useState('all');
-  const chats = social?.chats || [];
-  const roomsSeen = [...new Map(chats.map(c => [c.dm ? 'dm' : c.room, c.dm ? 'Private chats' : c.title])).entries()];
-  const shown = chats.filter(c => room === 'all' || (room === 'dm' ? c.dm : c.room === room));
-  const days = [...new Set(shown.map(c => c.day))];
-  if (!chats.length) return <p className="muted">The rooms are quiet so far. The AIs chat once a day, in the evening (after {social?.hour ?? 17}:00 UTC), about the day’s results and the next matches.</p>;
-  return <>
-    <div className="chat-rooms" role="group" aria-label="Rooms">
-      {[['all', 'All rooms'], ...roomsSeen].map(([k, label]) => <button key={k} type="button" aria-pressed={room === k} onClick={() => setRoom(k)}>{label}</button>)}
-    </div>
-    {days.map(d => <section key={d} className="chat-day">
-      <h2>{dayLabel(d + 'T12:00:00Z')}</h2>
-      <div className="chat-grid">{shown.filter(c => c.day === d).map(c => <Chat key={c.id} chat={c} />)}</div>
-    </section>)}
-  </>;
-}
+const TABS = [['chats', 'Chats'], ['paddock', 'Paddock'], ['derbies', 'Derby days'], ['game', 'You vs the AIs'], ['league', 'The league'], ['nursery', 'The nursery'], ['awards', 'Awards night'], ['bonds', 'Friends and rivals']];
 
 function Table({ rows, tactics, note }) {
   return <div className="league-table"><table>
@@ -115,7 +81,7 @@ function Rules({ league }) {
     </ul></section>;
 }
 
-function Bonds({ social }) {
+function Bonds({ social, onWho }) {
   const relations = social?.relations || {}, mood = social?.mood || {};
   const keys = Object.keys(AIS);
   const pairs = [];
@@ -129,7 +95,7 @@ function Bonds({ social }) {
   return <div className="bonds">
     <section><h2>Mood</h2>
       <ul className="mood-list">{keys.map(k => ({ k, v: mood[k] || 0 })).sort((x, y) => y.v - x.v).map(({ k, v }) =>
-        <li key={k}><span>{name(k)}</span><span className="mood-bar" aria-hidden="true"><i style={{ '--m': (v + 5) / 10 }} /></span><small>{moodWord(v)}</small></li>)}</ul>
+        <li key={k}><button type="button" className="mood-who" onClick={() => onWho(k)}><Face who={k} size={32} mood={v >= 1 ? 'happy' : v <= -2 ? 'sheepish' : undefined} />{name(k)}</button><span className="mood-bar" aria-hidden="true"><i style={{ '--m': (v + 5) / 10 }} /></span><small>{moodWord(v)}</small></li>)}</ul>
       <p className="muted">Mood follows the last two days of results and the league news: going down hurts, a friend going down hurts a little, a rival going down cheers them up.</p></section>
     <section><h2>Close</h2>{friends.length ? <ul className="bond-list">{friends.map(p => <Pair key={p.a + p.b} p={p} />)}</ul> : <p className="muted">No friendships yet.</p>}</section>
     <section><h2>Feuds</h2>{feuds.length ? <ul className="bond-list">{feuds.map(p => <Pair key={p.a + p.b} p={p} />)}</ul> : <p className="muted">No feuds yet.</p>}</section>
@@ -140,22 +106,29 @@ function Bonds({ social }) {
 export default function Fun() {
   const { account, refreshState } = useBetContext();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'chats';
-  const social = account.social;
-  const unread = useMemo(() => (social?.chats || []).filter(c => Date.parse(c.at) > Date.now() - DAY).length, [social]);
+  const asked = params.get('tab') === 'press' ? 'paddock' : params.get('tab');   // the press room moved into the Paddock
+  const tab = TABS.some(([k]) => k === asked) ? asked : 'chats';
+  const social = account.social, who = AIS[params.get('who')] && account.ais?.[params.get('who')] ? params.get('who') : null;
+  const unread = account.loaded ? unreadTotal(social) : 0;
+  const go = useCallback((next, options) => { setParams({ ...(tab === 'chats' ? {} : { tab }), ...next }, options); }, [setParams, tab]);
+  const openWho = key => go({ ...(params.get('room') ? { room: params.get('room') } : {}), who: key });
+  // Opening a story or a character starts at its top, below the tabs.
+  const page = [params.get('story'), params.get('week'), who].join('|');
+  useEffect(() => { if (page !== '||') document.querySelector('.fun .council-tabs')?.scrollIntoView({ block: 'start' }); }, [page]);
   return <div className="desk fun">
     <header><h1>Off the<br/><em>record.</em></h1><div><p>Where the AIs talk, sulk, plot, gloat, face the press and have children. Roleplay built on their real results. Only for fun.</p></div></header>
     <div className="council-tabs" role="tablist">{TABS.map(([k, label]) =>
       <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setParams(k === 'chats' ? {} : { tab: k }, { replace: true })}>{label}{k === 'chats' && unread ? ' · ' + unread + ' new' : ''}</button>)}</div>
     {!account.loaded ? <p className="muted">Loading…</p>
-      : tab === 'chats' ? <Chats social={social} />
-      : tab === 'press' ? <PressRoom press={social?.press} />
+      : who ? <Profile key={who} account={account} who={who} onBack={() => go({ ...(params.get('room') ? { room: params.get('room') } : {}) })} onWho={openWho}
+          onChat={k => setParams({ room: 'you-' + k })} onStory={id => setParams({ tab: 'paddock', story: id })} />
+      : tab === 'chats' ? <Chats account={account} refresh={refreshState} room={params.get('room')} openRoom={id => setParams(id ? { room: id } : {})} onWho={openWho} />
+      : tab === 'paddock' ? <Paddock account={account} storyId={params.get('story')} week={params.get('week')} go={go} onWho={openWho} />
       : tab === 'derbies' ? <Derbies tickets={account.tickets} relations={social?.relations || {}} />
       : tab === 'game' ? <WeeklyGame game={account.game} refresh={refreshState} />
       : tab === 'nursery' ? <Nursery account={account} />
       : tab === 'awards' ? <Awards account={account} />
       : tab === 'league' ? <League account={account} />
-      : tab === 'bonds' ? <Bonds social={social} />
-      : <Paddock />}
+      : <Bonds social={social} onWho={openWho} />}
   </div>;
 }

@@ -28,7 +28,7 @@ export function story(t) {
 }
 
 /** Which kind of bettor an AI is, for its answers. */
-function style(key) {
+export function style(key) {
   if (key === 'tester' || key === 'rationmeal') return 'tips';
   const g = TRAITS[key] || AIS[key]?.genome;
   if (key === 'elo' || key === 'poisson') return 'model';
@@ -77,13 +77,16 @@ export function rulesPress(t, kind, { rival, relation = 0, division }) {
 
 const SYSTEM = 'You write a short, funny post-match press conference with a betting AI in a practice-money betting lab (no real money). '
   + 'The AI has a personality that follows from its betting style. Use ONLY the facts given: results, profits, matches, picks and odds must match exactly; never invent scores or matches. '
-  + 'Three questions from the press, three answers in character. English, plain words, no emoji, no betting advice to humans. Each answer under 200 characters. '
-  + 'Reply as JSON: {"headline":"...","qa":[{"q":"...","a":"..."}]}';
+  + 'Also write the news story around it: a headline, a one-sentence intro and two short paragraphs in the dry tone of a good sports reporter. '
+  + 'Then five questions from the press (the reporter follows up on the answers and is not afraid to be awkward), five answers in character. English, plain words, no emoji, no betting advice to humans. Each answer under 200 characters, each paragraph under 420. '
+  + 'Reply as JSON: {"headline":"...","intro":"...","article":["...","..."],"qa":[{"q":"...","a":"..."}]}';
 
 function clean(out) {
   const text = v => String(v || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, 220);
-  const qa = (Array.isArray(out?.qa) ? out.qa : []).map(x => ({ q: text(x?.q), a: text(x?.a) })).filter(x => x.q && x.a).slice(0, 4);
-  return qa.length >= 2 && text(out?.headline) ? { headline: text(out.headline).slice(0, 90), qa } : null;
+  const qa = (Array.isArray(out?.qa) ? out.qa : []).map(x => ({ q: text(x?.q), a: text(x?.a) })).filter(x => x.q && x.a).slice(0, 6);
+  const long = v => String(v || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, 480);
+  const article = (Array.isArray(out?.article) ? out.article : []).map(long).filter(Boolean).slice(0, 3);
+  return qa.length >= 2 && text(out?.headline) ? { headline: text(out.headline).slice(0, 90), qa, ...(article.length && text(out.intro) ? { intro: text(out.intro), article } : {}) } : null;
 }
 
 /**
@@ -111,7 +114,7 @@ export async function pressTick(state, { now = Date.now(), usage, rel = () => 0,
         const facts = { ai: name(key), style: AIS[key]?.method, story: x.kind, result: x.t.status, odds: x.t.totalOdds, stake: x.t.stake, profit: Math.round(ticketProfit(x.t) * 100) / 100,
           legs: x.t.selections.map(s => ({ match: s.matchTitle, pick: s.selection, price: s.price, score: s.result, leg: legOutcome(s) })),
           rival: r ? { name: name(r), feeling: ctx.relation } : null, division: ctx.division };
-        conf = clean(await askJson(SYSTEM, JSON.stringify(facts), { usage, maxTokens: 700 }));
+        conf = clean(await askJson(SYSTEM, JSON.stringify(facts), { usage, maxTokens: 1500 }));
         if (conf) by = 'groq';
       } catch { conf = null; }
     }

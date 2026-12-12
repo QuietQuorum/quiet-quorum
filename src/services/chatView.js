@@ -1,0 +1,73 @@
+// What the chat page shows: the evening chats and the live messages as one timeline per room, plus what this
+// device has sent but the engine has not read yet (online that takes up to one engine round).
+import { AIS } from './aiCatalog.js';
+
+const DAY = 86400000;
+const KEYS = { out: 'abm-chat-out', mine: 'abm-chat-mine', read: 'abm-chat-read' };
+const load = (key, empty) => { try { return JSON.parse(localStorage.getItem(key)) || empty; } catch { return empty; } };
+const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window: nothing is remembered */ } };
+const name = key => AIS[key]?.name || key;
+
+/** Private chat with one AI: "you-elo" -> "elo". */
+export const privateWith = room => String(room || '').startsWith('you-') ? room.slice(4) : null;
+
+/** An evening chat is written in one go; on the page its lines arrive over the minutes before it was saved. */
+const lineTime = (chat, i) => Date.parse(chat.at) - (chat.lines.length - i) * 47000;
+
+/** All messages of all rooms: Map room -> [{ id, who, at, text, ... }], oldest first. */
+export function timelines(social, now = Date.now()) {
+  const rooms = new Map(), put = (room, m) => { if (!rooms.has(room)) rooms.set(room, []); rooms.get(room).push(m); };
+  for (const c of social?.chats || []) c.lines.forEach((l, i) => put(c.room, { id: c.id + '#' + i, who: l.who, text: l.text, at: lineTime(c, i), by: c.by }));
+  for (const m of social?.live || []) put(m.room, { ...m, at: Date.parse(m.at) });
+  const known = new Set((social?.live || []).map(m => m.id));
+  for (const m of load(KEYS.out, [])) if (!known.has('you:' + m.id) && m.at > now - 2 * DAY) put(m.room, { id: 'you:' + m.id, who: 'you', text: m.text, reply: m.reply, at: m.at, state: m.failed ? 'failed' : now - m.at > DAY / 12 ? 'late' : 'sending', error: m.failed });
+  for (const l of rooms.values()) l.sort((a, b) => a.at - b.at);
+  return rooms;
+}
+
+/** The chats in the list: open rooms first, then private chats, then the ones the owner may only read. */
+export function chatList(social, ais, born = []) {
+  const all = timelines(social), open = social?.rooms || [], retired = new Set(born.filter(b => b.retired).map(b => b.key));
+  const last = id => all.get(id)?.at(-1) || null, byLast = (a, b) => (b.last?.at || 0) - (a.last?.at || 0) || a.title.localeCompare(b.title);
+  const groups = open.map(r => ({ ...r, kind: 'room', last: last(r.id) }));
+  const people = Object.keys(AIS).filter(k => ais?.[k] && (!retired.has(k) || all.has('you-' + k)))
+    .map(k => ({ id: 'you-' + k, kind: 'private', who: k, title: name(k), note: AIS[k].method, members: [k], closed: retired.has(k), last: last('you-' + k) })).sort(byLast);
+  const seen = new Map();
+  for (const c of social?.chats || []) if (!open.some(r => r.id === c.room) && !seen.has(c.room)) seen.set(c.room, { id: c.room, kind: 'listen', title: c.title, note: c.dm ? 'Their private chat. You are only listening.' : 'This room has closed.', members: [...new Set(c.lines.map(l => l.who))], closed: true, last: last(c.room) });
+  return [...groups, ...people, ...[...seen.values()].sort(byLast)];
+}
+
+/* ---- read and unread, on this device ---- */
+export const readMarks = () => load(KEYS.read, null);
+export function markRead(room, at) {
+  const marks = readMarks() || { since: Date.now() - DAY };
+  if ((marks[room] || 0) >= at) return false;
+  store(KEYS.read, { ...marks, [room]: at });
+  return true;
+}
+export function unreadIn(messages, room, marks = readMarks()) {
+  const from = marks?.[room] || marks?.since || Date.now() - DAY;
+  return (messages || []).filter(m => m.who !== 'you' && m.at > from).length;
+}
+export const unreadTotal = social => { const marks = readMarks(); return [...timelines(social)].reduce((s, [room, l]) => s + unreadIn(l, room, marks), 0); };
+
+/* ---- sent from this device, not read by the engine yet ---- */
+export function remember(message) { store(KEYS.out, [...load(KEYS.out, []).filter(m => m.id !== message.id && m.at > Date.now() - 2 * DAY), message].slice(-60)); }
+export function forget(id) { store(KEYS.out, load(KEYS.out, []).filter(m => m.id !== id)); }
+const mine = () => load(KEYS.mine, { votes: {}, reacts: {} });
+export function rememberVote(poll, option) { const m = mine(); m.votes[poll] = { option, at: Date.now() }; store(KEYS.mine, m); }
+export function rememberReaction(message, reaction) { const m = mine(); m.reacts[message] = { reaction, at: Date.now() }; store(KEYS.mine, m); }
+const fresh = e => e && Date.now() - e.at < DAY / 12;
+
+/** Reactions on a message as [{ kind, who: [] }], with this device's own unsent change applied. */
+export function reactionsOn(social, id) {
+  const own = mine().reacts[id], out = {};
+  for (const [k, who] of Object.entries(social?.reacts?.[id] || {})) out[k] = fresh(own) ? who.filter(w => w !== 'you') : [...who];
+  if (fresh(own) && own.reaction) (out[own.reaction] ||= []).push('you');
+  return Object.entries(out).filter(([, who]) => who.length).map(([kind, who]) => ({ kind, who }));
+}
+/** The votes of a poll, with this device's own unsent vote applied. */
+export function votesOf(message) {
+  const own = mine().votes[message.id];
+  return { ...message.poll.votes, ...(fresh(own) ? { you: own.option } : {}) };
+}

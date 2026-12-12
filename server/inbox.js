@@ -40,7 +40,7 @@ export function sealMessage(key, value) {
  * engine's placeCopy). Results are kept in state.copyLog for the page and sent
  * with `notify`. `fetchLines` returns ntfy's JSON lines (injectable for tests).
  */
-export async function processInbox({ key, state, place, game, notify, server = 'https://ntfy.sh', fetchLines, now = Date.now() }) {
+export async function processInbox({ key, state, place, game, chat, notify, server = 'https://ntfy.sh', fetchLines, now = Date.now() }) {
   const topic = inboxTopic(key);
   state.inbox ||= { since: Math.floor((now - MAX_AGE) / 1000), seen: [] };
   state.copyLog ||= [];
@@ -65,6 +65,11 @@ export async function processInbox({ key, state, place, game, notify, server = '
     if (request.kind === 'game') {
       try { const r = game?.({ week: request.week, picks: request.picks, at: Number(request.at) }); log.info('Game inbox: ' + (r?.saved ?? 0) + ' picks saved'); }
       catch (error) { log.warn('Game inbox: ' + error.message); }
+      continue;
+    }
+    // Messages, votes and reactions in the fun page's chats.
+    if (request.kind === 'chat') {
+      try { chat?.({ ...request.action, id: request.id, at: Number(request.at) }); } catch (error) { log.warn('Chat inbox: ' + error.message); }
       continue;
     }
     const entry = { id: String(request.id).slice(0, 64), at: new Date(now).toISOString(), sentAt: new Date(Number(request.at)).toISOString() };

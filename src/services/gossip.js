@@ -11,12 +11,12 @@ const ron = v => Math.round(Math.abs(v)) + ' RON';
 const odds = v => Number(v).toFixed(2);
 
 /** A stable number from a string: picks lines and speakers without randomness. */
-function hash(s) {
+export function hash(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
 }
-const pick = (list, seed) => list[hash(seed) % list.length];
+export const pick = (list, seed) => list[hash(seed) % list.length];
 
 // How each AI talks. {who} = the AI the line is about, {odds}, {money}, {match}, {n}.
 export const VOICE = {
@@ -39,11 +39,13 @@ export const VOICE = {
   rationmeal: { jab: ['Three matches, fixed stake, no panic, {who}. Write it down.', 'I learned that lesson the expensive way, {who}. Well, someone did.'], brag: ['Calm money is the best money.'], sigh: ['A lost ticket, a fixed stake. Tomorrow is another lesson.'] },
   tester: { jab: ['My tipster saw that coming, {who}.', 'You should subscribe to a tipster, {who}.'], brag: ['The tips came good this week.'], sigh: ['The tipster owes me a word.'] },
 };
-const voice = key => VOICE[key] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
-const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+export const voice = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
+export const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+
+const lastKick = t => Math.max(0, ...t.selections.map(s => Date.parse(s.matchDate || t.matchDate || t.datePlaced) || 0));
 
 /** A speaker from another family (rivals gossip, friends keep quiet). */
-function rival(key, seed, keys) {
+export function rival(key, seed, keys) {
   const others = keys.filter(k => k !== key && familyOf[k] !== familyOf[key]);
   return others.length ? pick(others, seed) : null;
 }
@@ -59,10 +61,11 @@ function matchesOf(t) {
  */
 export function newsFeed(state, { now = Date.now(), days = 30, max = 80 } = {}) {
   const keys = Object.keys(AIS).filter(k => state.ais?.[k]);
-  const current = t => t.source === 'ai' && keys.includes(t.strategy) && (t.season || 1) === (state.ais[t.strategy]?.season || 1);
-  const tickets = (state.tickets || []).filter(current);
+  const current = t => (t.season || 1) === (state.ais[t.strategy]?.season || 1);
+  // The news covers every season (old stories stay readable after a season reset); wallets and fame, the current one.
+  const tickets = (state.tickets || []).filter(t => t.source === 'ai' && keys.includes(t.strategy));
   const settled = tickets.filter(t => ['won', 'lost'].includes(t.status)).map(t => ({ t, at: settledAt(t), profit: ticketProfit(t) }))
-    .sort((a, b) => a.at - b.at);
+    .sort((a, b) => a.at - b.at || lastKick(a.t) - lastKick(b.t));   // settled in the same pass: by kick-off
   const items = [];
   const add = (item) => items.push({ ...item, id: item.kind + ':' + item.id });
   const quote = (speaker, kind, seed, vars) => speaker && { who: speaker, name: name(speaker), text: fill(pick(voice(speaker)[kind], seed), vars) };
@@ -87,13 +90,13 @@ export function newsFeed(state, { now = Date.now(), days = 30, max = 80 } = {}) 
 
   // Streaks: 3 wins or 4 losses in a row (reported once, when the run reaches that length).
   for (const key of keys) {
-    let run = 0, last = null;
+    let run = 0, last = null, ids = [];
     for (const { t, at } of settled.filter(x => x.t.strategy === key)) {
-      run = t.status === last ? run + 1 : 1; last = t.status;
+      if (t.status === last) run++; else { run = 1; ids = []; } last = t.status; ids = [...ids, t.id];
       const vars = { who: name(key), n: run };
-      if (t.status === 'won' && run === 3) add({ kind: 'hot', id: t.id, at, ai: key, ticketId: t.id, headline: name(key) + ' is on fire: three wins in a row',
+      if (t.status === 'won' && run === 3) add({ kind: 'hot', id: t.id, at, ai: key, run: ids, ticketId: t.id, headline: name(key) + ' is on fire: three wins in a row',
         quotes: [quote(rival(key, t.id + 'h', keys), 'jab', t.id + 'hj', vars)].filter(Boolean) });
-      if (t.status === 'lost' && run === 4) add({ kind: 'cold', id: t.id, at, ai: key, ticketId: t.id, headline: name(key) + ' has lost four in a row',
+      if (t.status === 'lost' && run === 4) add({ kind: 'cold', id: t.id, at, ai: key, run: ids, ticketId: t.id, headline: name(key) + ' has lost four in a row',
         body: 'Rumour has it the others have stopped asking it for tips.',
         quotes: [quote(rival(key, t.id + 'c', keys), 'jab', t.id + 'cj', vars)].filter(Boolean) });
     }
@@ -103,13 +106,13 @@ export function newsFeed(state, { now = Date.now(), days = 30, max = 80 } = {}) 
   for (const key of keys) {
     const ai = state.ais[key], deposit = (ai.deposit || 20000) / 100;
     let balance = deposit, up = false, down = false;
-    for (const { t, at, profit } of settled.filter(x => x.t.strategy === key)) {
+    for (const { t, at, profit } of settled.filter(x => x.t.strategy === key && current(x.t))) {
       balance += profit;
       if (!up && balance >= deposit * 1.5) { up = true;
-        add({ kind: 'up', id: key + t.id, at, ai: key, headline: name(key) + ' is up 50% on its wallet', body: 'Now at ' + ron(balance) + ' from ' + ron(deposit) + '.',
+        add({ kind: 'up', id: key + t.id, at, ai: key, ticketId: t.id, balance, deposit, headline: name(key) + ' is up 50% on its wallet', body: 'Now at ' + ron(balance) + ' from ' + ron(deposit) + '.',
           quotes: [quote(rival(key, t.id + 'u', keys), 'jab', t.id + 'uj', { who: name(key) })].filter(Boolean) }); }
       if (!down && balance <= deposit * 0.5) { down = true;
-        add({ kind: 'down', id: key + t.id, at, ai: key, headline: name(key) + ' has lost half its wallet', body: ron(balance) + ' left of ' + ron(deposit) + '.',
+        add({ kind: 'down', id: key + t.id, at, ai: key, ticketId: t.id, balance, deposit, headline: name(key) + ' has lost half its wallet', body: ron(balance) + ' left of ' + ron(deposit) + '.',
           quotes: [quote(key, 'sigh', t.id + 'd', { who: name(key) })].filter(Boolean) }); }
     }
   }
@@ -131,16 +134,17 @@ export function newsFeed(state, { now = Date.now(), days = 30, max = 80 } = {}) 
     const at = Math.max(settledAt(winner.t), settledAt(loser.t));
     const title = winner.leg.matchTitle || 'the same match';
     add({ kind: 'clash', id: matchId, at, ai: winner.key, headline: name(winner.key) + ' beats ' + name(loser.key) + ' on ' + title,
+      matchId, match: title, score: winner.leg.result, other: loser.key, ticketId: winner.t.id, otherTicket: loser.t.id, sides: [{ key: winner.key, pick: winner.leg.selection, price: winner.leg.price }, { key: loser.key, pick: loser.leg.selection, price: loser.leg.price }],
       body: name(winner.key) + ' took ' + winner.leg.selection + ', ' + name(loser.key) + ' took ' + loser.leg.selection + '.',
       quotes: [quote(winner.key, 'jab', matchId + 'w', { who: name(loser.key) }), quote(loser.key, 'sigh', matchId + 'l', { who: name(winner.key) })].filter(Boolean) });
   }
 
   const recent = items.filter(i => i.at <= now && i.at >= now - days * DAY).sort((a, b) => b.at - a.at).slice(0, max);
-  const wins = settled.filter(x => x.t.status === 'won');
+  const season = settled.filter(x => current(x.t)), wins = season.filter(x => x.t.status === 'won');
   const fame = {
     biggest: [...wins].sort((a, b) => b.profit - a.profit).slice(0, 5).map(x => ({ ai: x.t.strategy, profit: x.profit, odds: x.t.totalOdds, ticketId: x.t.id, at: x.at, match: matchesOf(x.t) })),
     longest: [...wins].sort((a, b) => b.t.totalOdds - a.t.totalOdds).slice(0, 3).map(x => ({ ai: x.t.strategy, profit: x.profit, odds: x.t.totalOdds, ticketId: x.t.id, at: x.at, match: matchesOf(x.t) })),
-    worst: [...settled].sort((a, b) => a.profit - b.profit).slice(0, 1).filter(x => x.profit < 0).map(x => ({ ai: x.t.strategy, profit: x.profit, odds: x.t.totalOdds, ticketId: x.t.id, at: x.at, match: matchesOf(x.t) })),
+    worst: [...season].sort((a, b) => a.profit - b.profit).slice(0, 1).filter(x => x.profit < 0).map(x => ({ ai: x.t.strategy, profit: x.profit, odds: x.t.totalOdds, ticketId: x.t.id, at: x.at, match: matchesOf(x.t) })),
   };
   return { items: recent, fame };
 }

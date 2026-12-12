@@ -26,6 +26,7 @@ import LAB from './ai/signals.json' with { type: 'json' };
 import { backup, readJson, writeJson } from './store.js';
 import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
 import { socialPublic, socialTick } from './social.js';
+import { chatPublic, chatTick, ownerAction } from './chatroom.js';
 import { availableFunds } from '../src/services/practice.js';
 import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
@@ -112,7 +113,7 @@ export function publicState() {
     test: state.test || null,
     standings: knownStandings(),
     league: leaguePublic(state),
-    social: socialPublic(state),
+    social: { ...socialPublic(state), ...chatPublic(state) },
     nursery: nurseryPublic(state),
     game: gamePublic(state),
   };
@@ -362,6 +363,8 @@ export async function tick({ force = false } = {}) {
     } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
     // The AIs' social life: moods, relations and the evening group chats (fun page only).
     try { await socialTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Social failed: ' + error.stack); }
+    // The chats the owner writes in: answers, reactions, polls.
+    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Chat failed: ' + error.stack); }
     // You against the AIs: the weekly prediction game (game.js). No money involved.
     try {
       const opened = openWeek(state, [...matches, ...(betting ? later : await getLaterFixtures().catch(() => []))], { now: Date.now(), models });
@@ -418,6 +421,22 @@ export function submitGame({ week, picks, at = Date.now() } = {}) {
   const saved = submitPicks(state, { week, picks, at: Math.min(Number(at) || Date.now(), Date.now()) });
   save();
   return { saved };
+}
+
+/** The owner writes, votes or reacts in the chats (local app, or the online inbox). Answers come on the next pass. */
+export function chatAction(action) {
+  const result = ownerAction(state, action);
+  save();
+  return result;
+}
+
+let answering = Promise.resolve();
+/** Local app: answer right away instead of waiting for the next pass (one at a time). */
+export function answerChats() {
+  return (answering = answering.then(async () => {
+    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai }); save(); }
+    catch (error) { log.error('Chat failed: ' + error.stack); }
+  }));
 }
 
 export function newSeason(key) {
