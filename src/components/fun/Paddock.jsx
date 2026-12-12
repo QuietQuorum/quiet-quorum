@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Minus, X } from 'lucide-react';
 import { AIS } from '../../services/aiCatalog';
 import { ticketProfit } from '../../services/aiStats';
 import { legOutcome } from '../../services/betAnalysis';
-import { DESK, editions, openStory, paper, SECTIONS, stories, weekId, weight } from '../../services/newsroom';
+import { DESK, distinct, editions, openStory, paper, SECTIONS, stories, weekId, weight } from '../../services/newsroom';
 import Face from './Face';
 import Interview from './Interview';
 
@@ -95,14 +95,14 @@ function Fame({ title, rows }) {
     <ol>{rows.map(r => <li key={r.ticketId}><Link to={'/ticket/' + r.ticketId}><b>{name(r.ai)}</b><span>{r.match} · at {r.odds.toFixed(2)}</span></Link><span className={tone(r.profit)}>{ron(r.profit)}</span></li>)}</ol></div>;
 }
 
-export default function Paddock({ account, storyId, week, go, onWho }) {
+export default function Paddock({ account, storyId, week, go, home, onWho }) {
   const [section, setSection] = useState('all'), [shown, setShown] = useState(15);
-  const { items, fame } = useMemo(() => stories(account), [account.tickets, account.social]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { items, fame } = useMemo(() => { const s = stories(account); return { ...s, items: distinct(s.items) }; }, [account.tickets, account.social]); // eslint-disable-line react-hooks/exhaustive-deps
   const weeks = useMemo(() => editions(account), [account.tickets]); // eslint-disable-line react-hooks/exhaustive-deps
-  const open = id => go({ story: id }), back = () => go({});
+  const open = id => go({ story: id }), back = home;
   // Older stories (from a weekly paper or a profile) are looked up beyond the 30 days of the front page.
   const item = useMemo(() => storyId && (items.find(i => i.id === storyId) || stories(account, { days: 400, max: Infinity }).items.find(i => i.id === storyId)), [storyId, items, account]);
-  if (storyId) return item ? <Story account={account} item={item} onOpen={open} onBack={back} onWho={onWho} more={items.filter(i => i.id !== item.id && (i.ai === item.ai || i.other === item.ai)).slice(0, 4)} />
+  if (storyId) return item ? <Story account={account} item={item} onOpen={open} onBack={back} onWho={onWho} more={[...items.filter(i => i.id !== item.id && guestsOf(i).some(k => guestsOf(item).includes(k))), ...items.filter(i => i.id !== item.id && !guestsOf(i).some(k => guestsOf(item).includes(k)))].slice(0, 4)} />
     : <div><button type="button" className="nw-back" onClick={back}><ArrowLeft size={17} aria-hidden="true" />All news</button><p className="muted">This story is no longer in the archive.</p></div>;
   const start = weeks.find(w => weekId(w) === week);
   if (start) return <Weekly account={account} start={start} all={weeks} onOpen={open} onWeek={w => go({ week: weekId(w) })} onBack={back} />;

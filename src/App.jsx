@@ -37,7 +37,7 @@ function ScrollToTop() {
     // Again once the new page has drawn, so the browser cannot keep the old position.
     const timer = setTimeout(top, 30);
     return () => clearTimeout(timer);
-  }, [pathname, type]);
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps -- only a new page goes to the top, not a new tab or story on the same page
   return null;
 }
 

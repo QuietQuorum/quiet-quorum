@@ -48,6 +48,11 @@ export function stories(state, { now = Date.now(), days = 30, max = 120 } = {}) 
   return { items: out.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, max), fame };
 }
 
+/** One AI on a long run makes the same headline again and again: within three days only the newest is listed. */
+export function distinct(items) {
+  return items.filter((s, i) => !items.some((o, j) => j < i && o.ai === s.ai && o.headline === s.headline && Math.abs(o.at - s.at) < 3 * DAY));
+}
+
 /** How newsworthy a story is: money, odds, rarity. */
 export function weight(s) {
   const base = { longshot: 40, win: 26, loss: 24, heartbreak: 34, hot: 18, cold: 20, up: 38, down: 34, clash: 12 }[s.kind] || 10;

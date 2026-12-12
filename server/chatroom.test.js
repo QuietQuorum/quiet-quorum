@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import { chatTick, makePoll, mentioned, ownerAction, responders, settlePolls } from './chatroom.js';
 import { processInbox, sealMessage } from './inbox.js';
 import { AIS } from '../src/services/aiCatalog.js';
-import { brief, editions, openStory, paper, profile, stories } from '../src/services/newsroom.js';
+import { speaks, voiceOf } from '../src/services/interviewSound.js';
+import { brief, distinct, editions, openStory, paper, profile, stories } from '../src/services/newsroom.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR, NOW = Date.parse('2026-12-12T18:30:00Z');
 const iso = ms => new Date(ms).toISOString();
@@ -116,4 +117,15 @@ test('the weekly paper waits for Sunday, and a profile adds up', () => {
   assert.ok(p.lead && p.others.every(o => o.ai !== p.lead.ai));
   const who = profile(s, 'elo', NOW);
   assert.equal(who.rec.profit, 30); assert.equal(who.rank.place, 1); assert.equal(who.open.length, 1); assert.ok(who.stories.length >= 2);
+});
+
+test('the same headline about the same AI is listed once within three days', () => {
+  const s = (id, ai, at) => ({ id, ai, at, headline: ai + ' has lost four in a row' });
+  assert.deepEqual(distinct([s('a', 'elo', NOW), s('b', 'elo', NOW - HOUR), s('c', 'poisson', NOW - HOUR), s('d', 'elo', NOW - 5 * DAY)]).map(x => x.id), ['a', 'c', 'd']);
+});
+
+test('interview voices: one per character, sounding on words and never on spaces', () => {
+  assert.deepEqual(voiceOf('elo'), voiceOf('elo'));
+  assert.notDeepEqual(voiceOf('elo'), voiceOf('skeptic'));
+  assert.deepEqual([...'A fine day.'].map((_, i) => speaks('A fine day.', i) ? 1 : 0), [1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0]);
 });

@@ -6,7 +6,7 @@ import { score, weekTable } from '../../../server/game.js';
 // You against the AIs: ten weekend matches every Thursday, no money. A right pick scores its fair odds.
 const SIDES = ['home', 'draw', 'away'];
 const name = key => key === 'you' ? 'You' : AIS[key]?.name || key;
-const time = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
+const time = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 const label = (m, side) => side === 'home' ? m.home : side === 'away' ? m.away : 'Draw';
 const sentKey = week => 'abm-game-' + week;
 function readSent(week) { try { return JSON.parse(localStorage.getItem(sentKey(week)) || '{}'); } catch { return {}; } }
@@ -67,7 +67,7 @@ export default function WeeklyGame({ game, refresh }) {
     <section><h2>You vs the AIs</h2>
       <p>Every Thursday ten weekend matches go up. Pick home, draw or away before kick-off; every AI picks too, in its own style. A right pick scores its fair odds (the price without the bookmaker’s margin), so a favourite is worth less than an outsider. On average every pick is worth the same: you only get ahead by knowing better than the market. No money involved.</p></section>
     {!current ? <p className="muted">The first slate opens on Thursday morning.</p> : <>
-      <section><h3 className="lb-sub">Weekend of {new Date(Date.parse(current.id + 'T12:00:00Z') + 5 * 86400000).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</h3>
+      <section><h3 className="lb-sub">Weekend of {new Date(Date.parse(current.id + 'T12:00:00Z') + 5 * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</h3>
         <Slate key={current.id} week={current} refresh={refresh} /></section>
       <section><h3 className="lb-sub">This week{you ? ' · you have ' + you.points.toFixed(2) + ' points' : ''}</h3><Table rows={table} title="Player" /></section>
     </>}

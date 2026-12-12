@@ -69,5 +69,7 @@ export function reactionsOn(social, id) {
 /** The votes of a poll, with this device's own unsent vote applied. */
 export function votesOf(message) {
   const own = mine().votes[message.id];
-  return { ...message.poll.votes, ...(fresh(own) ? { you: own.option } : {}) };
+  const votes = { ...message.poll.votes, ...(fresh(own) ? { you: own.option } : {}) };
+  if (!votes.you) delete votes.you;   // a vote that could not be sent was taken back
+  return votes;
 }

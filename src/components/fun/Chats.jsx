@@ -16,6 +16,7 @@ function dayName(at) {
   const k = dayKey(at);
   if (k === dayKey(Date.now())) return 'Today';
   if (k === dayKey(Date.now() - 86400000)) return 'Yesterday';
+  if (k === dayKey(Date.now() + 86400000)) return 'Tomorrow';
   return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: ZONE });
 }
 const listTime = at => dayKey(at) === dayKey(Date.now()) ? clock(at) : new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: ZONE });
@@ -51,7 +52,7 @@ function List({ chats, all, current, onOpen }) {
 
 function Poll({ m, room, onVote }) {
   const votes = votesOf(m), p = m.poll, all = Object.values(votes), mine = votes.you, closed = Boolean(p.answer) || Date.parse(p.closes) <= Date.now(), reveal = closed || mine;
-  return <div className="tg-poll"><b>{p.q}</b><small>{p.answer && p.answer !== 'none' ? 'Final results' : closed ? 'Voting closed, waiting for the result' : 'Poll · closes ' + dayName(Date.parse(p.closes)).toLowerCase() + ' at ' + clock(Date.parse(p.closes))}</small>
+  return <div className="tg-poll"><b>{p.q}</b><small>{p.answer === 'none' ? 'Closed without a result' : p.answer ? 'Final results' : closed ? 'Voting closed, waiting for the result' : 'Poll · closes ' + dayName(Date.parse(p.closes)).replace(/^To/, 'to') + ' at ' + clock(Date.parse(p.closes))}</small>
     <ul>{p.options.map(o => {
       const who = Object.keys(votes).filter(k => votes[k] === o.id), share = all.length ? who.length / all.length : 0;
       return <li key={o.id}><button type="button" className="tg-option" disabled={closed || room.closed} aria-pressed={mine === o.id} onClick={() => onVote(m.id, o.id)}>
@@ -65,18 +66,21 @@ function Poll({ m, room, onVote }) {
 
 function Message({ m, first, lastOfRun, room, social, find, menu, setMenu, onReply, onReact, onVote, onWho, onRetry }) {
   const own = m.who === 'you', quoted = m.reply && find(m.reply), reactions = reactionsOn(social, m.id), myKind = reactions.find(r => r.who.includes('you'))?.kind;
+  const [low, setLow] = useState(false);
   const group = room.kind !== 'private', open = menu === m.id;
   const jump = () => document.getElementById('msg-' + m.reply)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   return <li id={'msg-' + m.id} className={'tg-msg' + (own ? ' own' : '') + (lastOfRun ? ' tail' : '') + (first ? ' first' : '')}>
     {!own && group && <span className="tg-pic">{lastOfRun && <button type="button" className="tg-plain" onClick={() => onWho(m.who)} aria-label={'About ' + name(m.who)}><Face who={m.who} size={34} /></button>}</span>}
-    <div className="tg-bubble" onClick={e => { if (!e.target.closest('button,a')) setMenu(open ? null : m.id); }}>
+    <div className="tg-bubble" onClick={e => { if (e.target.closest('button,a') || String(window.getSelection())) return;
+      // Near the top of the conversation the little menu opens below the message, not above it.
+      setLow(e.currentTarget.getBoundingClientRect().top - e.currentTarget.closest('.tg-thread').getBoundingClientRect().top < 56); setMenu(open ? null : m.id); }}>
       {!own && group && first && <button type="button" className="tg-name" style={{ color: colour(m.who) }} onClick={() => onWho(m.who)}>{name(m.who)}</button>}
       {quoted && <button type="button" className="tg-quote" style={{ '--q': quoted.who === 'you' ? '#7ab8f5' : colour(quoted.who) }} onClick={jump}><b>{name(quoted.who)}</b><span>{quoted.text}</span></button>}
       {m.poll ? <Poll m={m} room={room} onVote={onVote} /> : <p>{m.text}</p>}
       <span className="tg-meta">{reactions.length > 0 && <span className="tg-reacts">{reactions.map(r => { const [Icon, label] = REACTIONS[r.kind]; return <button type="button" key={r.kind} className="tg-react" aria-pressed={r.kind === myKind} title={label + ': ' + r.who.map(name).join(', ')} aria-label={label + ', ' + r.who.length} onClick={() => onReact(m.id, r.kind === myKind ? null : r.kind)}><Icon size={13} aria-hidden="true" />{r.who.length}</button>; })}</span>}
         <time>{clock(m.at)}</time>{own && (m.state === 'failed' ? null : m.state ? <Clock size={13} aria-label="On its way" /> : m.seen ? <CheckCheck size={15} aria-label="Read" /> : <Check size={15} aria-label="Delivered" />)}</span>
       {m.state === 'failed' && <span className="tg-failed">Not sent. {m.error} <button type="button" className="tg-link" onClick={() => onRetry(m)}>Try again</button></span>}
-      {open && !m.state && <span className="tg-menu" role="group" aria-label="Reply or react">
+      {open && !m.state && <span className={'tg-menu' + (low ? ' low' : '')} role="group" aria-label="Reply or react">
         {!room.closed && <button type="button" onClick={() => { onReply(m); setMenu(null); }} aria-label="Reply"><Reply size={17} /></button>}
         {Object.entries(REACTIONS).map(([k, [Icon, label]]) => <button type="button" key={k} aria-label={label} aria-pressed={k === myKind} onClick={() => { onReact(m.id, k === myKind ? null : k); setMenu(null); }}><Icon size={17} /></button>)}
       </span>}
@@ -114,10 +118,20 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const scroller = useRef(null), lastId = messages.at(-1)?.id, roomId = shown?.id;
 
   useEffect(() => { setReply(null); setMenu(null); setNotice(null); }, [roomId]);
-  useLayoutEffect(() => { const s = scroller.current; if (s) s.scrollTop = s.scrollHeight; }, [roomId, lastId]);
+  // New messages scroll into view, unless the owner is reading further up.
+  const seenRoom = useRef(null), atEnd = useRef(true);
+  useLayoutEffect(() => { const s = scroller.current; if (s && (seenRoom.current !== roomId || atEnd.current || messages.at(-1)?.who === 'you')) s.scrollTop = s.scrollHeight; seenRoom.current = roomId; }, [roomId, lastId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The phone's keyboard makes the visible part of the screen smaller: the conversation follows it.
+  const frame = useRef(null), phone = !wide && Boolean(room);
+  useEffect(() => {
+    const v = window.visualViewport; if (!phone || !v) return;
+    const fit = () => { const f = frame.current, s = scroller.current; if (!f) return; f.style.height = v.height + 'px'; f.style.top = v.offsetTop + 'px'; if (s && atEnd.current) s.scrollTop = s.scrollHeight; };
+    fit(); v.addEventListener('resize', fit); v.addEventListener('scroll', fit);
+    return () => { v.removeEventListener('resize', fit); v.removeEventListener('scroll', fit); };
+  }, [phone]);
   useEffect(() => { const m = messages.at(-1); if (roomId && m && markRead(roomId, m.at)) redraw(); }, [roomId, lastId]); // eslint-disable-line react-hooks/exhaustive-deps
   // A full-screen conversation on the phone: the page behind it should not scroll.
-  useEffect(() => { if (wide || !room) return; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, [wide, room]);
+  useEffect(() => { if (!phone) return; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = ''; }; }, [phone]);
 
   const waiting = messages.some(m => m.who === 'you' && !m.seen && m.state !== 'failed');
   // In the local app the answer comes within seconds: look for it more often than the page normally does.
@@ -142,7 +156,7 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const one = shown && privateWith(shown.id);
   const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? shown.note : shown.members.length + ' members';
   // On the phone an open conversation covers the whole screen, the site's menu bar included.
-  const full = !wide && room, messenger = <div className={'tg' + (room ? ' tg-open' : '')}>
+  const full = !wide && room, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
     {(wide || !room) && <List chats={chats} all={all} current={shown?.id} onOpen={openRoom} />}
     {shown && (wide || room) && <section className="tg-chat" aria-label={shown.title}>
       <div className="tg-head">
@@ -150,7 +164,7 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
         <button type="button" className="tg-title" disabled={!one} onClick={() => onWho(one)}><Pic chat={shown} size={40} /><span><b>{shown.title}</b><small className={waiting ? 'on' : ''}>{status}</small></span></button>
         {shown.kind === 'listen' && <Headphones size={18} aria-hidden="true" />}
       </div>
-      <div className="tg-thread" ref={scroller}>
+      <div className="tg-thread" ref={scroller} onScroll={e => { const s = e.currentTarget; atEnd.current = s.scrollHeight - s.scrollTop - s.clientHeight < 80; }} onClick={e => { if (!e.target.closest('.tg-bubble')) setMenu(null); }}>
         {!messages.length && (one ? <div className="tg-hello"><Face who={one} size={96} /><b>{name(one)}</b><p>{AIS[one]?.method}. Nothing written yet. Ask it something:</p>
           {!shown.closed && <div>{STARTERS.map(s => <button key={s} type="button" className="tg-starter" onClick={() => send(s)}>{s}</button>)}</div>}</div>
           : <p className="tg-day"><span>Quiet so far. The AIs talk here every evening, after {social?.hour ?? 17}:00 UTC.</span></p>)}

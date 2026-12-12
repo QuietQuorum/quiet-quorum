@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
+import { Pause, Play, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { AIS } from '../../services/aiCatalog';
+import { createSound, isMuted, saveMuted } from '../../services/interviewSound';
 import { look, person } from '../../services/portrait';
 
 // A post-match interview, drawn live: the character in front of a sponsor wall with microphones,
-// the reporter's question and the answer appearing as captions. No video file.
+// the reporter's question and the answer appearing as captions, with live-made sound. No video file.
 const W = 1280, H = 720;
 const name = key => AIS[key]?.name || key;
 const SPEED = 44;                                             // letters a second
 const askFor = q => 1.1 + q.length / 60;                       // how long a question stands alone
 const lengthOf = x => askFor(x.q) + x.a.length / SPEED + 2.2;  // the whole exchange
 
+const flashEvery = good => good ? 1.7 : 4.3;
 const rr = (ctx, x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 
 /** The wall behind the guest, drawn once per colour and mood. */
@@ -76,18 +78,41 @@ function scene(ctx, back, guests, t, said, mood, good) {
     guest(ctx, key, t, { speaking: Boolean(said?.talking && said.who === key), mood: said?.who === key ? mood : undefined }, two ? W / 2 + (i ? 250 : -250) : W / 2, two ? 300 : 290, two ? 2.9 : 3.5, !focus);
   });
   // Camera flashes: more of them after a win.
-  const every = good ? 1.7 : 4.3, k = t % every, n = Math.floor(t / every);
+  const every = flashEvery(good), k = t % every, n = Math.floor(t / every);
   if (k < 0.16 && t > 0.4) { const fx = (n * 397) % W, f = ctx.createRadialGradient(fx, 40, 10, fx, 40, 620); f.addColorStop(0, `rgba(255,255,255,${0.34 * (1 - k / 0.16)})`); f.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = f; ctx.fillRect(0, 0, W, H); }
   microphones(ctx, t, look(guests[0]).tint);
   const low = ctx.createLinearGradient(0, 430, 0, H); low.addColorStop(0, 'rgba(8,9,11,0)'); low.addColorStop(1, 'rgba(8,9,11,.92)');
   ctx.fillStyle = low; ctx.fillRect(0, 430, W, H - 430);
 }
 
+/** The sounds due since the last picture: the reporter, the answer, the cameras. */
+function noises(sound, s, x, said, good, still) {
+  if (!sound) return;
+  const asking = Math.min(x.q.length, Math.floor((s.at - 0.25) * 60));
+  // Only the newest few letters: after a pause in drawing the missed ones are skipped, not played at once.
+  for (let k = Math.max(s.asked || 0, asking - 4); k < asking; k++) sound.say('press', x.q, k);
+  for (let k = Math.max(s.heard || 0, said - 4); k < said; k++) sound.say(x.who, x.a, k);
+  s.asked = Math.max(s.asked || 0, asking); s.heard = said;
+  const flash = Math.floor(s.total / flashEvery(good));
+  if (!still && s.flash !== undefined && flash !== s.flash) sound.shutter();
+  s.flash = flash;
+}
+
 export default function Interview({ story }) {
   const { qa, guests, good } = story, canvas = useRef(null), clock = useRef({ at: 0, total: 0 });
+  const sound = useRef(null), [muted, setMuted] = useState(isMuted);
+  // With "reduce motion" the picture stands still and answers appear whole, but it plays all the same.
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const [i, setI] = useState(0), [playing, setPlaying] = useState(false), [letters, setLetters] = useState(0), [asked, setAsked] = useState(false), [started, setStarted] = useState(false);
+  const [i, setI] = useState(0), [playing, setPlaying] = useState(false), [letters, setLetters] = useState(0), [started, setStarted] = useState(false);
   const x = qa[i], done = started && !playing && i === qa.length - 1 && letters >= x.a.length;
+
+  useEffect(() => () => { sound.current?.close(); sound.current = null; }, []);
+  // The room goes quiet a moment after the end, so the applause can finish.
+  useEffect(() => {
+    if (playing) { sound.current?.resume(); return; }
+    const t = setTimeout(() => sound.current?.pause(), done ? 3800 : 0);
+    return () => clearTimeout(t);
+  }, [playing, done]);
 
   useEffect(() => {
     const c = canvas.current, ctx = c.getContext('2d');
@@ -100,35 +125,42 @@ export default function Interview({ story }) {
       cancelAnimationFrame(frame); clearTimeout(timer);
       const now = performance.now(), s = clock.current, dt = Math.min(1, (now - last) / 1000); last = now; s.total += dt;
       if (playing) s.at += dt;
-      const ask = askFor(x.q), n = !started ? 0 : still ? x.a.length : Math.max(0, Math.min(x.a.length, Math.floor((s.at - ask) * SPEED)));
-      setAsked(started); setLetters(n);
-      const answering = started && (still || s.at >= ask);
-      scene(ctx, back, guests, still ? 0.9 : s.total, answering ? { who: x.who, talking: playing && n < x.a.length } : started ? { who: x.who } : null, answering ? x.mood : undefined, good);
-      if (playing && s.at >= lengthOf(x)) { if (i < qa.length - 1) { s.at = 0; setI(i + 1); } else setPlaying(false); return; }
-      if (!still && !document.hidden) next();
+      const ask = askFor(x.q), said = !started ? 0 : Math.max(0, Math.min(x.a.length, Math.floor((s.at - ask) * SPEED)));
+      setLetters(still && said ? x.a.length : said);
+      const answering = started && s.at >= ask;
+      if (playing) noises(sound.current, s, x, said, good, still);
+      scene(ctx, back, guests, still ? 0.9 : s.total, answering ? { who: x.who, talking: playing && said < x.a.length } : started ? { who: x.who } : null, answering ? x.mood : undefined, good);
+      if (playing && s.at >= lengthOf(x)) { if (i < qa.length - 1) { Object.assign(s, { at: 0, heard: 0, asked: 0 }); setI(i + 1); } else { setPlaying(false); if (good) sound.current?.applause(); } return; }
+      if ((playing || !still) && !document.hidden) next();
     };
-    const wake = () => { if (!document.hidden) { last = performance.now(); next(); } };
+    const wake = () => { if (document.hidden) { sound.current?.pause(); return; } if (playing) sound.current?.resume(); last = performance.now(); next(); };
     document.addEventListener('visibilitychange', wake);
     next();
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); document.removeEventListener('visibilitychange', wake); };
   }, [playing, started, i, x, qa.length, guests, good, still]);
 
-  const go = to => { clock.current.at = 0; setStarted(true); setI(to); if (still) setPlaying(false); };
-  const play = () => { if (done) { clock.current.at = 0; setI(0); } setStarted(true); if (!still) setPlaying(p => done ? true : !p); };
+  // Browsers allow sound only after a tap, so it is made on the first one.
+  const begin = () => { if (!sound.current) { sound.current = createSound(muted); sound.current?.sting(good); } setStarted(true); };
+  const rewind = () => Object.assign(clock.current, { at: 0, heard: 0, asked: 0 });
+  const go = to => { begin(); rewind(); setI(to); setPlaying(true); };
+  const play = () => { begin(); if (done) { rewind(); setI(0); } setPlaying(p => done ? true : !p); };
+  const mute = () => { const on = !muted; setMuted(on); saveMuted(on); sound.current?.mute(on); };
   return <section className="iv" aria-label={'Interview with ' + guests.map(name).join(' and ')}>
     <div className="iv-screen">
       <canvas ref={canvas} aria-hidden="true" />
+      {started && <button type="button" className="iv-tap" onClick={play} tabIndex={-1} aria-hidden="true" />}
       {!started && <button type="button" className="iv-start" onClick={play}><Play size={22} aria-hidden="true" />Play the interview</button>}
       {started && <div className="iv-caption">
-        <p className="iv-q"><span>Press</span>{asked && x.q}</p>
+        <p className="iv-q"><span>Press</span>{x.q}</p>
         <p className="iv-a"><b>{name(x.who)}</b>{x.a.slice(0, letters)}<i aria-hidden="true">{x.a.slice(letters)}</i></p>
       </div>}
       {!started && <div className="iv-third"><b>{guests.map(name).join(' and ')}</b><span>{guests.length > 1 ? 'After the clash' : AIS[guests[0]]?.method}</span></div>}
     </div>
     <div className="iv-controls">
-      {!still && <button type="button" onClick={play} aria-label={done ? 'Play again' : playing ? 'Pause' : 'Play'}>{done ? <RotateCcw size={18} /> : playing ? <Pause size={18} /> : <Play size={18} />}</button>}
+      <button type="button" onClick={play} aria-label={done ? 'Play again' : playing ? 'Pause' : 'Play'}>{done ? <RotateCcw size={18} /> : playing ? <Pause size={18} /> : <Play size={18} />}</button>
       <button type="button" disabled={i === 0} onClick={() => go(i - 1)} aria-label="Previous question"><SkipBack size={18} /></button>
       <button type="button" disabled={i === qa.length - 1} onClick={() => go(i + 1)} aria-label="Next question"><SkipForward size={18} /></button>
+      <button type="button" onClick={mute} aria-pressed={muted} aria-label={muted ? 'Turn the sound on' : 'Turn the sound off'}>{muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
       <span>Question {i + 1} of {qa.length}</span>
     </div>
   </section>;

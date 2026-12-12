@@ -119,7 +119,7 @@ export function describe(g) {
 export function registerNewborns(born = []) {
   for (const b of born) {
     AIS[b.key] = { name: b.name, short: b.short, newborn: true, noSim: true, noCouncil: true, voiceOf: b.voiceOf, genome: b.genome,
-      method: 'Born ' + new Date(b.bornAt).toISOString().slice(0, 10) + ' from ' + b.parents.map(p => AIS[p.key]?.name || p.key).join(', '),
+      method: 'Born ' + new Date(b.bornAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' }) + ' from ' + b.parents.map(p => AIS[p.key]?.name || p.key).join(', '),
       description: describe(b.genome) + ' Bred from the AIs that won that month: ' + Object.entries(b.from).map(([gene, key]) => GENES[gene].label + ' from ' + (AIS[key]?.name || key)).join(', ') + '. Generation ' + b.generation + '.' };
   }
   const keys = born.filter(b => !b.retired).map(b => b.key);

@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { AIS, AI_GROUPS } from '../../services/aiCatalog';
 import { ticketProfit } from '../../services/aiStats';
-import { DESK, profile } from '../../services/newsroom';
-import { feeling, moodWord } from '../../../server/social.js';
+import { DESK, distinct, profile } from '../../services/newsroom';
+import { feels, moodWord } from '../../../server/social.js';
 import Face from './Face';
 
 // One character: who it is, how it is doing, whom it likes, its best and worst nights, its bets and its press.
@@ -18,8 +18,9 @@ const Moment = ({ label, t }) => t && <Link className="pf-moment" to={'/ticket/'
 
 export default function Profile({ account, who, onBack, onWho, onChat, onStory }) {
   const p = useMemo(() => profile(account, who), [account, who]);
+  const news = distinct(p.stories);
   const ai = AIS[who], family = AI_GROUPS.find(g => g.ais.includes(who)), born = account.nursery?.born?.find(b => b.key === who);
-  const People = ({ title, rows, none }) => <section><h3>{title}</h3>{rows.length ? <ul className="pf-people">{rows.map(r => <li key={r.key}><button type="button" onClick={() => onWho(r.key)}><Face who={r.key} size={40} /><span><b>{name(r.key)}</b><small>{name(who)} {feeling(r.to)} it{r.from ? '; it ' + feeling(r.from) + ' ' + name(who) : ''}.</small></span></button></li>)}</ul> : <p className="muted">{none}</p>}</section>;
+  const People = ({ title, rows, none }) => <section><h3>{title}</h3>{rows.length ? <ul className="pf-people">{rows.map(r => <li key={r.key}><button type="button" onClick={() => onWho(r.key)}><Face who={r.key} size={40} /><span><b>{name(r.key)}</b><small>{name(who)} {feels(r.to)} it{r.from ? (feels(r.from) === feels(r.to) ? ', and it is mutual' : '; it ' + feels(r.from) + ' ' + name(who)) : ''}.</small></span></button></li>)}</ul> : <p className="muted">{none}</p>}</section>;
   return <article className="pf">
     <button type="button" className="nw-back" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" />Back</button>
     <div className="pf-top"><Face who={who} size={148} mood={p.mood >= 1 ? 'happy' : p.mood <= -2 ? 'sheepish' : undefined} />
@@ -39,7 +40,7 @@ export default function Profile({ account, who, onBack, onWho, onChat, onStory }
       <section><h3>Open bets</h3>{p.open.length ? <ul className="pf-bets">{p.open.slice(0, 6).map(t => <li key={t.id}><Link to={'/ticket/' + t.id}><b>{t.selections.slice(0, 2).map(s => s.selection).join(', ')}{t.selections.length > 2 ? ' +' + (t.selections.length - 2) : ''}</b><span>{day(t.matchDate)} · {t.stake.toFixed(2)} RON at {Number(t.totalOdds).toFixed(2)}</span></Link></li>)}</ul> : <p className="muted">Nothing open.</p>}</section>
       <People title="Friends" rows={p.friends} none="No close friends yet." />
       <People title="Rivals" rows={p.rivals} none="No rivals yet. Give it time." />
-      <section className="pf-wide"><h3>In the news</h3>{p.stories.length ? <ul className="pf-news">{p.stories.slice(0, 12).map(s => <li key={s.id}><button type="button" onClick={() => onStory(s.id)}><small>{DESK[s.kind]} · {day(s.at)}</small><b>{s.headline}</b></button></li>)}</ul> : <p className="muted">It has kept out of the papers so far.</p>}</section>
+      <section className="pf-wide"><h3>In the news</h3>{news.length ? <ul className="pf-news">{news.slice(0, 12).map(s => <li key={s.id}><button type="button" onClick={() => onStory(s.id)}><small>{DESK[s.kind]} · {day(s.at)}</small><b>{s.headline}</b></button></li>)}</ul> : <p className="muted">It has kept out of the papers so far.</p>}</section>
     </div>
   </article>;
 }

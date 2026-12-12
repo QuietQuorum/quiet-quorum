@@ -36,6 +36,10 @@ function nudge(social, a, b, by) {
 export function feeling(v) {
   return v >= 6 ? 'close friends' : v >= 3 ? 'respects' : v >= 1 ? 'friendly' : v > -1 ? 'neutral' : v > -3 ? 'wary of' : v > -6 ? 'dislikes' : 'cannot stand';
 }
+/** The same as a verb, for a sentence: "Elo ratings is wary of ...". */
+export function feels(v) {
+  return { 'close friends': 'is close friends with', friendly: 'is friendly with', neutral: 'has no strong feelings about', 'wary of': 'is wary of' }[feeling(v)] || feeling(v);
+}
 export function moodWord(v) {
   return v >= 3 ? 'flying' : v >= 1 ? 'in good spirits' : v > -1 ? 'calm' : v > -3 ? 'low' : 'gutted';
 }

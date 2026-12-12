@@ -23,7 +23,7 @@ export default function Awards({ account }) {
   const next = () => { setOpen(false); setAt(i => Math.min(i + 1, list.length - 1)); };
   return <div className="awards">
     <section><h2>{frozen ? 'Awards night' : 'The rehearsal'}</h2>
-      <p>{frozen ? 'The end-of-test awards, frozen on ' + new Date(frozen.at).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) + ' on the 30-day test season.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
+      <p>{frozen ? 'The end-of-test awards, frozen on ' + new Date(frozen.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) + ' on the 30-day test season.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
         : 'The real ceremony is on 19 December, when the test ends. Until then this is a rehearsal on the results so far: the envelopes can still change.'}
 </p>
       {film ? <CeremonyPlayer film={film} onClose={() => setWatch(false)} />

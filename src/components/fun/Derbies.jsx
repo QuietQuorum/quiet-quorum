@@ -9,7 +9,7 @@ const clock = ms => {
   const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60;
   return 'Kicks off in ' + (h >= 24 ? Math.floor(h / 24) + ' d ' + (h % 24) + ' h' : h ? h + ' h ' + m + ' min' : m + ' min');
 };
-const time = ms => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
+const time = ms => new Date(ms).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 
 export default function Derbies({ tickets, relations }) {
   const [now, setNow] = useState(() => Date.now());
