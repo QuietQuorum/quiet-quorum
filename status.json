@@ -1,0 +1,125 @@
+{
+ "lastPass": "2026-12-12T15:14:45.705Z",
+ "fixtures": 293,
+ "models": "ready",
+ "notifications": true,
+ "council": true,
+ "test": {
+  "id": "month-1",
+  "days": 30,
+  "start": 1795089492810,
+  "end": 1797681492810,
+  "lastWeekly": 1796905553065,
+  "finished": false
+ },
+ "feedError": null,
+ "ais": {
+  "favorites": {
+   "open": 5,
+   "settled": 61,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "price": {
+   "open": 4,
+   "settled": 19,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "slips": {
+   "open": 0,
+   "settled": 24,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "elo": {
+   "open": 16,
+   "settled": 233,
+   "placedLast24h": 7,
+   "enabled": true
+  },
+  "poisson": {
+   "open": 29,
+   "settled": 276,
+   "placedLast24h": 14,
+   "enabled": true
+  },
+  "manual": {
+   "open": 0,
+   "settled": 66,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "favSingles": {
+   "open": 5,
+   "settled": 82,
+   "placedLast24h": 4,
+   "enabled": true
+  },
+  "sharpSingles": {
+   "open": 18,
+   "settled": 74,
+   "placedLast24h": 3,
+   "enabled": true
+  },
+  "slipsScaled": {
+   "open": 6,
+   "settled": 54,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "reborn": {
+   "open": 2,
+   "settled": 5,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rebornScaled": {
+   "open": 2,
+   "settled": 4,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rebornPlus": {
+   "open": 2,
+   "settled": 6,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "skeptic": {
+   "open": 11,
+   "settled": 30,
+   "placedLast24h": 4,
+   "enabled": true
+  },
+  "unhinged": {
+   "open": 3,
+   "settled": 8,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "tester": {
+   "open": 0,
+   "settled": 2,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rationmeal": {
+   "open": 0,
+   "settled": 0,
+   "placedLast24h": 0,
+   "enabled": true
+  }
+ },
+ "daily": {
+  "chairReady": true,
+  "lastSitting": "2026-12-12",
+  "discussed": 18,
+  "shortlisted": 10,
+  "byGroq": 10,
+  "questions": 11,
+  "questionsDay": "2026-12-12",
+  "tokens": 11898,
+  "chairError": false
+ }
+}
