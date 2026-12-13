@@ -1398,4 +1398,37 @@ main:has(> .fun-chat) {padding-bottom:0}
   .tg.tg-open {position:fixed;isolation:isolate;box-shadow:none}
   .desk.fun-chat > .tg-about {font-size:.7rem;text-align:left;padding-inline:.4rem}
 }
-@media (min-width:861px) and (max-width:1339px) {.desk.fun.fun-chat > .council-tabs {flex-wrap:wrap}}
+@media (min-width:861px) and (max-width:1419px) {.desk.fun.fun-chat > .council-tabs {flex-wrap:wrap}}
+
+/* ---- Syndicates: friends who bet together ---- */
+.syn-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:1.2rem;margin-top:1.2rem}
+.syn {background:var(--surface);border-radius:1rem;padding:1.3rem 1.4rem;display:flex;flex-direction:column;gap:1rem;min-width:0}
+.desk .syn > header {display:flex;align-items:center;justify-content:flex-start;gap:.9rem;margin:0;padding:0;border:0}
+.desk .syn > header > div {max-width:none;margin:0}
+.syn-open small, .syn-ended small {color:var(--muted)}
+.syn-faces {display:flex;flex:none}
+.syn-faces button + button {margin-left:-.8rem}
+.desk.fun .syn-faces button {all:unset;cursor:pointer;border-radius:50%;box-shadow:0 0 0 3px var(--surface)}
+.desk.fun .syn-faces button:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+.syn-faces .face {display:block}
+.desk .syn h3 {margin:0;font-size:1.4rem;line-height:1.2}
+.syn > header small, .syn-legs small, .syn-past small {color:var(--muted);font-size:.82rem}
+.syn dl {display:flex;flex-wrap:wrap;gap:.6rem 1.8rem;margin:0}
+.syn dt {color:var(--muted);font-size:.8rem}
+.syn dd {margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.syn-open {border-top:1px solid var(--line);padding-top:.9rem}
+.syn-open > b, .syn-past summary {font-weight:600;font-size:.92rem}
+.syn-legs, .syn-past ul, .syn-next, .syn-ended {list-style:none;margin:0;padding:0}
+.syn-legs li {display:grid;grid-template-columns:2rem minmax(0,1fr) auto;gap:.7rem;align-items:center;padding:.5rem 0}
+.syn-legs li > span:nth-child(2) {display:grid}
+.syn-legs b {font-weight:600}
+.syn-past summary {cursor:pointer}
+.syn-past li, .syn-ended li {display:flex;justify-content:space-between;gap:1rem;padding:.5rem 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.syn-past li > span:first-child, .syn-ended li > span:first-child {display:grid;min-width:0}
+.syn-past li > :last-child, .syn-ended li > :last-child {flex:none;font-weight:600}
+.syn-past ul {margin-top:.5rem}
+.desk.fun .syn-chat {align-self:flex-start;margin:auto 0 0}
+.syn-next li {display:flex;align-items:center;gap:.7rem;padding:.5rem 0}
+.syn-next .syn-faces .face + .face {margin-left:-.6rem}
+.syn-ended {max-width:46rem}
+.tg-closed {background:rgba(23,33,43,.92)}

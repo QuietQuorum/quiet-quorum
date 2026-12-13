@@ -92,6 +92,8 @@ export function ownerAction(state, { id, at = Date.now(), type, room, text, repl
 export function textOf(social, id) {
   const live = social.live?.find(m => m.id === id);
   if (live) return { who: live.who, text: live.text };
+  const joint = social.syndicates?.list.flatMap(s => s.log).find(m => m.id === id);   // a syndicate's own chat
+  if (joint) return { who: joint.who, text: joint.text };
   const [chat, i] = String(id || '').split('#');
   const line = social.chats?.find(c => c.id === chat)?.lines[Number(i)];
   return line && i !== undefined ? { who: line.who, text: line.text } : null;

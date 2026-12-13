@@ -154,7 +154,7 @@ export default function Interview({ story }) {
         <p className="iv-q"><span>Press</span>{x.q}</p>
         <p className="iv-a"><b>{name(x.who)}</b>{x.a.slice(0, letters)}<i aria-hidden="true">{x.a.slice(letters)}</i></p>
       </div>}
-      {!started && <div className="iv-third"><b>{guests.map(name).join(' and ')}</b><span>{guests.length > 1 ? 'After the clash' : AIS[guests[0]]?.method}</span></div>}
+      {!started && <div className="iv-third"><b>{guests.map(name).join(' and ')}</b><span>{guests.length > 1 ? ({ pact: 'A new partnership', joint: 'After the win', split: 'After the break-up' }[story.kind] || 'After the clash') : AIS[guests[0]]?.method}</span></div>}
     </div>
     <div className="iv-controls">
       <button type="button" onClick={play} aria-label={done ? 'Play again' : playing ? 'Pause' : 'Play'}>{done ? <RotateCcw size={18} /> : playing ? <Pause size={18} /> : <Play size={18} />}</button>

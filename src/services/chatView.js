@@ -19,6 +19,7 @@ export function timelines(social, now = Date.now()) {
   const rooms = new Map(), put = (room, m) => { if (!rooms.has(room)) rooms.set(room, []); rooms.get(room).push(m); };
   for (const c of social?.chats || []) c.lines.forEach((l, i) => put(c.room, { id: c.id + '#' + i, who: l.who, text: l.text, at: lineTime(c, i), by: c.by }));
   for (const m of social?.live || []) put(m.room, { ...m, at: Date.parse(m.at) });
+  for (const s of social?.syndicates || []) for (const m of s.log) put('syn-' + s.id, { ...m, at: Date.parse(m.at) });
   const known = new Set((social?.live || []).map(m => m.id));
   for (const m of load(KEYS.out, [])) if (!known.has('you:' + m.id) && m.at > now - 2 * DAY) put(m.room, { id: 'you:' + m.id, who: 'you', text: m.text, reply: m.reply, at: m.at, state: m.failed ? 'failed' : now - m.at > DAY / 12 ? 'late' : 'sending', error: m.failed });
   for (const l of rooms.values()) l.sort((a, b) => a.at - b.at);
@@ -32,9 +33,11 @@ export function chatList(social, ais, born = []) {
   const groups = open.map(r => ({ ...r, kind: 'room', last: last(r.id) }));
   const people = Object.keys(AIS).filter(k => ais?.[k] && (!retired.has(k) || all.has('you-' + k)))
     .map(k => ({ id: 'you-' + k, kind: 'private', who: k, title: name(k), note: AIS[k].method, members: [k], closed: retired.has(k), last: last('you-' + k) })).sort(byLast);
+  const joint = (social?.syndicates || []).map(s => ({ id: 'syn-' + s.id, kind: 'syndicate', title: s.name, members: s.members, closed: true, pot: s.pot, ended: s.status === 'ended', last: last('syn-' + s.id),
+    note: s.status === 'ended' ? 'This syndicate has split up.' : 'Their own chat. You are only listening.' })).sort((a, b) => a.ended - b.ended || byLast(a, b));
   const seen = new Map();
   for (const c of social?.chats || []) if (!open.some(r => r.id === c.room) && !seen.has(c.room)) seen.set(c.room, { id: c.room, kind: 'listen', title: c.title, note: c.dm ? 'Their private chat. You are only listening.' : 'This room has closed.', members: [...new Set(c.lines.map(l => l.who))], closed: true, last: last(c.room) });
-  return [...groups, ...people, ...[...seen.values()].sort(byLast)];
+  return [...groups, ...joint, ...people, ...[...seen.values()].sort(byLast)];
 }
 
 /** A group's small statistic: messages per day (last 14), this week, reactions, and each member's share, the most active first. */

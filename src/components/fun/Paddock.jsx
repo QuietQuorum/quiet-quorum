@@ -17,7 +17,7 @@ const tone = v => v > 0 ? 'status-won' : v < 0 ? 'status-lost' : '';
 const when = at => new Date(at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: ZONE });
 const short = at => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: ZONE });
 const range = p => { const f = (t, o) => new Date(t).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' }); return f(p.start, { day: 'numeric', month: 'long' }) + ' to ' + f(p.end - DAY, { day: 'numeric', month: 'long', year: 'numeric' }); };
-const guestsOf = s => s.kind === 'clash' ? s.sides.map(x => x.key) : [s.ai];
+const guestsOf = s => s.members || (s.kind === 'clash' ? s.sides.map(x => x.key) : [s.ai]);
 
 function Teaser({ s, onOpen, size = 'row' }) {
   const guests = guestsOf(s), quote = s.press?.qa?.[0] ? { name: name(s.ai), text: s.press.qa[0].a } : s.quotes?.at(-1);

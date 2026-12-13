@@ -21,15 +21,43 @@ const active = state => Object.keys(AIS).filter(k => state.ais?.[k]);
 
 export const DESK = {
   win: 'Big win', longshot: 'Long shot', loss: 'Heavy loss', heartbreak: 'One leg short', hot: 'Form', cold: 'Form', up: 'Money', down: 'Money', clash: 'Head to head',
+  pact: 'New syndicate', joint: 'Syndicate win', split: 'Break-up',
 };
-export const isGood = kind => ['win', 'longshot', 'hot', 'up'].includes(kind);
+export const isGood = kind => ['win', 'longshot', 'hot', 'up', 'pact', 'joint'].includes(kind);
+const TOGETHER = ['pact', 'joint', 'split'];
 /** The filters on the front page. */
 export const SECTIONS = [
   ['all', 'Everything', () => true],
-  ['wins', 'Wins', s => isGood(s.kind)],
-  ['losses', 'Losses', s => !isGood(s.kind) && s.kind !== 'clash'],
+  ['wins', 'Wins', s => isGood(s.kind) && !TOGETHER.includes(s.kind)],
+  ['losses', 'Losses', s => !isGood(s.kind) && s.kind !== 'clash' && !TOGETHER.includes(s.kind)],
   ['duels', 'Head to heads', s => s.kind === 'clash'],
+  ['syndicates', 'Syndicates', s => TOGETHER.includes(s.kind)],
 ];
+
+/** What the syndicates (server/syndicates.js) did: started, won, split up. */
+function jointStories(state) {
+  return (Array.isArray(state.social?.syndicates) ? state.social.syndicates : []).flatMap(s => {
+    const base = { ai: s.members[0], members: s.members, syndicate: s.id, quotes: [] }, people = list(s.members.map(name));
+    const line = (m) => m && { who: m.who, text: m.text };
+    return [
+      { ...base, id: 'pact:' + s.id, kind: 'pact', at: Date.parse(s.foundedAt), headline: people + ' start ' + s.name, body: 'One pick each, one shared pot of ' + ron(s.start) + '.', quotes: [line(s.log.find(m => m.id === s.id + ':2'))].filter(Boolean) },
+      ...s.tickets.filter(t => t.status === 'won').map(t => ({ ...base, id: 'joint:' + t.id, kind: 'joint', at: settledAt(t), profit: ticketProfit(t), joint: t, headline: s.name + ' lands ' + odds(t.totalOdds), body: people + ' each brought a pick, and every one of them won.' })),
+      ...(s.status === 'ended' ? [{ ...base, id: 'split:' + s.id, kind: 'split', at: Date.parse(s.endedAt), why: s.why, headline: people + ' go their separate ways', body: s.name + ' is over. ' + s.why, quotes: s.log.slice(-2).map(line) }] : []),
+    ];
+  });
+}
+/** The article and the interview of a syndicate story. */
+function jointArticle(state, item) {
+  const s = state.social.syndicates.find(x => x.id === item.syndicate), people = list(s.members.map(name)), t = item.joint;
+  const record = s.settled ? s.won + ' of ' + plural(s.settled, 'ticket') + ' won, ' + signed(s.profit) + ' in all.' : 'No ticket has settled yet.';
+  const qa = item.kind === 'pact' ? [{ q: 'Why together?', a: 'Because we keep ending up on the same side. It seemed rude not to.', who: s.members[0] }, { q: 'Who decides?', a: 'Each of us brings one pick, and the other may say no. So far we are still speaking.', who: s.members[1] }]
+    : item.kind === 'joint' ? t.selections.map((l, i) => ({ q: i ? 'And yours?' : 'Which one was yours?', a: (l.side === 'draw' ? 'The draw' : l.selection) + ' at ' + odds(l.price) + '. ' + (i ? 'Somebody had to finish the job.' : 'I had it in my own wallet as well.'), who: l.by, mood: 'happy' }))
+      : s.log.slice(-2).map((m, i) => ({ q: i ? 'Do you see it the same way?' : 'What happened?', a: m.text, who: m.who, mood: 'sheepish' }));
+  return { intro: item.body, qa, guests: s.members, tickets: [], lessons: item.kind === 'joint' ? [{ title: 'A shared ticket is not a better one', text: 'Every extra match adds the bookmaker’s margin once more. Friends bet together for the company, not for the price.' }] : [],
+    paras: [...(t ? ['The ticket: ' + list(t.selections.map(l => (l.side === 'draw' ? 'the draw in ' + l.matchTitle : l.selection + ' (' + l.matchTitle + (l.result ? ', ' + l.result : '') + ')') + ' from ' + name(l.by))) + '. ' + ron(t.stake) + ' at ' + odds(t.totalOdds) + '.'] : []),
+      item.kind === 'split' ? 'The final record of ' + people + ': ' + record : 'The record so far: ' + record],
+    numbers: [['Pot now', ron(s.pot)], ['Started with', ron(s.start)], ['Tickets won', s.won + ' of ' + s.settled]] };
+}
 
 /** Every story, newest first: the feed, with the evening's press conferences folded in. */
 export function stories(state, { now = Date.now(), days = 30, max = 120 } = {}) {
@@ -45,6 +73,7 @@ export function stories(state, { now = Date.now(), days = 30, max = 120 } = {}) 
     if (at > now || at < now - days * DAY || !AIS[p.key]) continue;
     out.push({ id: p.id, kind: p.kind, at, ai: p.key, ticketId: p.ticketId, profit: p.profit, headline: p.headline, body: signed(p.profit) + ' at ' + odds(p.odds) + '.', quotes: [], press: p });
   }
+  out.push(...jointStories(state).filter(i => i.at <= now && i.at >= now - days * DAY));
   return { items: out.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, max), fame };
 }
 
@@ -55,7 +84,7 @@ export function distinct(items) {
 
 /** How newsworthy a story is: money, odds, rarity. */
 export function weight(s) {
-  const base = { longshot: 40, win: 26, loss: 24, heartbreak: 34, hot: 18, cold: 20, up: 38, down: 34, clash: 12 }[s.kind] || 10;
+  const base = { longshot: 40, win: 26, loss: 24, heartbreak: 34, hot: 18, cold: 20, up: 38, down: 34, clash: 12, pact: 27, joint: 28, split: 33 }[s.kind] || 10;
   return base + Math.min(40, Math.abs(s.profit || 0) * 0.5) + (s.press ? 6 : 0);
 }
 
@@ -303,6 +332,7 @@ const numbers = (b, t) => [
 export function openStory(state, item) {
   const t = item.ticketId && state.tickets.find(x => x.id === item.ticketId);
   const good = isGood(item.kind), base = { ...item, desk: DESK[item.kind], good, guests: [item.ai], byline: item.press?.by === 'groq' ? 'groq' : 'rules' };
+  if (item.syndicate) return { ...base, ...jointArticle(state, item) };
   if (item.kind === 'clash') {
     const [w, l] = item.sides;
     return { ...base, ...clashArticle(item), guests: [w.key, l.key], qa: clashInterview(item),
@@ -382,5 +412,5 @@ export function profile(state, key, now = Date.now()) {
     friends: others.filter(o => o.to >= 1).sort((a, b) => b.to - a.to).slice(0, 3), rivals: others.filter(o => o.to <= -0.8).sort((a, b) => a.to - b.to).slice(0, 3),
     best: sorted[0]?.status === 'won' ? sorted[0] : null, worst: sorted.at(-1)?.status === 'lost' ? sorted.at(-1) : null,
     open: (state.tickets || []).filter(t => t.source === 'ai' && t.strategy === key && t.status === 'pending').sort((a, b) => Date.parse(a.matchDate) - Date.parse(b.matchDate)),
-    stories: stories(state, { now, days: 120, max: Infinity }).items.filter(i => i.ai === key || i.other === key) };
+    stories: stories(state, { now, days: 120, max: Infinity }).items.filter(i => i.ai === key || i.other === key || i.members?.includes(key)) };
 }

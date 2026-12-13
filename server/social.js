@@ -26,7 +26,7 @@ export function socialState(state) {
   return state.social;
 }
 export const relation = (social, a, b) => social.relations[a]?.[b] || 0;
-function nudge(social, a, b, by) {
+export function nudge(social, a, b, by) {
   if (a === b) return;
   social.relations[a] ||= {};
   social.relations[a][b] = round1(clamp(relation(social, a, b) + by, -10, 10));

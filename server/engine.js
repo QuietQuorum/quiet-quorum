@@ -27,6 +27,7 @@ import { backup, readJson, writeJson } from './store.js';
 import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
 import { socialPublic, socialTick } from './social.js';
 import { chatPublic, chatState, chatTick, ownerAction } from './chatroom.js';
+import { syndicatesPublic, syndicateTick } from './syndicates.js';
 import { researchPublic, researchTick } from './research.js';
 import { rarePublic, rareResults, rareTick } from './rare.js';
 import { availableFunds } from '../src/services/practice.js';
@@ -34,8 +35,8 @@ import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
 import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
-// Tickets of the two hidden councils: never on the normal dashboard or in the normal notifications.
-const HIDDEN = new Set(['council', 'daily']);
+// Tickets of the two hidden councils and of the syndicates (fun page): never on the normal dashboard or in the normal notifications.
+const HIDDEN = new Set(['council', 'daily', 'syndicate']);
 
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 const SCAN_EVERY = 5 * MINUTE;
@@ -124,7 +125,7 @@ export function publicState() {
     test: state.test || null,
     standings: knownStandings(),
     league: leaguePublic(state),
-    social: { ...socialPublic(state), ...chatPublic(state) },
+    social: { ...socialPublic(state), ...chatPublic(state), syndicates: syndicatesPublic(state) },
     nursery: nurseryPublic(state),
     game: gamePublic(state),
     chair: chairPublic(state),
@@ -377,6 +378,13 @@ export async function tick({ force = false } = {}) {
     } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
     // The AIs' social life: moods, relations and the evening group chats (fun page only).
     try { await socialTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Social failed: ' + error.stack); }
+    // Friends who bet together from a pot of their own (syndicates.js, fun page only).
+    try {
+      const byId = new Map(matches.map(m => [m.id, m]));
+      const { founded, placed: joint } = syndicateTick(state, { now: Date.now(), betting: Boolean(betting), price: l => findPrice(byId.get(l.matchId), l) });
+      if (founded) log.info('New syndicate: ' + founded.name);
+      if (joint.length) log.info('Syndicates placed ' + joint.length + ' ticket(s)');
+    } catch (error) { log.error('Syndicates failed: ' + error.stack); }
     // A price far above the sharp one, seen twice: a private message and a call to the phone (rare.js). Nothing is bet.
     try {
       const social = chatState(state), alert = rareTick(state, social, matches, Date.now());

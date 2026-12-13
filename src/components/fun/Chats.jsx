@@ -41,7 +41,7 @@ const Pic = ({ chat, size }) => chat.icon === 'council' ? <CouncilIcon size={siz
 function List({ chats, all, current, onOpen, onPoint, doing }) {
   const [q, setQ] = useState('');
   const shown = chats.filter(c => !q || c.title.toLowerCase().includes(q.toLowerCase()));
-  const parts = [['Groups', shown.filter(c => c.kind === 'room')], ['Private chats with you', shown.filter(c => c.kind === 'private').sort((a, b) => Boolean(doing(b.who)?.study) - Boolean(doing(a.who)?.study))], ['Listening in', shown.filter(c => c.kind === 'listen')]];
+  const parts = [['Groups', shown.filter(c => c.kind === 'room')], ['Syndicates', shown.filter(c => c.kind === 'syndicate')], ['Private chats with you', shown.filter(c => c.kind === 'private').sort((a, b) => Boolean(doing(b.who)?.study) - Boolean(doing(a.who)?.study))], ['Listening in', shown.filter(c => c.kind === 'listen')]];
   return <nav className="tg-list" aria-label="Chats">
     <label className="tg-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search chats" /></label>
     <div className="tg-scroll">{parts.map(([title, rows]) => rows.length > 0 && <section key={title}><h3>{title}</h3><ul>{rows.map(c => {
@@ -92,8 +92,8 @@ function Bet({ bet }) {
   const wait = bet.legs.filter(l => l.wait && !bet.result && Date.parse(l.kickoff) > Date.now());
   return <div className="tg-bet">
     <div className="tg-bet-top"><b>{bet.legs.length === 1 ? 'A single' : bet.legs.length === 2 ? 'A double' : 'A treble'}</b><strong>{bet.odds.toFixed(2)}</strong>{bet.result && <em className={'status-' + bet.result}>{RESULT[bet.result]}</em>}</div>
-    <ul>{bet.legs.map((l, i) => <li key={l.matchId + i}><span><b>{l.selection} to win</b><Link to={'/match/' + l.matchId}>{l.title}</Link><small>{l.competition} · {bet.scores?.[i] && bet.scores[i] !== 'void' ? 'finished ' + bet.scores[i] : kickoff(l.kickoff)}</small></span><span>{l.price.toFixed(2)}</span></li>)}</ul>
-    <p>The council gives it about {Math.round(bet.chance * 100)}%. Weighted vote {bet.yes} for, {bet.no} against.{wait.length > 0 && ' Line-ups were not out when this was sent: check them first.'}</p>
+    <ul>{bet.legs.map((l, i) => <li key={l.matchId + i}><span><b>{l.side === 'draw' ? 'Draw' : l.selection + ' to win'}</b><Link to={'/match/' + l.matchId}>{l.title}</Link><small>{l.competition} · {bet.scores?.[i] && bet.scores[i] !== 'void' ? 'finished ' + bet.scores[i] : kickoff(l.kickoff)}{l.by ? ' · from ' + name(l.by) : ''}</small></span><span>{l.price.toFixed(2)}</span></li>)}</ul>
+    {bet.syndicate ? <p>{bet.stake.toFixed(2)} RON from their shared pot{bet.result ? '.' : ', ' + (bet.stake * bet.odds).toFixed(2) + ' RON if it wins.'}</p> : <p>The council gives it about {Math.round(bet.chance * 100)}%. Weighted vote {bet.yes} for, {bet.no} against.{wait.length > 0 && ' Line-ups were not out when this was sent: check them first.'}</p>}
   </div>;
 }
 
@@ -189,7 +189,7 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const decide = (id, option) => { rememberVote(id, option); act({ type: 'decide', message: id, option }, () => rememberVote(id, null)); };
 
   const one = shown && privateWith(shown.id), doing = key => statusOf(account, key), now = one && !shown.closed && doing(one);
-  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members' + (shown.record ? ' · bets sent to you: ' + shown.record.won + ' of ' + shown.record.n + ' won' : '');
+  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members' + (shown.record ? ' · bets sent to you: ' + shown.record.won + ' of ' + shown.record.n + ' won' : '') + (shown.kind === 'syndicate' ? ' · pot ' + shown.pot.toFixed(2) + ' RON' : '');
   // On the phone an open conversation covers the whole screen, the site's menu bar included.
   const full = !wide && room, lights = <ChatLights chat={shown} hovered={hovered} last={messages.at(-1)} frame={frame} />, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
     {full && lights}
