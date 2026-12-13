@@ -5,6 +5,7 @@
 // <file>                encrypted dashboard data for GitHub Pages
 import fs from 'node:fs';
 import path from 'node:path';
+import { callFilmMaker } from './filmCall.js';
 import { decrypt, deriveKey, encrypt, newSalt } from './vault.js';
 
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -61,9 +62,14 @@ const councilCode = process.env.COUNCIL_CODE || '';
 if (councilCode.length >= 12) {
   const councilSaltFile = path.join(vaultDir, 'council-salt.txt');
   if (!fs.existsSync(councilSaltFile)) fs.writeFileSync(councilSaltFile, newSalt());
-  const councilSalt = fs.readFileSync(councilSaltFile, 'utf8').trim();
-  fs.writeFileSync(path.join(vaultDir, 'council.enc.json'),
-    JSON.stringify(encrypt(deriveKey(councilCode, councilSalt), councilSalt, { generatedAt: Date.now(), ...engine.councilData() })));
+  const councilSalt = fs.readFileSync(councilSaltFile, 'utf8').trim(), councilKey = deriveKey(councilCode, councilSalt), councilFile = path.join(vaultDir, 'council.enc.json');
+  // A film due since the last pass (its data is already published): start the film maker now.
+  let published = null;
+  try { published = decrypt(councilKey, JSON.parse(fs.readFileSync(councilFile, 'utf8'))); } catch { /* nothing published yet */ }
+  const film = await callFilmMaker(published, { repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN });
+  if (film) console.log('Film maker started: ' + film.week + ' (' + film.cut + ' cut)');
+  fs.writeFileSync(councilFile,
+    JSON.stringify(encrypt(councilKey, councilSalt, { generatedAt: Date.now(), ...engine.councilData() })));
 }
 
 // Numbers-only status, NOT encrypted: lets anyone (including you) check the engine
