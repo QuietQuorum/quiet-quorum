@@ -62,13 +62,12 @@ test('winning brings them closer; the one whose pick lost hears about it; four l
     const at = (now - NOW) / H + 5;
     s.tickets = s.tickets.filter(t => t.source !== 'ai').concat(open('elo', leg('e' + i, 'A', 2, at)), open('favorites', leg('f' + i, 'B', 1.5, at)));
     const [t] = syndicateTick(s, { now }).placed; assert.ok(t, 'bet ' + i);
-    finish(t, ...t.selections.map(l => l.by !== 'elo')); t.settledAt = iso(now + 8 * H);
+    finish(t, false, false); t.settledAt = iso(now + 8 * H);
     syndicateTick(s, { now: now + 9 * H });
     syndicateTick(s, { now: now + 9.2 * H });
   }
   assert.equal(syn.status, 'ended'); assert.match(syn.why, /4 lost/);
-  assert.equal(Math.round(s.social.relations.favorites.elo * 10) / 10, 4.3, 'told once per result');
-  assert.ok(s.social.relations.elo.favorites > s.social.relations.favorites.elo);
+  assert.equal(Math.round(s.social.relations.favorites.elo * 10) / 10, 5.1, 'told once per result');
   assert.equal(candidates(s, now + 10 * H).length, 0, 'they need a break from each other');
 
   // What the page shows.
@@ -91,4 +90,50 @@ test('at most four at once, nobody in two, and nothing new when betting is over'
   const all = s.social.syndicates.list, members = all.flatMap(x => x.members);
   assert.equal(all.length, 2, 'two on the first day'); assert.ok(all.every(x => x.members.length === 3));
   assert.equal(new Set(members).size, members.length); assert.ok(all.length <= SYNDICATE.max);
+});
+
+/** Days of bets in which the picks of some members win and the others lose, until somebody leaves. */
+function carry(s, members, wins, days) {
+  let now = NOW;
+  for (let i = 0; i < days; i++, now += DAY) {
+    const at = (now - NOW) / H + 5;
+    s.tickets = s.tickets.filter(t => t.source !== 'ai').concat(members.map((k, j) => open(k, leg('d' + i + k, 'T' + j, 1.5, at))));
+    const t = syndicateTick(s, { now }).placed[0];
+    if (!t) return now;
+    finish(t, ...t.selections.map(l => wins.includes(l.by)));
+    syndicateTick(s, { now: now + 9 * H });
+    if (s.social.syndicates.list.some(x => x.left)) return now + 9 * H;
+  }
+  return now;
+}
+
+test('whoever keeps winning its own pick for nothing walks out, and a pair ends with it', () => {
+  const s = world(friends('elo', 'favorites', 8), []), now = carry(s, ['elo', 'favorites'], ['elo'], 3), syn = s.social.syndicates.list[0];
+  assert.equal(syn.status, 'ended'); assert.equal(syn.left[0].key, 'elo'); assert.match(syn.why, /walked out.*(twice|3 times) in a row/);
+  assert.ok(syn.log.some(m => m.event && m.who === 'elo'));
+  const ats = syn.log.map(m => Date.parse(m.at)); assert.deepEqual(ats, [...ats].sort((a, b) => a - b));
+  assert.equal(candidates(s, now + H).length, 0);
+  const pub = { ...s, social: { ...s.social, syndicates: syndicatesPublic(s) } }, news = stories(pub, { now: now + DAY }).items.filter(i => i.syndicate);
+  assert.deepEqual(news.map(i => i.kind).sort(), ['pact', 'walkout'], 'one story about the end, not two');
+  const o = openStory(pub, news.find(i => i.kind === 'walkout')); assert.deepEqual(o.guests, ['elo', 'favorites']); assert.ok(!JSON.stringify(o).includes('undefined'));
+});
+
+test('when one of three leaves, the other two carry on with the pot', () => {
+  const rel = { elo: { favorites: 5, skeptic: 5 }, favorites: { elo: 5, skeptic: 5 }, skeptic: { elo: 5, favorites: 5 } }, all = ['elo', 'favorites', 'skeptic'];
+  const s = world(rel, all.map((k, i) => open(k, leg('q' + i, 'Q' + i, 1.6, 50))));
+  tick(s, { now: NOW }); const syn = s.social.syndicates.list[0]; assert.equal(syn.members.length, 3);
+  s.social.relations.skeptic.elo = -1;
+  tick(s, { now: NOW + H });
+  assert.equal(syn.status, 'active'); assert.deepEqual([...syn.members].sort(), ['elo', 'favorites']); assert.equal(syn.left[0].key, 'skeptic'); assert.equal(potOf(s, syn), 100);
+  assert.equal(tick(s, { now: NOW + 2 * H }).placed[0].selections.length, 2);
+  assert.ok(candidates(s, NOW + 3 * H).every(c => !c.members.includes('skeptic')), 'nobody it just left takes it back at once');
+});
+
+test('an AI may leave for a better friend, but not in the first days', () => {
+  const s = world({ elo: { favorites: 1, skeptic: 9 }, favorites: { elo: 1 }, skeptic: { elo: 9 } }, [open('elo', leg('a1', 'A', 1.6, 40)), open('favorites', leg('a2', 'B', 1.6, 40))]);
+  tick(s, { now: NOW - DAY }); const syn = s.social.syndicates.list[0]; assert.ok(syn);
+  s.tickets.push(open('skeptic', leg('a3', 'C', 1.6, 140))); s.tickets = s.tickets.filter(t => t.source === 'ai');
+  tick(s, { now: NOW, betting: false }); assert.equal(syn.status, 'active');
+  tick(s, { now: NOW + 3 * DAY, betting: false });
+  assert.equal(syn.status, 'ended'); assert.match(syn.why, /Elo ratings walked out. Would rather bet with/);
 });

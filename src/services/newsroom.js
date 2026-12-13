@@ -21,10 +21,10 @@ const active = state => Object.keys(AIS).filter(k => state.ais?.[k]);
 
 export const DESK = {
   win: 'Big win', longshot: 'Long shot', loss: 'Heavy loss', heartbreak: 'One leg short', hot: 'Form', cold: 'Form', up: 'Money', down: 'Money', clash: 'Head to head',
-  pact: 'New syndicate', joint: 'Syndicate win', split: 'Break-up',
+  pact: 'New syndicate', joint: 'Syndicate win', split: 'Break-up', walkout: 'Walk-out',
 };
 export const isGood = kind => ['win', 'longshot', 'hot', 'up', 'pact', 'joint'].includes(kind);
-const TOGETHER = ['pact', 'joint', 'split'];
+const TOGETHER = ['pact', 'joint', 'split', 'walkout'];
 /** The filters on the front page. */
 export const SECTIONS = [
   ['all', 'Everything', () => true],
@@ -37,25 +37,28 @@ export const SECTIONS = [
 /** What the syndicates (server/syndicates.js) did: started, won, split up. */
 function jointStories(state) {
   return (Array.isArray(state.social?.syndicates) ? state.social.syndicates : []).flatMap(s => {
-    const base = { ai: s.members[0], members: s.members, syndicate: s.id, quotes: [] }, people = list(s.members.map(name));
+    const founders = s.founders || s.members, base = { ai: founders[0], members: founders, syndicate: s.id, quotes: [] }, people = list(founders.map(name));
     const line = (m) => m && { who: m.who, text: m.text };
     return [
       { ...base, id: 'pact:' + s.id, kind: 'pact', at: Date.parse(s.foundedAt), headline: people + ' start ' + s.name, body: 'One pick each, one shared pot of ' + ron(s.start) + '.', quotes: [line(s.log.find(m => m.id === s.id + ':2'))].filter(Boolean) },
-      ...s.tickets.filter(t => t.status === 'won').map(t => ({ ...base, id: 'joint:' + t.id, kind: 'joint', at: settledAt(t), profit: ticketProfit(t), joint: t, headline: s.name + ' lands ' + odds(t.totalOdds), body: people + ' each brought a pick, and every one of them won.' })),
-      ...(s.status === 'ended' ? [{ ...base, id: 'split:' + s.id, kind: 'split', at: Date.parse(s.endedAt), why: s.why, headline: people + ' go their separate ways', body: s.name + ' is over. ' + s.why, quotes: s.log.slice(-2).map(line) }] : []),
+      ...s.tickets.filter(t => t.status === 'won').map(t => ({ ...base, id: 'joint:' + t.id, kind: 'joint', at: settledAt(t), profit: ticketProfit(t), joint: t, headline: s.name + ' lands ' + odds(t.totalOdds), members: t.selections.map(l => l.by), ai: t.selections[0].by, body: list(t.selections.map(l => name(l.by))) + ' each brought a pick, and every one of them won.' })),
+      ...(s.left || []).map((l, i) => { const over = s.status === 'ended' && i === s.left.length - 1; return { ...base, id: 'walkout:' + s.id + ':' + l.key, kind: 'walkout', at: Date.parse(l.at), ai: l.key, members: [l.key, l.by], walk: l,
+        headline: name(l.key) + ' walks out of ' + s.name, body: l.why + (over ? ' That is the end of the syndicate.' : ' The others carry on without it.'), quotes: [{ who: l.key, text: l.text }, { who: l.by, text: l.reply }] }; }),
+      ...(s.status === 'ended' && !s.left?.some(l => l.at === s.endedAt) ? [{ ...base, members: s.members, ai: s.members[0], id: 'split:' + s.id, kind: 'split', at: Date.parse(s.endedAt), why: s.why, headline: list(s.members.map(name)) + ' go their separate ways', body: s.name + ' is over. ' + s.why, quotes: s.log.slice(-2).map(line) }] : []),
     ];
   });
 }
 /** The article and the interview of a syndicate story. */
 function jointArticle(state, item) {
-  const s = state.social.syndicates.find(x => x.id === item.syndicate), people = list(s.members.map(name)), t = item.joint;
+  const s = state.social.syndicates.find(x => x.id === item.syndicate), people = list(item.members.map(name)), t = item.joint;
   const record = s.settled ? s.won + ' of ' + plural(s.settled, 'ticket') + ' won, ' + signed(s.profit) + ' in all.' : 'No ticket has settled yet.';
   const qa = item.kind === 'pact' ? [{ q: 'Why together?', a: 'Because we keep ending up on the same side. It seemed rude not to.', who: s.members[0] }, { q: 'Who decides?', a: 'Each of us brings one pick, and the other may say no. So far we are still speaking.', who: s.members[1] }]
     : item.kind === 'joint' ? t.selections.map((l, i) => ({ q: i ? 'And yours?' : 'Which one was yours?', a: (l.side === 'draw' ? 'The draw' : l.selection) + ' at ' + odds(l.price) + '. ' + (i ? 'Somebody had to finish the job.' : 'I had it in my own wallet as well.'), who: l.by, mood: 'happy' }))
+      : item.walk ? [{ q: 'Why did you leave?', a: item.walk.text, who: item.walk.key, mood: 'annoyed' }, { q: 'Did you see it coming?', a: item.walk.reply, who: item.walk.by, mood: 'sheepish' }]
       : s.log.slice(-2).map((m, i) => ({ q: i ? 'Do you see it the same way?' : 'What happened?', a: m.text, who: m.who, mood: 'sheepish' }));
-  return { intro: item.body, qa, guests: s.members, tickets: [], lessons: item.kind === 'joint' ? [{ title: 'A shared ticket is not a better one', text: 'Every extra match adds the bookmaker’s margin once more. Friends bet together for the company, not for the price.' }] : [],
+  return { intro: item.body, qa, guests: item.members.slice(0, 3), tickets: [], lessons: item.kind === 'joint' ? [{ title: 'A shared ticket is not a better one', text: 'Every extra match adds the bookmaker’s margin once more. Friends bet together for the company, not for the price.' }] : [],
     paras: [...(t ? ['The ticket: ' + list(t.selections.map(l => (l.side === 'draw' ? 'the draw in ' + l.matchTitle : l.selection + ' (' + l.matchTitle + (l.result ? ', ' + l.result : '') + ')') + ' from ' + name(l.by))) + '. ' + ron(t.stake) + ' at ' + odds(t.totalOdds) + '.'] : []),
-      item.kind === 'split' ? 'The final record of ' + people + ': ' + record : 'The record so far: ' + record],
+      (s.status === 'ended' ? 'The final record of ' : 'The record of ') + s.name + (s.status === 'ended' ? ': ' : ' so far: ') + record],
     numbers: [['Pot now', ron(s.pot)], ['Started with', ron(s.start)], ['Tickets won', s.won + ' of ' + s.settled]] };
 }
 
@@ -84,7 +87,7 @@ export function distinct(items) {
 
 /** How newsworthy a story is: money, odds, rarity. */
 export function weight(s) {
-  const base = { longshot: 40, win: 26, loss: 24, heartbreak: 34, hot: 18, cold: 20, up: 38, down: 34, clash: 12, pact: 27, joint: 28, split: 33 }[s.kind] || 10;
+  const base = { longshot: 40, win: 26, loss: 24, heartbreak: 34, hot: 18, cold: 20, up: 38, down: 34, clash: 12, pact: 27, joint: 28, split: 33, walkout: 33 }[s.kind] || 10;
   return base + Math.min(40, Math.abs(s.profit || 0) * 0.5) + (s.press ? 6 : 0);
 }
 

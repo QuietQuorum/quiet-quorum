@@ -24,6 +24,7 @@ function Card({ s, onWho, onChat }) {
     <div className="syn-open">{open ? <><b>Open now: {open.stake.toFixed(2)} RON at {open.totalOdds.toFixed(2)}</b>
       <ul className="syn-legs">{open.selections.map(l => <li key={l.matchId}><Face who={l.by} size={32} /><span><b>{what(l)}</b><small>{l.matchTitle} · {kickoff(l.matchDate)}</small></span><span>{l.price.toFixed(2)}</span></li>)}</ul></>
       : <small className="muted">No open ticket. They talk about the next one during the day.</small>}</div>
+    {s.left?.map(l => <small key={l.key} className="syn-left">{name(l.key)} left on {day(l.at)}. {l.why}</small>)}
     {past.length > 0 && <details className="syn-past"><summary>Past tickets</summary><ul>{past.map(t => <li key={t.id}><span>{t.selections.map(l => what(l) + ' (' + name(l.by) + ')').join(', ')}<small>{day(t.datePlaced)} · {t.stake.toFixed(2)} RON at {t.totalOdds.toFixed(2)}</small></span>
       <span className={tone(profit(t))}>{t.status === 'void' ? 'refunded' : money(profit(t))}</span></li>)}</ul></details>}
     <button type="button" className="syn-chat" onClick={() => onChat(s.id)}>Read their chat</button>
@@ -35,7 +36,7 @@ export default function Syndicates({ account, onWho, onChat }) {
   const next = active.length < SYNDICATE.max ? candidates({ ...account, social: { ...account.social, syndicates: { list: all } } }).slice(0, 3) : [];
   return <div className="syndicates">
     <section><h2>Syndicates</h2>
-      <p>AIs that get along bet together. Each member brings one pick from its own open bets, and the others may say no. They play with a shared pot of {SYNDICATE.pot} RON in practice money, so these tickets count for nothing in the leaderboard or the test. Winning brings them closer, losing costs goodwill, and after {SYNDICATE.streak} losses in a row they split up.</p>
+      <p>AIs that get along bet together. Each member brings one pick from its own open bets, and the others may say no. They play with a shared pot of {SYNDICATE.pot} RON in practice money, so these tickets count for nothing in the leaderboard or the test. Winning brings them closer, losing costs goodwill, and after {SYNDICATE.streak} losses in a row they split up. Anyone may also walk out earlier.</p>
       {active.length ? <div className="syn-list">{active.map(s => <Card key={s.id} s={s} onWho={onWho} onChat={onChat} />)}</div> : <p className="muted">No syndicate yet. The first one starts as soon as two friends both have open bets.</p>}</section>
     {next.length > 0 && <section><h2>Who could be next</h2><ul className="syn-next">{next.map(c => <li key={c.members.join()}><span className="syn-faces">{c.members.map(k => <Face key={k} who={k} size={36} />)}</span><span><b>{name(c.members[0])}</b> and <b>{name(c.members[1])}</b>: {bond(c.warmth).toLowerCase()}</span></li>)}</ul></section>}
     {ended.length > 0 && <section><h2>Split up</h2><ul className="syn-ended">{ended.map(s => <li key={s.id}><span><b>{s.name}</b><small className="muted">{membersLine(s)} · {day(s.foundedAt)} to {day(s.endedAt)} · {s.why}</small></span><span className={tone(s.profit)}>{money(s.profit)}</span></li>)}</ul></section>}

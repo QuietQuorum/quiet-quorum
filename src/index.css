@@ -1432,3 +1432,6 @@ main:has(> .fun-chat) {padding-bottom:0}
 .syn-next .syn-faces .face + .face {margin-left:-.6rem}
 .syn-ended {max-width:46rem}
 .tg-closed {background:rgba(23,33,43,.92)}
+.syn-left {color:var(--muted);font-size:.85rem}
+.tg-info .tg-away {margin:0 -1.25rem}
+.tg-info .tg-away small {white-space:normal}

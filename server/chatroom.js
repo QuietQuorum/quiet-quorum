@@ -361,5 +361,5 @@ export async function chatTick(state, { now = Date.now(), usage } = {}) {
 /** What the chat page needs besides the evening chats. */
 export function chatPublic(state) {
   const social = state.social || {};
-  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty, record }) => ({ id, title, note, members, icon, empty, record, picture: social.pictures?.[id] })), maxText: CHAT.maxText };
+  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty, record, away }) => ({ id, title, note, members, icon, empty, record, away, picture: social.pictures?.[id] })), maxText: CHAT.maxText };
 }

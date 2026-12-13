@@ -19,11 +19,13 @@ export const SYNDICATE = {
   friends: 1, relatives: 3, // how much both must like each other
   cold: 0.3,                // below this it is over
   streak: 4,                // lost in a row
+  settle: 3 * DAY, better: 3, // after this long an AI may leave for a friend it likes this much more
   from: 9, until: 21,       // UTC hours in which they bet
   pause: 10 * MINUTE,
   lead: HOUR, window: 3 * DAY,
   maxOdds: 12, rest: 10 * DAY, keepLog: 80, keepEnded: 12,
 };
+const times = n => n === 2 ? 'twice' : n + ' times';
 const name = key => AIS[key]?.name || key;
 const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs.at(-1);
 const r2 = v => Math.round(v * 100) / 100;
@@ -83,15 +85,20 @@ const lastSaid = s => s.log.length ? Date.parse(s.log.at(-1).at) : 0;
 /** Lines of one conversation, up to a minute apart, ending now and never before the last thing that was said. */
 function write(s, now, lines) {
   const step = Math.min(50000, Math.max(1000, (now - lastSaid(s)) / lines.length));
+  now = Math.max(now, lastSaid(s) + lines.length * step);
   lines.forEach((l, i) => s.log.push({ ...l, id: s.id + ':' + (s.lines = (s.lines || 0) + 1), at: new Date(now - (lines.length - 1 - i) * step).toISOString() }));
   s.log = s.log.slice(-SYNDICATE.keepLog);
 }
 
 /* ----------------------------------------------------------- founding --- */
 
+/** Two who split up, or one who walked out on the other, need a break first. */
+const resting = (social, now, a, b) => syndicateState(social).list.some(s => (s.status === 'ended' && Date.parse(s.endedAt) > now - SYNDICATE.rest && s.members.includes(a) && s.members.includes(b))
+  || (s.left || []).some(l => Date.parse(l.at) > now - SYNDICATE.rest && [a, b].includes(l.key) && (s.founders || s.members).includes(a) && (s.founders || s.members).includes(b)));
+
 /** Friends who could start something now, the best match first: [{ members, warmth, score }]. */
 export function candidates(state, now = Date.now()) {
-  const social = state.social, taken = new Set(activeOf(social).flatMap(s => s.members)), ended = syndicateState(social).list.filter(s => s.status === 'ended' && Date.parse(s.endedAt) > now - SYNDICATE.rest);
+  const social = state.social, taken = new Set(activeOf(social).flatMap(s => s.members));
   const retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
   const free = Object.keys(AIS).filter(k => state.ais?.[k] && !retired.has(k) && !taken.has(k));
   // One pair of relatives at a time is enough.
@@ -100,7 +107,7 @@ export function candidates(state, now = Date.now()) {
   free.forEach((a, i) => free.slice(i + 1).forEach(b => {
     const same = familyOf(a) === familyOf(b), w = mutual(social, a, b);
     if (w < (same ? SYNDICATE.relatives : SYNDICATE.friends) || same && relatives) return;
-    if (ended.some(s => s.members.includes(a) && s.members.includes(b))) return;
+    if (resting(social, now, a, b)) return;
     out.push({ members: [a, b], warmth: w, score: Math.min(w, 6) + (same ? 0 : 6) });
   }));
   return out.sort((x, y) => y.score - x.score || (x.members.join() < y.members.join() ? -1 : 1));
@@ -115,13 +122,13 @@ function found(state, now) {
   if (!pair) return null;
   let members = [...pair.members];
   const taken = new Set(activeOf(social).flatMap(s => s.members));
-  const third = Object.keys(AIS).filter(k => state.ais[k] && !members.includes(k) && !taken.has(k) && members.every(m => mutual(social, m, k) >= SYNDICATE.friends) && picksOf(state, k, now).length)
+  const third = Object.keys(AIS).filter(k => state.ais[k] && !members.includes(k) && !taken.has(k) && members.every(m => mutual(social, m, k) >= SYNDICATE.friends && !resting(social, now, m, k)) && picksOf(state, k, now).length)
     .sort((a, b) => warmth(social, [...members, b]) - warmth(social, [...members, a]))[0];
   if (third) members.push(third);
   const id = day.replaceAll('-', '') + '-' + members.join('-'), used = new Set(all.list.map(s => s.name));
   const free = NAMES.filter(n => !used.has(n)), names = free.length >= 2 ? free : NAMES;
   const title = pick(names, id), loser = pick(names.filter(n => n !== title), id + 'x'), [a, b, c] = members;
-  const s = { id, name: title, members, status: 'active', foundedAt: new Date(now).toISOString(), streak: 0, log: [] };
+  const s = { id, name: title, members, founders: [...members], status: 'active', foundedAt: new Date(now).toISOString(), streak: 0, log: [] };
   all.list.unshift(s);
   for (const x of members) for (const y of others(s, x)) nudge(social, x, y, 1);   // starting something together brings them closer
   write(s, now, [
@@ -188,6 +195,41 @@ function end(state, s, now, why, lines) {
   Object.assign(s, { status: 'ended', endedAt: new Date(now).toISOString(), why });
 }
 
+/** Does somebody want out? Returns { key, why, text, answer } or null. Its own decision, from its own feelings and picks. */
+function leaver(state, s, now) {
+  const social = state.social, seed = s.id + ticketsOf(state, s).length;
+  for (const key of s.members) {
+    const rest = others(s, key), worst = [...rest].sort((a, b) => relation(social, key, a) - relation(social, key, b))[0];
+    if (relation(social, key, worst) < SYNDICATE.cold) return { key, why: 'No longer gets on with ' + name(worst) + '.', answer: worst,
+      text: pick(['I am out. ' + name(worst) + ', it is you. I was going to be polite about it.', 'I do not enjoy this any more. Keep my share of the pot.', 'We used to agree on things. I am leaving.'], seed + key) };
+    // Two or three losing tickets in a row in which its own pick won: it has carried the others long enough.
+    if ((s.carried?.[key] || 0) >= 2 + hash(key) % 2) return { key, why: 'Its own pick won ' + times(s.carried[key]) + ' in a row, and the ticket still lost.', answer: worst,
+      text: pick(['My pick won ' + times(s.carried[key]) + ' in a row and I have nothing to show for it. I am better off alone.', 'I did my part ' + times(s.carried[key]) + ' in a row. I am leaving. No speech.'], seed + key) };
+  }
+  if (now - Date.parse(s.foundedAt) < SYNDICATE.settle) return null;
+  const taken = new Set(activeOf(social).flatMap(x => x.members)), retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
+  for (const key of s.members) {
+    const rest = others(s, key), here = rest.reduce((x, k) => x + mutual(social, key, k), 0) / rest.length;
+    const friend = Object.keys(AIS).filter(k => state.ais[k] && !taken.has(k) && !retired.has(k) && familyOf(k) !== familyOf(key) && mutual(social, key, k) >= here + SYNDICATE.better && !resting(social, now, key, k) && picksOf(state, k, now).length)
+      .sort((a, b) => mutual(social, key, b) - mutual(social, key, a))[0];
+    if (friend) return { key, why: 'Would rather bet with ' + name(friend) + '.', answer: rest[0], text: 'This is awkward. I get on better with ' + name(friend) + ', and we have been talking. I am leaving.' };
+  }
+  return null;
+}
+
+/** One member walks out. Two who stay carry on; one alone is not a syndicate. The share stays in the pot. */
+function leave(state, s, now, { key, why, text, answer }) {
+  const social = state.social, seed = s.id + key, stay = others(s, key), at = new Date(now).toISOString();
+  s.founders ||= [...s.members];
+  for (const k of stay) nudge(social, k, key, -0.5);
+  const reply = relation(social, answer, key) >= 3 ? pick(['I am sorry to see you go. I mean that.', 'You know where to find me.'], seed) : pick(['Fine. More room at the table.', 'Close the door behind you.', 'I was going to say it first.'], seed);
+  const lines = [{ who: key, text }, { who: key, text: 'left the syndicate', event: true }, { who: answer, text: reply }];
+  (s.left ||= []).push({ key, at, why, text, reply, by: answer });
+  if (stay.length < 2) return end(state, s, now, name(key) + ' walked out. ' + why, lines);
+  write(s, now, [...lines, { who: stay.find(k => k !== answer), text: 'So it is the two of us. Same pot, one pick each.' }]);
+  Object.assign(s, { members: stay, streak: 0, carried: {} });
+}
+
 /** Tell the result once, move the friendship, and end it when it has run its course. */
 function results(state, s, now) {
   const social = state.social, fresh = ticketsOf(state, s).filter(t => t.status !== 'pending' && !t.told).reverse();
@@ -195,7 +237,7 @@ function results(state, s, now) {
     t.told = true;
     const score = t.selections.filter(l => l.result && l.result !== 'cancelled').map(l => l.matchTitle + ' ' + l.result).join(', ');
     if (t.status === 'won') {
-      s.streak = 0;
+      s.streak = 0; s.carried = {};
       for (const a of s.members) for (const b of others(s, a)) nudge(social, a, b, 0.8);
       const a = t.selections[0].by, b = pick(others(s, a), t.id);
       write(s, now, [{ who: a, text: 'It came in at ' + t.totalOdds.toFixed(2) + '. ' + score + '. ' + r2(profitOf(t)).toFixed(2) + ' RON for the pot.', reply: t.id },
@@ -203,6 +245,7 @@ function results(state, s, now) {
     } else if (t.status === 'lost') {
       s.streak++;
       const guilty = [...new Set(t.selections.filter(l => legOutcome(l) === 'lost').map(l => l.by))], clean = s.members.filter(k => !guilty.includes(k));
+      s.carried = Object.fromEntries(s.members.map(k => [k, guilty.includes(k) ? 0 : (s.carried?.[k] || 0) + 1]));
       if (!clean.length) for (const a of s.members) for (const b of others(s, a)) nudge(social, a, b, -0.3);
       else for (const a of clean) for (const b of guilty) { nudge(social, a, b, -0.5); nudge(social, b, a, 0.1); }
       const g = guilty[0] || s.members[0], missed = t.selections.find(l => l.by === g), c = clean[0];
@@ -219,7 +262,8 @@ function results(state, s, now) {
     for (const x of s.members) for (const y of others(s, x)) nudge(social, x, y, -0.5);
     return end(state, s, now, s.streak + ' lost tickets in a row.', [{ who: b, text: s.streak + ' in a row. I think we are better friends than partners.' }, { who: a, text: pick(['I was about to say the same.', 'Agreed. No hard feelings. Some, but not hard.'], s.id) }]);
   }
-  if (warmth(social, s.members) < SYNDICATE.cold) return end(state, s, now, 'They no longer got on.', [{ who: a, text: 'This is not working any more, is it?' }, { who: b, text: 'No. Split the pot and let us be polite in the lounge.' }]);
+  const out = leaver(state, s, now);
+  if (out) leave(state, s, now, out);
 }
 
 /** Every engine pass. price(leg) gives the current price of a pick, or null. Returns { founded, placed }. */
@@ -246,7 +290,7 @@ export function syndicateTick(state, { now = Date.now(), price = l => l.price, b
 /** What the fun page sees: each syndicate with its pot, tickets and conversation (bets as cards). */
 export function syndicatesPublic(state) {
   if (!state.social?.syndicates) return [];
-  return state.social.syndicates.list.map(({ lines, talked, log, ...s }) => {
+  return state.social.syndicates.list.map(({ lines, talked, carried, log, ...s }) => {
     const tickets = ticketsOf(state, s), byId = new Map(tickets.map(t => [t.id, t])), done = tickets.filter(t => ['won', 'lost'].includes(t.status));
     const message = new Map(log.filter(m => m.ticket).map(m => [m.ticket, m.id]));
     const card = t => ({ syndicate: true, odds: t.totalOdds, stake: t.stake, result: t.status === 'pending' ? null : t.status, scores: t.selections.map(l => l.result === 'cancelled' ? 'void' : l.result || null),

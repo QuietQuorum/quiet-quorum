@@ -22,7 +22,8 @@ function Record({ r }) {
 
 export default function GroupInfo({ room, messages, reacts, picture, onWho, onClose }) {
   const s = roomActivity(messages, room.members, reacts), most = Math.max(1, ...s.days.map(d => d.count)), top = s.people.find(p => p.count);
-  const people = [...(s.people.some(p => p.key === 'you') || room.kind !== 'room' ? [] : [{ key: 'you', count: 0, last: null }]), ...s.people];
+  const gone = room.away || [], out = new Set(gone.map(a => a.key));
+  const people = [...(s.people.some(p => p.key === 'you') || room.kind !== 'room' ? [] : [{ key: 'you', count: 0, last: null }]), ...s.people.filter(p => !out.has(p.key))];
   return <div className="tg-info">
     <button type="button" className="tg-icon tg-info-close" onClick={onClose} aria-label="Close the group info"><X size={20} /></button>
     <div className="tg-info-top">{picture}<h2>{room.title}</h2><p>{plural(room.members.length, 'member')}{room.kind === 'room' ? ' and you' : ''}</p></div>
@@ -34,6 +35,8 @@ export default function GroupInfo({ room, messages, reacts, picture, onWho, onCl
         <div className="tg-days" role="img" aria-label={'Messages per day over the last 14 days: ' + s.days.map(d => day(d.at) + ' ' + d.count).join(', ')}>{s.days.map(d => <span key={d.at} title={day(d.at) + ': ' + plural(d.count, 'message')}><i style={{ height: d.count ? Math.max(6, d.count / most * 100) + '%' : '2px' }} data-none={!d.count || undefined} /></span>)}</div>
         <p className="tg-dim tg-days-ends"><span>{day(s.days[0].at)}</span><span>messages per day</span><span>today</span></p></>}
     </section>
+    {gone.length > 0 && <section><h3>Left for now</h3><ul className="tg-members tg-away">{gone.map(a => <li key={a.key}><button type="button" onClick={() => onWho(a.key)}><Face who={a.key} size={42} />
+      <span><b>{name(a.key)}</b><small>{a.why === 'rival' ? 'had enough of ' + name(a.who) : 'a bad run, wants some quiet'}</small></span><span className="tg-member-side"><small>left on {day(a.since)}</small></span></button></li>)}</ul></section>}
     <section><h3>Members</h3><ul className="tg-members">{people.map(p => <li key={p.key}><button type="button" disabled={!AIS[p.key]} onClick={() => onWho(p.key)}>
       {p.key === 'you' ? <span className="tg-me">You</span> : <Face who={p.key} size={42} />}
       <span><b>{name(p.key)}</b><small>{p.key === 'you' ? 'owner' : p.key === 'chair' ? 'runs the meetings' : AIS[p.key]?.method}</small></span>

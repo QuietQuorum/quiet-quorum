@@ -12,6 +12,7 @@ import { legOutcome } from '../src/services/betAnalysis.js';
 import { VOICE } from '../src/services/gossip.js';
 import { LEAGUE, divisionOf } from './league.js';
 import { pressTick } from './press.js';
+import { comingsAndGoings } from './comings.js';
 
 const DAY = 86400000;
 export const SOCIAL = { hour: 17, keepChats: 42, maxLines: 14, maxText: 220, groqRooms: 3 };
@@ -103,8 +104,12 @@ export function updateMoods(state, now = Date.now()) {
   }
 }
 
-/** The rooms that talk today. Before the league: everyone, plus the six who fear the drop. */
+/** The rooms that talk today, without the members who walked out for a few days (comings.js), who are listed as away. */
 export function rooms(state) {
+  return allRooms(state).map(r => { const gone = state.social?.away?.[r.id] || {}; return { ...r, members: r.members.filter(k => !gone[k]), away: r.members.filter(k => gone[k]).map(k => ({ key: k, ...gone[k] })) }; });
+}
+/** Before the league: everyone, plus the six who fear the drop. */
+function allRooms(state) {
   const retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
   const active = players().filter(k => state.ais[k] && !retired.has(k));
   if (!state.league?.started) {
@@ -248,6 +253,7 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
   if (social.day === day || new Date(now).getUTCHours() < SOCIAL.hour) return [];
   social.day = day;
   updateMoods(state, now);
+  try { comingsAndGoings(state, now); } catch { /* the chats go on without it */ }
   const events = (state.league?.events || []).filter(e => Date.parse(e.at) > now - DAY).map(e => e.text);
   const list = rooms(state).filter(r => r.members.length >= 2);
   const pair = hottestPair(state);
@@ -265,7 +271,7 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
       groq++;
       // What the owner wrote in this room today (he agreed these texts may go to Groq).
       const owner = (social.live || []).filter(m => m.who === 'you' && m.room === room.id && Date.parse(m.at) > now - DAY).slice(-5).map(m => m.text);
-      lines = await groqChat(room, info, { leagueNews: events, day, ...(owner.length ? { ownerWroteToday: owner } : {}) }, usage).catch(() => null);
+      lines = await groqChat(room, info, { leagueNews: events, day, ...(room.away?.length ? { leftTheGroupForAFewDays: room.away.map(a => name(a.key)) } : {}), ...(owner.length ? { ownerWroteToday: owner } : {}) }, usage).catch(() => null);
       if (lines?.length >= 3) by = 'groq'; else lines = null;
     }
     lines ||= rulesChat(room, info, day, state);
