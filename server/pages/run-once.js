@@ -81,6 +81,9 @@ const daily = state.daily, sitting = daily?.meetings?.[0];
 status.daily = { chairReady: Boolean(config.groqKey), lastSitting: sitting?.day || null, discussed: sitting?.discussed ?? null,
   shortlisted: sitting?.picks?.length ?? null, byGroq: sitting ? sitting.picks.filter(p => p.by === 'groq').length : null,
   questions: daily?.ai?.calls || 0, questionsDay: daily?.ai?.day || null, tokens: daily?.ai?.tokens || 0, chairError: Boolean(daily?.ai?.lastError) };
+// The night school and the rare-price watch: counts only.
+status.research = { studying: Boolean(state.research?.job), seasonsRead: state.research?.job?.done ?? null, findings: state.research?.findings?.length || 0,
+  pricesWatched: Object.keys(state.rare?.watch || {}).length, alerts: state.rare?.alerts?.length || 0, ready: Boolean(state.rare) };
 fs.writeFileSync(path.join(vaultDir, 'status.json'), JSON.stringify(status, null, 1));
 console.log('Status: ' + JSON.stringify(status));
 
