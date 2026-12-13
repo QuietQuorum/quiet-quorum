@@ -189,7 +189,7 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const decide = (id, option) => { rememberVote(id, option); act({ type: 'decide', message: id, option }, () => rememberVote(id, null)); };
 
   const one = shown && privateWith(shown.id), doing = key => statusOf(account, key), now = one && !shown.closed && doing(one);
-  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members';
+  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members' + (shown.record ? ' · bets sent to you: ' + shown.record.won + ' of ' + shown.record.n + ' won' : '');
   // On the phone an open conversation covers the whole screen, the site's menu bar included.
   const full = !wide && room, lights = <ChatLights chat={shown} hovered={hovered} last={messages.at(-1)} frame={frame} />, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
     {full && lights}

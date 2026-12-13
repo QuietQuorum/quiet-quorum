@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestCombo, composeMessage, messageResults, messageText, MESSAGE } from './messages.js';
+import { bestCombo, composeMessage, messageResults, messagesOf, messageText, sentRecord, MESSAGE } from './messages.js';
 import { activeAdvice, activeTeachers, school, teacherRecord, coach, lessonsFrom, rationmeal, rulesFrom, teach } from './ai/rationmeal.js';
 import { COUNCIL_KEYS, AIS } from '../src/services/aiCatalog.js';
 
@@ -41,6 +41,21 @@ test('the council sends a message it backs, once a sitting, and follows it to th
   messageResults(state, NOW + 20 * H);
   assert.equal(m.result.status, 'lost');
   assert.deepEqual(m.scores, ['2–0', '1–1']);
+});
+
+test('the win rate counts sent bets only, outlives the messages and is quoted in the next debate and on the phone', () => {
+  const state = { daily: { meetings: [] } }, at = new Date(NOW).toISOString();
+  assert.equal(sentRecord(state), null);
+  const old = (id, verdict, status, odds) => ({ id, day: id, verdict, odds, chance: 0.45, legs: [], result: { status, odds, at } });
+  messagesOf(state).push(old('a', 'sent', 'won', 2.4), old('b', 'sent', 'lost', 2.6), old('c', 'sent', 'void', 2.2), old('d', 'held', 'won', 2.5));
+  const r = sentRecord(state);
+  assert.deepEqual([r.n, r.won, r.rate, r.expected, r.needed, r.units], [2, 1, 0.5, 0.9, 0.4, 0.4]);
+  state.daily.messages = [];
+  assert.equal(sentRecord(state).n, 2, 'still there when the messages are gone');
+  const meeting = { day: 'z', members, picks: [pick('1', 1.5, 9, backers), pick('2', 1.55, 11, backers)] };
+  const m = composeMessage(state, meeting, { now: NOW });
+  assert.ok(m.debate.at(-2).text.includes('1 of 2 won (50%)')); assert.match(m.debate.at(-1).text, /Sent\./);
+  assert.match(messageText(m, r), /so far: 1 of 2 won/); assert.doesNotMatch(messageText(m), /so far/);
 });
 
 test('doubts hold a message back; nothing usable means silence', () => {

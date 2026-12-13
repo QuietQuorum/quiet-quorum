@@ -16,7 +16,7 @@ import { testTick } from './testPeriod.js';
 import { applyTopUps } from './topups.js';
 import { applyMyBets } from './myBets.js';
 import { readMyFilms } from './myFilms.js';
-import { composeMessage, messageResults, messagesOf, messageText } from './messages.js';
+import { composeMessage, messageResults, messagesOf, messageText, sentRecord } from './messages.js';
 import { activeAdvice, activeTeachers, coach, school, teach } from './ai/rationmeal.js';
 import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
@@ -364,7 +364,7 @@ export async function tick({ force = false } = {}) {
       const sitting = models ? await holdDaily(state, ctx) : null;
       // After the sitting the council may write to the owner (the full bet goes to his phone, his choice).
       const message = sitting && composeMessage(state, sitting, { now: Date.now() });
-      if (message?.verdict === 'sent') await sendReport('A message from the AI council', messageText(message), undefined, 4, '/fun?room=council').catch(() => {});
+      if (message?.verdict === 'sent') await sendReport('A message from the AI council', messageText(message, sentRecord(state)), undefined, 4, '/fun?room=council').catch(() => {});
       const bets = await finalChecks(state, { ...ctx, now: Date.now() });
       if (bets.length) {
         log.info('The daily council placed ' + bets.length + ' bet(s)');

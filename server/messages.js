@@ -35,6 +35,27 @@ export function messagesOf(state) {
   return d.messages;
 }
 
+/** Every bet sent to the owner and how it ended. Kept for good: the messages themselves are dropped after a while. */
+function sentBets(state) {
+  const d = dailyState(state);
+  d.sentBets ||= [];
+  for (const m of [...messagesOf(state)].reverse()) if (m.verdict === 'sent' && m.result && !d.sentBets.some(b => b.id === m.id))
+    d.sentBets.push({ id: m.id, at: m.result.at, status: m.result.status, odds: m.result.odds || m.odds, chance: m.chance });
+  return d.sentBets;
+}
+
+/** The win rate of the bets sent to the owner (refunds left out), or null before the first result. expected = wins our own chances promised; needed = win rate that breaks even. */
+export function sentRecord(state, until = Infinity) {
+  const done = sentBets(state).filter(b => b.status !== 'void' && Date.parse(b.at) <= until), n = done.length;
+  if (!n) return null;
+  const won = done.filter(b => b.status === 'won'), expected = done.reduce((s, b) => s + b.chance, 0);
+  return { n, won: won.length, rate: r4(won.length / n), expected: r2(expected), chance: r4(expected / n), needed: r4(n / done.reduce((s, b) => s + b.odds, 0)),
+    units: r2(won.reduce((s, b) => s + b.odds - 1, 0) - (n - won.length)) };
+}
+export const recordLine = r => r.won + ' of ' + r.n + ' won (' + pct(r.rate) + ')';
+/** Below this many results a win rate says more about luck than about the council. */
+export const ENOUGH = 30;
+
 /** The best 1-3 pick combination at total odds 2.00-3.00 (shorter is preferred). */
 export function bestCombo(picks, rule = MESSAGE) {
   let best = null, bestScore = -Infinity;
@@ -101,6 +122,9 @@ export function composeMessage(state, meeting, { now = Date.now() } = {}) {
   });
   speak(yes, 1); speak(no, -1);
   if (legs.length > 1) debate.push({ who: 'rebornScaled', text: (legs.length === 3 ? 'Three matches, the most we ever send him.' : 'Two matches, well inside our limit of three.') + ' Short tickets were the part of his record that worked.' });
+  const record = sentRecord(state);
+  if (record) debate.push({ who: 'chair', text: 'Our record with the owner so far: ' + recordLine(record) + '. Our own chances promised ' + pct(record.chance) + '. ' +
+    (record.n < ENOUGH ? 'Too few bets to prove anything, good or bad.' : record.rate < record.needed ? 'That is below the ' + pct(record.needed) + ' these odds need. We should be humble today.' : 'That is above the ' + pct(record.needed) + ' these odds need.') });
   debate.push({ who: 'chair', text: send
     ? 'Weighted vote ' + r2(wYes) + ' for, ' + r2(wNo) + ' against. Sent. Same stake as always, and no cash-out: decide before kick-off, then leave it.'
     : 'Weighted vote ' + r2(wYes) + ' for, ' + r2(wNo) + ' against. ' + (yes.length < MESSAGE.minFor ? 'Too few of us back it.' : value <= MESSAGE.minValue ? 'The price is too short for what we think.' : 'Too many doubts.') + ' We hold it.' });
@@ -109,13 +133,14 @@ export function composeMessage(state, meeting, { now = Date.now() } = {}) {
 }
 
 /** The phone text: the full bet, as the owner asked. Romanian time. */
-export function messageText(m) {
+export function messageText(m, record = null) {
   const t = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
   return [
     (m.legs.length === 1 ? 'A single' : m.legs.length === 2 ? 'A double' : 'A treble') + ' the council backs, total odds about ' + m.odds.toFixed(2) + ':',
     ...m.legs.map(l => '- ' + l.selection + ' to win, ' + l.title + ', ' + t(l.kickoff) + ', about ' + l.price.toFixed(2)),
     'Council chance about ' + pct(m.chance) + '. Weighted vote ' + m.yes + ' for, ' + m.no + ' against.',
     ...(m.legs.some(l => l.verdict === 'wait') ? ['Line-ups were not out yet for ' + list(m.legs.filter(l => l.verdict === 'wait').map(l => l.selection)) + ': check them before you bet.'] : []),
+    ...(record ? ['Bets sent to you so far: ' + recordLine(record) + '.'] : []),
     'Your usual fixed stake. Decide before kick-off, no cash-out. Skip it if the price at your bookmaker is much lower.',
   ].join('\n');
 }
@@ -133,4 +158,5 @@ export function messageResults(state, now = Date.now()) {
     }
     if (m.result) m.scores = res.map(r => r?.score || (r?.void ? 'void' : null));
   }
+  sentBets(state);
 }

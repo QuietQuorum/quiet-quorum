@@ -9,6 +9,7 @@ import { settledAt, ticketProfit } from '../src/services/aiStats.js';
 import { GROUP_PICTURES, picturesFor } from '../src/services/groupPictures.js';
 import { VOICE } from '../src/services/gossip.js';
 import { COUNCIL_ROOM, councilReason, councilRoom, councilSpeakers, postCouncil } from './councilRoom.js';
+import { recordLine, sentRecord } from './messages.js';
 import { rareOf } from './rare.js';
 import { decide, researchOf } from './research.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
@@ -155,7 +156,7 @@ async function groqAnswer(state, room, asked, speakers, usage, now) {
   const history = social.live.filter(m => m.room === room && m.text && !m.event && !asked.includes(m)).slice(-10).map(m => ({ from: m.who === 'you' ? 'owner' : name(m.who), text: m.text }));
   const info = facts(state, speakers, now).map(f => ({ ...f, bets: dossier(state, f.key, now) }));
   const quoted = m => { const q = m.reply && textOf(social, m.reply); return q ? { replyingTo: (q.who === 'you' ? 'owner' : name(q.who)) + ': ' + q.text } : {}; };
-  const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history,
+  const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history, ...(room === COUNCIL_ROOM ? { recordOfBetsSentToTheOwner: sentRecord(state) || 'no result yet' } : {}),
     ownerWrote: asked.map(m => ({ text: m.text, ...quoted(m) })) });
   const out = await askJson(SYSTEM, user, { usage, maxTokens: 900 });
   const lines = out ? cleanLines(out.messages, speakers).slice(0, 4) : [];
@@ -172,6 +173,10 @@ export function rulesAnswer(state, room, asked, speakers, now = Date.now()) {
       const r = d.research;
       if (r?.studyingNow) return 'Right now: ' + r.studyingNow.question + ' I have read ' + r.studyingNow.seasonsRead + ' of ' + r.studyingNow.of + ' seasons. You will hear from me.';
       return r?.lastFinding ? 'My last one: ' + r.lastFinding.question + ' ' + r.lastFinding.answer : 'Nothing finished yet. The ones with numbers take turns at night.';
+    }
+    if (room === COUNCIL_ROOM && has('win ?rate', 'record', 'how many', 'procent', 'cate')) {
+      const r = sentRecord(state);
+      return r ? 'Bets we sent you: ' + recordLine(r) + '. Our own chances promised ' + Math.round(r.chance * 100) + '%.' : 'No bet we sent you has a result yet.';
     }
     if (has('why', 'explain', 'de ce', 'reason')) {
       const said = room === COUNCIL_ROOM && councilReason(state, key);
@@ -354,5 +359,5 @@ export async function chatTick(state, { now = Date.now(), usage } = {}) {
 /** What the chat page needs besides the evening chats. */
 export function chatPublic(state) {
   const social = state.social || {};
-  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty }) => ({ id, title, note, members, icon, empty, picture: social.pictures?.[id] })), maxText: CHAT.maxText };
+  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty, record }) => ({ id, title, note, members, icon, empty, record, picture: social.pictures?.[id] })), maxText: CHAT.maxText };
 }

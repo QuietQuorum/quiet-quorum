@@ -149,7 +149,7 @@ test('the council room: debate, bet card with the vote, RATIONMEAL and the resul
   Object.assign(s.daily.messages[0], { result: { status: 'won', odds: 2.4, at: iso(NOW) }, scores: ['1–0'] });
   await chatTick(s, { now: NOW });
   assert.equal(room().find(m => m.bet).bet.result, 'won');
-  assert.match(room().find(m => m.id === 'council:m2:result').text, /came in at 2\.40\. H9 vs A9 1–0/);
+  assert.match(room().find(m => m.id === 'council:m2:result').text, /came in at 2\.40\. H9 vs A9 1–0\. Bets sent to you so far: 1 of 1 won/);
 });
 
 test('groups vote for a picture once a month, and the group page counts messages, not events', async () => {
