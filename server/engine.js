@@ -98,6 +98,15 @@ export function councilData(now = Date.now()) {
 /** Each council AI's tickets of its current season, for RATIONMEAL's school. */
 const classRows = () => COUNCIL_KEYS.map(key => ({ key, tickets: state.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === (state.ais[key]?.season || 1)) }));
 
+/**
+ * The council's weekly bets for the Chair's card (the owner asked for them on the dashboard, 13 Dec 2026).
+ * Only the tickets and the wallet: the votes, the debate and the daily council stay on the council page.
+ */
+export function chairPublic(s) {
+  return { deposit: (s.council?.deposit || 20000) / 100, week: s.council?.meetings?.[0]?.week || null,
+    tickets: s.tickets.filter(t => t.source === 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...x }) => x) })) };
+}
+
 /** What the dashboard reads (no internal fields). */
 export function publicState() {
   return {
@@ -116,6 +125,7 @@ export function publicState() {
     social: { ...socialPublic(state), ...chatPublic(state) },
     nursery: nurseryPublic(state),
     game: gamePublic(state),
+    chair: chairPublic(state),
   };
 }
 

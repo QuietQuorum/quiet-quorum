@@ -29,6 +29,7 @@ const STAKING = {
   skeptic: { text: 'Quarter Kelly from the more pessimistic opinion, capped at 2% of the bankroll.', fraction: 0.25, cap: 0.02 },
   unhinged: { text: 'Flat 1.5% of the bankroll per ticket (minimum 1 RON).', fraction: null },
   rebornPlus: { text: 'Fixed: 60 RON for the main ticket, 10 RON for the bomb.', fraction: null },
+  council: { text: 'The AIs vote on the stake; it is the weighted middle vote.', fraction: null },
   reborn: { text: 'Fixed: 60 RON for the main ticket, 10 RON for the bomb.', fraction: null },
 };
 
@@ -43,11 +44,11 @@ function legProbability(leg) {
 export default function TicketDetail() {
   const { id } = useParams();
   const { account } = useBetContext();
-  const t = account.tickets.find(x => x.id === id);
+  const t = account.tickets.find(x => x.id === id) || account.chair?.tickets.find(x => x.id === id);
   if (!t) return <div className="desk detail"><Link to="/ai-tickets" className="back"><ArrowLeft size={15} aria-hidden="true" /> AI tickets</Link><h1>Ticket</h1>
     <p>{account.loaded ? 'Ticket not found.' : 'Loading…'}</p></div>;
 
-  const who = t.source === 'manual' ? 'You (manual)' : AIS[t.strategy]?.name || t.strategy;
+  const who = t.source === 'manual' ? 'You (manual)' : t.source === 'council' ? 'The Chair' : AIS[t.strategy]?.name || t.strategy;
   const legs = t.selections.map(l => ({ ...l, ...legProbability(l), outcome: legOutcome(l),
     clv: l.closingPrice > 1 ? l.price / l.closingPrice - 1 : NaN,
     fairOdds: Number.isFinite(l.marketProbability) ? 1 / l.marketProbability : NaN }));
@@ -74,7 +75,7 @@ export default function TicketDetail() {
   const explanation = t.explanation || explainTicket(t);
 
   return <div className="desk detail">
-    <Link to={t.source === 'manual' ? '/my-bets' : '/ai-tickets?strategy=' + t.strategy} className="back"><ArrowLeft size={15} aria-hidden="true" /> {who} tickets</Link>
+    <Link to={t.source === 'manual' ? '/my-bets' : t.source === 'council' ? '/chair' : '/ai-tickets?strategy=' + t.strategy} className="back"><ArrowLeft size={15} aria-hidden="true" /> {who} tickets</Link>
     <Reveal as="header" className="detail-head">
       <p className="eyebrow">{who}{t.season ? ', season ' + t.season : ''}. Placed {when(t.datePlaced)}{t.settledAt ? ', settled ' + when(t.settledAt) : ''}</p>
       <h1>{matches > 1 ? matches + '-match ticket' : t.selections.length > 1 ? 'Bet Builder' : 'Single bet'} <em>@ {odds.toFixed(2)}</em></h1>

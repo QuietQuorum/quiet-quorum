@@ -1258,3 +1258,48 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .desk.fun .tg-bet a, .desk.fun .tg-bet a:hover {background:none;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;display:block;color:#bcd9f2;font:inherit;font-size:.88rem;text-decoration:none}
 .desk.fun .tg-bet a:hover {text-decoration:underline}
 .desk .tg .tg-bet p {color:#c4d1dc;font-size:.86rem;line-height:1.45;max-width:24rem;padding-top:.45rem;border-top:1px solid rgba(255,255,255,.09)}
+
+/* The Chair: the council's weekly bets on the leaderboard page and on /chair */
+.chair-card {display:grid;grid-template-columns:minmax(0,19rem) minmax(0,1fr);gap:2rem;margin-top:2rem;padding:1.5rem;border:1px solid var(--line);border-radius:.75rem;background:var(--surface)}
+.chair-who {display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-content:start;align-items:center}
+.desk .chair-who h2 {margin:0;font-size:1.5rem}
+.desk .chair-who p {margin:.25rem 0 0;color:var(--text-2);font-size:.88rem;line-height:1.5}
+.chair-who .chair-wallet, .chair-who .chair-all {grid-column:1/-1}
+.chair-wallet {display:grid;margin:0}
+.chair-wallet > div {display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.55rem 0;border-top:1px solid var(--line);font-size:.9rem}
+.chair-wallet dt {color:var(--text-2)}
+.chair-wallet dd {margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.chair-wallet .chair-profit dd {font-size:1.6rem}
+.desk .chair-card a, .desk .chair-card a:hover, .desk.chair-page .chair-ticket a, .desk.chair-page .chair-ticket a:hover {background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0;transform:none;color:var(--text-2);font-weight:400;font-size:inherit}
+.desk .chair-card a:hover, .desk.chair-page .chair-ticket a:hover {color:var(--text);text-decoration:underline}
+.desk .chair-card a.chair-all {display:inline-flex;align-items:center;gap:.35rem;justify-self:start;color:var(--accent);font-size:.9rem;font-weight:600;padding:.4rem 0}
+.chair-bets {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem 2rem;align-content:start}
+.desk .chair-bets > h3 {grid-column:1/-1;margin:0;font-size:1rem}
+.chair-ticket {border-top:1px solid var(--line-2);padding-top:.75rem;min-width:0}
+.chair-ticket-top {display:flex;align-items:baseline;gap:.6rem}
+.desk .chair-ticket h4 {margin:0;font-weight:600;font-size:1rem}
+.chair-ticket-top strong {color:var(--accent);font-size:1.15rem;font-variant-numeric:tabular-nums}
+.chair-ticket-top em {margin-left:auto;font-style:normal;font-weight:600;font-size:.88rem}
+.chair-ticket ul {list-style:none;margin:0;padding:.35rem 0}
+.chair-ticket li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;padding:.45rem 0;font-size:.92rem}
+.chair-ticket li > span:first-child {display:grid;gap:.1rem;justify-items:start}
+.chair-ticket li > span:last-child {font-weight:600;font-variant-numeric:tabular-nums}
+.chair-ticket small {color:var(--muted);font-size:.8rem}
+.desk .chair-ticket > p {margin:0;color:var(--text-2);font-size:.85rem}
+.desk .chair-card .chair-ticket > p a, .desk.chair-page .chair-ticket > p a {color:var(--accent)}
+.chair-head {display:flex;align-items:center;gap:1.25rem;margin:1.5rem 0 2rem}
+.desk .chair-head h1 {margin:0}
+.desk .chair-head p {margin:.5rem 0 0;max-width:36rem;color:var(--text-2)}
+.chair-page > .chair-wallet {grid-template-columns:repeat(4,minmax(0,1fr));gap:1.5rem;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:1rem 0}
+.chair-page > .chair-wallet > div {display:grid;gap:.25rem;border:0;padding:0}
+.chair-page > .chair-wallet dd {font-size:1.35rem}
+.chair-week {display:flex;align-items:baseline;justify-content:space-between;gap:1rem;margin:2.5rem 0 1rem}
+.desk .chair-week h2 {margin:0}
+@media (max-width:760px) {
+  .chair-card {grid-template-columns:minmax(0,1fr);padding:1.1rem;gap:1.5rem}
+  .chair-page > .chair-wallet {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+summary.chair-ticket-top {cursor:pointer;list-style:none;padding-bottom:.4rem}
+summary.chair-ticket-top::-webkit-details-marker {display:none}
+summary.chair-ticket-top svg {align-self:center;color:var(--muted);transition:transform .2s}
+details.chair-ticket[open] > summary svg {transform:rotate(180deg)}
