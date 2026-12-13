@@ -45,7 +45,7 @@ function Story({ account, item, more, onOpen, onBack, onWho }) {
   const s = useMemo(() => openStory(account, item), [account.tickets, item]); // eslint-disable-line react-hooks/exhaustive-deps
   const signature = s.qa.map(x => x.a).join('|');
   // The interview keeps its place when the page refreshes its data.
-  const stable = useMemo(() => ({ qa: s.qa, guests: s.guests, good: s.good }), [s.id, signature]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stable = useMemo(() => ({ qa: s.qa, guests: s.guests, good: s.good, kind: s.kind }), [s.id, signature]); // eslint-disable-line react-hooks/exhaustive-deps
   return <article className="nw-story">
     <button type="button" className="nw-back" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" />All news</button>
     <small className="nw-kicker">{s.desk} · {when(s.at)}</small>
