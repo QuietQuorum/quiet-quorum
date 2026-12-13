@@ -1435,3 +1435,18 @@ main:has(> .fun-chat) {padding-bottom:0}
 .syn-left {color:var(--muted);font-size:.85rem}
 .tg-info .tg-away {margin:0 -1.25rem}
 .tg-info .tg-away small {white-space:normal}
+
+/* ---- Exam hall ---- */
+.exam-now {display:flex;flex-wrap:wrap;gap:.8rem 2.2rem;margin:1.2rem 0 1.4rem}
+.exam-now dt {color:var(--muted);font-size:.8rem}
+.exam-now dd {margin:0;font-weight:600;font-size:1.1rem;font-variant-numeric:tabular-nums}
+.exam-mark {flex:none;padding:.45rem .8rem;border:2px solid var(--muted);border-radius:.5rem;color:var(--muted);font-weight:700;transform:rotate(-5deg)}
+.exam-mark[data-passed] {border-color:var(--text);color:var(--text)}
+.desk .exam-idea {max-width:none;margin:0;color:var(--text);font-family:var(--font-serif);font-size:1.1rem;line-height:1.45}
+.desk .exam-checks {width:100%;border-collapse:collapse;font-size:.9rem;min-width:0}
+.desk .exam-checks th, .desk .exam-checks td {padding:.5rem .5rem .5rem 0;border-top:1px solid var(--line);text-align:left;font-weight:400;vertical-align:top;white-space:normal;background:none}
+.desk .exam-checks thead th {border:0;color:var(--muted);font-size:.8rem}
+.desk .exam-checks td {font-variant-numeric:tabular-nums}
+.desk .exam-checks td:last-child {padding-right:0;text-align:right}
+.exams .syn-ended {margin-top:1rem}
+.exam-verdict {color:var(--muted)}

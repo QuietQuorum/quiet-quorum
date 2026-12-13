@@ -90,6 +90,7 @@ status.daily = { chairReady: Boolean(config.groqKey), lastSitting: sitting?.day 
 // The night school and the rare-price watch: counts only.
 status.research = { studying: Boolean(state.research?.job), seasonsRead: state.research?.job?.done ?? null, findings: state.research?.findings?.length || 0,
   pricesWatched: Object.keys(state.rare?.watch || {}).length, alerts: state.rare?.alerts?.length || 0, ready: Boolean(state.rare) };
+status.alchemist = { tried: state.alchemy?.tried || 0, exams: state.alchemy?.exams.length || 0, passed: state.alchemy?.exams.filter(e => e.passed).length || 0 };
 status.syndicates = { active: (state.social?.syndicates?.list || []).filter(s => s.status === 'active').length, tickets: state.tickets.filter(t => t.source === 'syndicate').length };
 fs.writeFileSync(path.join(vaultDir, 'status.json'), JSON.stringify(status, null, 1));
 console.log('Status: ' + JSON.stringify(status));

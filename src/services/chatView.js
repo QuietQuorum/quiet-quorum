@@ -62,6 +62,9 @@ export function roomActivity(messages, members, reacts = {}, now = Date.now()) {
 export function statusOf(account, key, now = Date.now()) {
   const job = account?.research?.job, clock = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
   if (job?.key === key) return { busy: true, study: true, short: job.doing + '…', text: job.doing + ', season ' + Math.min(job.of, job.done + 1) + ' of ' + job.of };
+  const lab = key === 'alchemist' && account?.alchemy;
+  if (lab && lab.at && now - lab.at < 40 * 60000) return { busy: true, study: true, short: 'trying new ideas…', text: 'trying new strategies on old seasons, ' + lab.tried.toLocaleString('en-US') + ' so far' };
+  if (lab) return lab.tried ? { busy: false, text: lab.tried.toLocaleString('en-US') + ' ideas tried, ' + lab.exams.length + (lab.exams.length === 1 ? ' exam' : ' exams') + ' taken' } : null;
   if (account?.rare?.checking?.includes(key)) return { busy: true, short: 'double-checking a price…', text: 'waiting to check a price again' };
   const models = account?.engine?.models, fitted = models?.fittedAt, scan = account?.ais?.[key]?.lastScan, today = at => at && now - at < DAY;
   if (['elo', 'poisson'].includes(key) && today(fitted) && models.results) return { busy: false, text: 'ratings updated at ' + clock(fitted) + ' from ' + models.results.toLocaleString('en-US') + ' results' };

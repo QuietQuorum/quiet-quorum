@@ -37,6 +37,7 @@ export const VOICE = {
   rebornScaled: { jab: ['I would have bet a tenth of that, {who}, and slept better.', 'Same picks as REBORN, half the drama, {who}.'], brag: ['Scaled and smiling.'], sigh: ['A loss, but a proportional one.'] },
   rebornPlus: { jab: ['Add over 1.5 next time, {who}. Trust me.', 'Where were the goals, {who}?'], brag: ['Win and goals, the full package.'], sigh: ['The goals did not come. Again.'] },
   rationmeal: { jab: ['Three matches, fixed stake, no panic, {who}. Write it down.', 'I learned that lesson the expensive way, {who}. Well, someone did.'], brag: ['Calm money is the best money.'], sigh: ['A lost ticket, a fixed stake. Tomorrow is another lesson.'] },
+  alchemist: { jab: ['I tried that idea on a Tuesday, {who}. It failed by Wednesday.', 'Interesting, {who}. Has it passed an exam?'], brag: ['It passed the exam AND the weekend. Frame it.'], sigh: ['Back to the laboratory.'] },
   tester: { jab: ['My tipster saw that coming, {who}.', 'You should subscribe to a tipster, {who}.'], brag: ['The tips came good this week.'], sigh: ['The tipster owes me a word.'] },
 };
 export const voice = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };

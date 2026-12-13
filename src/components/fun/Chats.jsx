@@ -7,6 +7,7 @@ import { post, STATIC } from '../../services/api';
 import { answerTo, chatList, forget, markRead, privateWith, reactionsOn, remember, rememberReaction, rememberVote, statusOf, timelines, unreadIn, votesOf } from '../../services/chatView';
 import ChatLights from './ChatLights';
 import CouncilIcon from './CouncilIcon';
+import LabIcon from './LabIcon';
 import Face from './Face';
 import GroupIcon, { hasArt } from './GroupIcon';
 import GroupInfo from './GroupInfo';
@@ -29,14 +30,14 @@ const listTime = at => dayKey(at) === dayKey(Date.now()) ? clock(at) : new Date(
 const COLOURS = ['#e17076', '#faa774', '#a695e7', '#7bc862', '#6ec9cb', '#65aadd', '#ee7aae'];
 const colour = key => COLOURS[[...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) % COLOURS.length];
 const REACTIONS = { like: [ThumbsUp, 'Like'], love: [Heart, 'Love'], laugh: [Laugh, 'Laugh'], fire: [Flame, 'Fire'], dislike: [ThumbsDown, 'Dislike'] };
-const startersFor = key => ['Why did you make your last bet?', 'What are you betting on next?', RESEARCHERS.includes(key) ? 'What are you studying?' : 'How is your season going?', 'Who do you not get on with?'];
+const startersFor = key => ['Why did you make your last bet?', 'What are you betting on next?', RESEARCHERS.includes(key) || key === 'alchemist' ? 'What are you studying?' : 'How is your season going?', 'Who do you not get on with?'];
 const newId = () => crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
 
 function Group({ members, size = 48 }) {
   const two = members.slice(0, 2);
   return <span className="tg-group" style={{ width: size, height: size }} aria-hidden="true">{two.map(k => <Face key={k} who={k} size={Math.round(size * 0.68)} />)}</span>;
 }
-const Pic = ({ chat, size }) => chat.icon === 'council' ? <CouncilIcon size={size} /> : hasArt(chat.picture?.id) ? <GroupIcon picture={chat.picture.id} size={size} /> : chat.kind === 'private' ? <Face who={chat.who} size={size} /> : <Group members={chat.members} size={size} />;
+const Pic = ({ chat, size }) => chat.icon === 'council' ? <CouncilIcon size={size} /> : chat.icon === 'lab' ? <LabIcon size={size} /> : hasArt(chat.picture?.id) ? <GroupIcon picture={chat.picture.id} size={size} /> : chat.kind === 'private' ? <Face who={chat.who} size={size} /> : <Group members={chat.members} size={size} />;
 
 function List({ chats, all, current, onOpen, onPoint, doing }) {
   const [q, setQ] = useState('');

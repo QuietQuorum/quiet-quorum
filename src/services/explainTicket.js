@@ -35,6 +35,7 @@ INTRO.tester = (n, t) => (t.tier === 'bomb'
   (t.estimatedPrice ? ' Some prices are estimated, because the feed does not price those markets: a bookmaker may differ.' : '');
 INTRO.rationmeal = (n, t) => t.tier === 'bomb' ? 'The long shot: ' + n + ' of the council’s favourites from one morning sitting on one small ticket, the most likely mix at total odds 5 to 15. It rarely wins, so the stake is small.'
   : 'Advice the other AIs agreed on and sent to the owner: ' + n + (n > 1 ? ' favourites' : ' favourite') + ' at total odds between 2.00 and 3.00. RATIONMEAL checked it against its lessons first.';
+INTRO.alchemist = () => 'A match that fits a strategy The Alchemist found on old seasons, and which passed an exam on seasons it had never seen. On real matches it is still on trial.';
 INTRO.slipsScaled = INTRO.slips;
 INTRO.rebornScaled = INTRO.reborn;
 INTRO.rebornPlus = (n, t) => (t.tier === 'bomb'
@@ -52,6 +53,7 @@ const STAKE = {
   unhinged: 'The stake is a flat 1.5% of the wallet, because long odds lose often.',
   rebornPlus: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
   tester: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
+  alchemist: 'The stake is a flat 2% of the wallet.',
   rationmeal: 'The stake follows the wallet: 10% for a main ticket (at least 2 RON), 1% for a long shot (at least 1 RON), half that after a losing week.',
   rebornScaled: 'The stake follows the wallet: 10% for the main ticket, 1% for the bomb, so it grows after wins and shrinks after losses.',
 };

@@ -15,6 +15,7 @@ import WeeklyGame from '../components/fun/WeeklyGame';
 import Awards from '../components/fun/Awards';
 import Nursery from '../components/fun/Nursery';
 import Syndicates from '../components/fun/Syndicates';
+import ExamHall from '../components/fun/ExamHall';
 
 // The hidden fun page (type the word, or tap "AI leaderboard" five times): the AIs' chats (the owner can
 // write in them), the Paddock newspaper, the league with its second division, who likes whom, character pages. Roleplay on real results.
@@ -24,7 +25,7 @@ const name = key => AIS[key]?.name || key;
 const money = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
 const tone = v => v > 0 ? 'status-won' : v < 0 ? 'status-lost' : '';
 const date = ms => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Bucharest' });
-const TABS = [['chats', 'Chats'], ['paddock', 'Paddock'], ['derbies', 'Derby days'], ['game', 'You vs the AIs'], ['syndicates', 'Syndicates'], ['league', 'League'], ['nursery', 'Nursery'], ['awards', 'Awards night'], ['bonds', 'Friends and rivals']];
+const TABS = [['chats', 'Chats'], ['paddock', 'Paddock'], ['derbies', 'Derby days'], ['game', 'You vs AIs'], ['syndicates', 'Syndicates'], ['league', 'League'], ['nursery', 'Nursery'], ['exams', 'Exam hall'], ['awards', 'Awards'], ['bonds', 'Friendships']];
 
 function Table({ rows, tactics, note }) {
   return <div className="league-table league-full"><table>
@@ -135,6 +136,7 @@ export default function Fun() {
       : tab === 'derbies' ? <Derbies tickets={account.tickets} relations={social?.relations || {}} />
       : tab === 'game' ? <WeeklyGame game={account.game} refresh={refreshState} />
       : tab === 'syndicates' ? <Syndicates account={account} onWho={openWho} onChat={id => go({ room: 'syn-' + id }, 'chats')} />
+      : tab === 'exams' ? <ExamHall account={account} onWho={openWho} onRoom={() => go({ room: 'lab' }, 'chats')} />
       : tab === 'nursery' ? <Nursery account={account} />
       : tab === 'awards' ? <Awards account={account} />
       : tab === 'league' ? <League account={account} />

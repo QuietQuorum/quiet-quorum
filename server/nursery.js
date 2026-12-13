@@ -34,6 +34,7 @@ export const TRAITS = {
   rebornScaled: { ...fav, minFair: 0.57, lo: 1.18, hi: 1.75, ...shape(2, 4, 3, 2), ...flat(0.1, 0.25) },
   rebornPlus: { ...fav, minFair: 0.5, lo: 1.18, hi: 2.6, ...shape(2, 4, 3, 2), ...flat(0.1, 0.4) },
   tester: { ...fav, minFair: 0.4, lo: 1.4, hi: 2.6, check: false, ...shape(2, 4, 3, 2), ...flat(0.1, 0.4) },
+  alchemist: { ...fav, minFair: 0.35, lo: 1.3, hi: 3.5, check: false, ...shape(1, 1, 3.5), ...flat(0.02, 0.15) },
   rationmeal: { ...fav, minFair: 0.55, lo: 1.25, hi: 1.9, ...shape(1, 3, 3, 2), ...flat(0.1, 0.3) },
 };
 

@@ -4,6 +4,7 @@
 //   - form, tables and models built from games that had already finished.
 // Results are kept apart (the `results` map) and used only to settle tickets.
 // Used by the Analytics page (in a worker) and by the tests.
+import { SIM_LEAGUES } from './simLeagues.js';
 import { AI, readOptions } from '../../server/ai/strategies.js';
 import { candidates, modelView, opinion, weights } from '../../server/council.js';
 import { composeMessage } from '../../server/messages.js';
@@ -36,14 +37,7 @@ export const SIM_PERIODS = [
 ];
 
 // football-data code -> ESPN league number and slug, as the live engine knows them.
-export const SIM_LEAGUES = {
-  E0: { id: '700', slug: 'eng.1', title: 'English Premier League' }, SP1: { id: '740', slug: 'esp.1', title: 'LALIGA' },
-  D1: { id: '720', slug: 'ger.1', title: 'Bundesliga' }, I1: { id: '730', slug: 'ita.1', title: 'Serie A' },
-  F1: { id: '710', slug: 'fra.1', title: 'Ligue 1' }, N1: { id: '725', slug: 'ned.1', title: 'Eredivisie' },
-  P1: { id: '715', slug: 'por.1', title: 'Liga Portugal' }, B1: { id: '3901', slug: 'bel.1', title: 'Belgian Pro League' },
-  T1: { id: '3946', slug: 'tur.1', title: 'Turkish Super Lig' }, SC0: { id: '735', slug: 'sco.1', title: 'Scottish Premiership' },
-  G1: { id: '3955', slug: 'gre.1', title: 'Greek Super League' },
-};
+export { SIM_LEAGUES };
 export const TOP5 = ['E0', 'SP1', 'D1', 'I1', 'F1'];
 
 // Clubs named in the 60/10 rules: their ESPN ids, so the same rules apply.

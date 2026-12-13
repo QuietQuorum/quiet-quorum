@@ -11,6 +11,7 @@ const LOOKS = {
   favorites: { tint: FAVS, head: 'square' }, favSingles: { tint: FAVS, head: 'square' },
   elo: { tint: MODELS, head: 'rook' }, poisson: { tint: MODELS, head: 'square' },
   slips: { tint: SIXTY, head: 'round' }, slipsScaled: { tint: SIXTY, head: 'round' }, reborn: { tint: SIXTY, head: 'oval' }, rebornScaled: { tint: SIXTY, head: 'oval' }, rebornPlus: { tint: SIXTY, head: 'oval' },
+  alchemist: { tint: [205, 150, 235], head: 'tall' },
   tester: { tint: [240, 150, 120], head: 'round' }, rationmeal: { tint: [150, 215, 170], head: 'square' },
 };
 const HEADS = ['round', 'oval', 'square', 'diamond'];
@@ -84,6 +85,8 @@ export function person(ctx, key, t, st) {
     ctx.fillStyle = '#2d2d33'; rr(-r - 9, -12, 12, 24, 4); ctx.fill(); rr(r - 3, -12, 12, 24, 4); ctx.fill();
     ctx.strokeStyle = 'rgba(220,220,225,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-r - 3, 10); ctx.quadraticCurveTo(-r, 30, -10, 26); ctx.stroke();
     ctx.fillStyle = `rgba(255,170,130,${0.5 + 0.5 * Math.sin(t * 4)})`; ctx.beginPath(); ctx.arc(r + 3, -18, 3, 0, 7); ctx.fill(); }
+  // The Alchemist: a pointed hood and a vial on a string.
+  if (key === 'alchemist') { ctx.fillStyle = '#25222c'; ctx.beginPath(); ctx.moveTo(-r - 3, 4); ctx.quadraticCurveTo(-r, -r - 12, 6, -r - 30); ctx.quadraticCurveTo(r + 2, -r - 6, r + 3, 4); ctx.quadraticCurveTo(r - 6, -r + 4, 0, -r + 4); ctx.quadraticCurveTo(-r + 6, -r + 4, -r - 3, 4); ctx.fill(); ctx.strokeStyle = rim(0.6); ctx.lineWidth = 1.6; ctx.stroke(); }
   // RATIONMEAL: neat parted hair and a pencil behind the ear. Newborns: a sprout.
   if (key === 'rationmeal') { ctx.fillStyle = '#26262b'; ctx.beginPath(); ctx.moveTo(-r - 1, -8); ctx.quadraticCurveTo(-r, -r - 8, 4, -r - 5); ctx.quadraticCurveTo(r + 2, -r - 4, r + 1, -10); ctx.quadraticCurveTo(8, -r + 10, -8, -r + 8); ctx.quadraticCurveTo(-22, -r + 12, -r - 1, -8); ctx.fill();
     ctx.save(); ctx.translate(r + 1, -8); ctx.rotate(-0.45); ctx.fillStyle = rim(0.85); rr(-3, -20, 5, 30, 1); ctx.fill(); ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.moveTo(-3, 10); ctx.lineTo(2, 10); ctx.lineTo(-0.5, 16); ctx.fill(); ctx.restore(); }

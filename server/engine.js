@@ -28,6 +28,8 @@ import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
 import { socialPublic, socialTick } from './social.js';
 import { chatPublic, chatState, chatTick, ownerAction } from './chatroom.js';
 import { syndicatesPublic, syndicateTick } from './syndicates.js';
+import { alchemistTick, alchemyPublic, playing } from './alchemist.js';
+import { seasonGames } from './ai/alchemist.js';
 import { researchPublic, researchTick } from './research.js';
 import { rarePublic, rareResults, rareTick } from './rare.js';
 import { availableFunds } from '../src/services/practice.js';
@@ -130,6 +132,7 @@ export function publicState() {
     game: gamePublic(state),
     chair: chairPublic(state),
     research: researchPublic(state),
+    alchemy: alchemyPublic(state),
     rare: rarePublic(state),
   };
 }
@@ -282,6 +285,7 @@ export async function refit() {
     const { results, fetched } = await getHistory();
     const started = Date.now();
     models = buildModels(results);
+    models.lab = seasonGames(results);   // league form as the Alchemist's old seasons count it
     lastFit = Date.now();
     modelInfo = { status: 'ready', fittedAt: lastFit, results: results.length, downloadedDays: fetched,
       teams: models.elo.ratings.size, leagues: models.leagues.size, curve: models.elo.curve,
@@ -332,7 +336,7 @@ export async function tick({ force = false } = {}) {
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
         const own = { deposit: wallet.deposit, tickets: walletTickets(key) };
-        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined,
+        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined, ...(key === 'alchemist' ? { strategies: playing(state) } : {}),
           ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)), sitting: dailyState(state).meetings[0] || null } : {}) }), availableFunds(own) / 100)
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
@@ -394,6 +398,8 @@ export async function tick({ force = false } = {}) {
     } catch (error) { log.error('Rare prices failed: ' + error.stack); }
     // The night school: one experiment a night on past seasons, one season per pass (research.js).
     try { await researchTick(state, chatState(state), { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Research failed: ' + error.stack); }
+    // The Alchemist: new strategies on old seasons at night, a strict exam once a week (alchemist.js).
+    try { const lab = alchemistTick(state, chatState(state), { now: Date.now() }); councilNews.push(...lab.news); } catch (error) { log.error('Alchemist failed: ' + error.stack); }
     // The chats the owner writes in: answers, reactions, polls.
     try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Chat failed: ' + error.stack); }
     // You against the AIs: the weekly prediction game (game.js). No money involved.
@@ -426,6 +432,7 @@ function noBetNote(key, matches) {
   const priced = soon.filter(m => m.bookmakers?.length);
   if (key === 'rationmeal') return 'Waiting for advice the council agrees on: 1 to 3 favourites at odds 2.00 to 3.00.';
   if (key === 'tester') return readTips() ? 'Waiting: this week’s tips are on open tickets, already played, or do not fit a 2.00–3.00 main ticket.' : 'No tips loaded yet.';
+  if (key === 'alchemist' && !playing(state).length) return 'No strategy has passed its exam yet, so it does not bet.';
   if (!priced.length) return 'No priced fixtures in the next 72 hours.';
   if (['price', 'skeptic', 'unhinged'].includes(key) && !priced.some(m => m.bookmakers.length > 1)) return 'Waiting for a second bookmaker. Add an Odds API key to switch it on.';
   return 'Checked ' + priced.length + ' priced matches. None met the rules this round.';

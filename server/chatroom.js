@@ -12,6 +12,7 @@ import { COUNCIL_ROOM, councilReason, councilRoom, councilSpeakers, postCouncil 
 import { recordLine, sentRecord } from './messages.js';
 import { rareOf } from './rare.js';
 import { decide, researchOf } from './research.js';
+import { alchemyFacts, labRoom } from './alchemist.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -19,7 +20,7 @@ export const CHAT = { maxText: 600, keep: 500, groqPerPass: 4, groqPerDay: 30, a
 export const REACTIONS = ['like', 'love', 'laugh', 'fire', 'dislike'];
 const name = key => key === 'chair' ? 'The Chair' : AIS[key]?.name || key;
 /** Every room the owner may write in: the council's first, then the evening-chat rooms. */
-const openRooms = state => [councilRoom(state), ...rooms(state)];
+const openRooms = state => [councilRoom(state), ...(state.alchemy && state.ais.alchemist ? [labRoom(state)] : []), ...rooms(state)];
 const voice = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
 const money = v => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(2) + ' RON';
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -142,7 +143,7 @@ function dossier(state, key, now) {
     picks: t.selections.slice(0, 5).map(s => s.matchTitle + ': ' + s.selection + ' @ ' + s.price + (s.result ? ' (' + s.result + ')' : '')), why: String(t.explanation || '').replace(/\s+/g, ' ').slice(0, 420) || undefined });
   const settled = mine.filter(t => ['won', 'lost'].includes(t.status) && settledAt(t) <= now).sort((a, b) => settledAt(b) - settledAt(a));
   return { settled: settled.length, won: settled.filter(t => t.status === 'won').length, openBets: mine.filter(t => t.status === 'pending').slice(0, 3).map(line), lastBets: settled.slice(0, 3).map(line),
-    research: researchOf(state, key) || undefined, rarePriceAlerts: rareOf(state, key) };
+    research: (key === 'alchemist' ? alchemyFacts(state) : researchOf(state, key)) || undefined, rarePriceAlerts: rareOf(state, key) };
 }
 
 const SYSTEM = 'You write how betting AIs answer their owner in a chat app. They live in a practice-money betting lab (no real money is ever bet). '

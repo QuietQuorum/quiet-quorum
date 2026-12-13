@@ -4,6 +4,7 @@ import { buildSlips } from '../../src/services/buildSlips.js';
 import { reborn, scaledStake } from './reborn.js';
 import { tester } from './tester.js';
 import { rationmeal } from './rationmeal.js';
+import { alchemist } from './alchemist.js';
 import { blend, kellyStake, median, powerDevig } from './math.js';
 import { marketProbability, predict } from './ratings.js';
 
@@ -339,4 +340,6 @@ export const AI = {
   tester: { run: (w, m, ctx) => tester(w, m, { ...ctx, readOptions }) },
   // Follows the council's messages to the owner, with lessons from his tickets (see rationmeal.js).
   rationmeal: { run: (w, m, ctx) => rationmeal(w, m, ctx) },
+  // Bets only strategies that passed its own exam (see server/alchemist.js).
+  alchemist: { run: (w, m, ctx) => alchemist(w, m, ctx) },
 };

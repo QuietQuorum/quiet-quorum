@@ -100,12 +100,23 @@ Object.assign(AIS, {
   },
 });
 
+Object.assign(AIS, {
+  alchemist: {
+    name: 'The Alchemist',
+    short: 'ALC',
+    noSim: true,      // it was built on these very seasons
+    noCouncil: true,  // it listens to the others and has no vote
+    method: 'Looks for strategies, bets only what passes an exam',
+    description: 'Every night it invents and tries new betting rules on ten old seasons (2012/13 to 2021/22), starting from what the other AIs do. At most once a week its best idea is questioned by the others and sits an exam on four seasons it has never seen (2022/23 to 2025/26). To pass it needs at least 100 bets, a profit in 3 of the 4 seasons, a profit even without its 5 best wins, prices better than the closing ones, and a result that luck would give at most 1 time in 100 (less and less with every exam taken). Only then does it bet it: singles, 2% of the wallet. A strategy that loses on live matches is dropped. Until something passes, it places no bets. Started on 14 Dec 2026.',
+  },
+});
+
 /** Families of AIs, for the home page. Every AI belongs to exactly one. */
 export const AI_GROUPS = [
   { key: 'sixty', name: '60/10 family', hint: 'Your rules, in five versions', ais: ['reborn', 'rebornScaled', 'rebornPlus', 'slips', 'slipsScaled'] },
   { key: 'prices', name: 'Price hunters', hint: 'Look for prices that are too high', ais: ['skeptic', 'unhinged', 'sharpSingles', 'price'] },
   { key: 'favourites', name: 'Favourites', hint: 'Back the market’s strong favourites', ais: ['favSingles', 'favorites'] },
-  { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo'] },
+  { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo', 'alchemist'] },
   { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester', 'rationmeal'] },
 ];
 
