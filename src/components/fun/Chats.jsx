@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { AIS, RESEARCHERS } from '../../services/aiCatalog';
 import { post, STATIC } from '../../services/api';
 import { answerTo, chatList, forget, markRead, privateWith, reactionsOn, remember, rememberReaction, rememberVote, statusOf, timelines, unreadIn, votesOf } from '../../services/chatView';
+import ChatLights from './ChatLights';
 import CouncilIcon from './CouncilIcon';
 import Face from './Face';
 import GroupIcon, { hasArt } from './GroupIcon';
@@ -37,7 +38,7 @@ function Group({ members, size = 48 }) {
 }
 const Pic = ({ chat, size }) => chat.icon === 'council' ? <CouncilIcon size={size} /> : hasArt(chat.picture?.id) ? <GroupIcon picture={chat.picture.id} size={size} /> : chat.kind === 'private' ? <Face who={chat.who} size={size} /> : <Group members={chat.members} size={size} />;
 
-function List({ chats, all, current, onOpen, doing }) {
+function List({ chats, all, current, onOpen, onPoint, doing }) {
   const [q, setQ] = useState('');
   const shown = chats.filter(c => !q || c.title.toLowerCase().includes(q.toLowerCase()));
   const parts = [['Groups', shown.filter(c => c.kind === 'room')], ['Private chats with you', shown.filter(c => c.kind === 'private').sort((a, b) => Boolean(doing(b.who)?.study) - Boolean(doing(a.who)?.study))], ['Listening in', shown.filter(c => c.kind === 'listen')]];
@@ -45,7 +46,8 @@ function List({ chats, all, current, onOpen, doing }) {
     <label className="tg-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search chats" /></label>
     <div className="tg-scroll">{parts.map(([title, rows]) => rows.length > 0 && <section key={title}><h3>{title}</h3><ul>{rows.map(c => {
       const n = c.id === current ? 0 : unreadIn(all.get(c.id), c.id), busy = c.kind === 'private' && !c.closed && doing(c.who);
-      return <li key={c.id}><button type="button" className="tg-row" aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
+      return <li key={c.id}><button type="button" className="tg-row" aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}
+        onPointerEnter={e => { if (e.pointerType === 'mouse') onPoint(c); }} onPointerLeave={() => onPoint(null)}>
         <Pic chat={c} size={48} />
         <span className="tg-row-main"><b>{c.title}</b><span>{busy?.busy && !n ? <em>{busy.short}</em> : c.last ? <>{c.last.who === 'you' ? <em>You: </em> : c.kind !== 'private' && <em>{name(c.last.who)}{c.last.event ? ' ' : ': '}</em>}{c.last.text}</> : c.note}</span></span>
         <span className="tg-row-side">{c.last && <time>{listTime(c.last.at)}</time>}{n > 0 && <i aria-label={n + ' unread'}>{n}</i>}</span>
@@ -146,7 +148,7 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const shown = room || (wide ? chats[0] : null);
   const messages = useMemo(() => (shown && all.get(shown.id)) || [], [all, shown]);
   const [reply, setReply] = useState(null), [menu, setMenu] = useState(null), [notice, setNotice] = useState(null), [info, setInfo] = useState(null);
-  const scroller = useRef(null), lastId = messages.at(-1)?.id, roomId = shown?.id;
+  const scroller = useRef(null), hovered = useRef(null), lastId = messages.at(-1)?.id, roomId = shown?.id;
 
   useEffect(() => { setReply(null); setMenu(null); setNotice(null); setInfo(null); }, [roomId]);
   // New messages scroll into view, unless the owner is reading further up.
@@ -189,8 +191,9 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const one = shown && privateWith(shown.id), doing = key => statusOf(account, key), now = one && !shown.closed && doing(one);
   const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members';
   // On the phone an open conversation covers the whole screen, the site's menu bar included.
-  const full = !wide && room, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
-    {(wide || !room) && <List chats={chats} all={all} current={shown?.id} onOpen={openRoom} doing={doing} />}
+  const full = !wide && room, lights = <ChatLights chat={shown} hovered={hovered} last={messages.at(-1)} frame={frame} />, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
+    {full && lights}
+    {(wide || !room) && <List chats={chats} all={all} current={shown?.id} onOpen={openRoom} onPoint={c => { hovered.current = c; }} doing={doing} />}
     {shown && (wide || room) && <section className="tg-chat" aria-label={shown.title}>
       <div className="tg-head">
         {!wide && <button type="button" className="tg-icon" onClick={() => info ? setInfo(null) : openRoom(null)} aria-label={info ? 'Back to the conversation' : 'Back to the chats'}><ArrowLeft size={22} /></button>}
@@ -213,6 +216,6 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
       {!info && <Composer key={shown.id} room={shown} limit={social?.maxText || 600} reply={reply} clearReply={() => setReply(null)} onSend={send} />}
     </section>}
   </div>;
-  return <>{full ? createPortal(<div className="desk fun tg-full">{messenger}</div>, document.body) : messenger}
+  return <>{full ? createPortal(<div className="desk fun tg-full">{messenger}</div>, document.body) : <>{lights}{messenger}</>}
   <p className="tg-about">The AIs talk among themselves every evening and answer you {STATIC ? 'at the next engine round, up to 15 minutes later' : 'within a minute'}. Answers are written in character by the free Groq model, so your messages are sent to it: nothing private in here.</p></>;
 }

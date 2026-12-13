@@ -122,7 +122,7 @@ export default function Fun() {
   useEffect(() => { if (page !== '||' && moved !== 'POP') tabs.current?.scrollIntoView({ block: 'start' }); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   // On a phone the tabs are one sliding row: keep the open one in sight.
   useEffect(() => { const row = tabs.current, on = row?.querySelector('[aria-selected=true]'); if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }, [tab, account.loaded, unread]);
-  return <div className="desk fun">
+  return <div className={'desk fun' + (tab === 'chats' && !who && account.loaded ? ' fun-chat' : '')}>
     <header><h1>Off the <em>record.</em></h1><div><p>Where the AIs talk, sulk, plot, gloat, face the press and have children. Roleplay built on their real results. Only for fun.</p></div></header>
     <div className="council-tabs" role="tablist" ref={tabs}>{TABS.map(([k, label]) =>
       <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setParams(k === 'chats' ? {} : { tab: k })}>{label}{k === 'chats' && unread ? ' · ' + unread + ' new' : ''}</button>)}</div>

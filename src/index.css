@@ -1362,3 +1362,40 @@ details.chair-ticket[open] > summary svg {transform:rotate(180deg)}
 .desk .pf h4 {margin:1.2rem 0 .3rem;font-size:1rem}
 .pf-ideas li {display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.55rem 0;border-top:1px solid var(--line);max-width:46rem}
 .pf-ideas small {text-align:right;flex:none;max-width:45%}
+
+/* ---- The chats take (almost) the whole window, with moving light around them (ChatLights.jsx). Only this tab. ---- */
+.desk.fun.fun-chat {position:relative;isolation:isolate;box-sizing:border-box;max-width:none;width:100%;height:100dvh;min-height:34rem;margin:0;padding:5.4rem 1.5rem .7rem;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:1.5rem;animation:none}
+main:has(> .fun-chat) {padding-bottom:0}
+.desk.fun.fun-chat > header {display:block;margin:0;padding:0 0 .8rem;border:0;align-self:center}
+.desk.fun.fun-chat > header h1 {font-size:1.75rem;line-height:1.2;white-space:nowrap}
+.desk.fun.fun-chat > header div {display:none}
+.desk.fun.fun-chat > .council-tabs {margin:0;padding:0 0 .8rem;border:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.desk.fun.fun-chat > .council-tabs button {flex:none;white-space:nowrap}
+.desk.fun.fun-chat > .council-tabs button:not([aria-selected=true]) {background:rgba(11,15,22,.5)}
+.desk.fun.fun-chat > .council-tabs button:not([aria-selected=true]):hover {background:rgba(40,50,64,.75)}
+.fun-chat > .tg, .fun-chat > .tg-about {grid-column:1/-1}
+.fun-chat > .tg {height:auto;min-height:0}
+.desk.fun-chat > .tg-about {margin:.55rem 0 0;max-width:none;text-align:center;font-size:.76rem;line-height:1.4;color:#a9b4c0}
+.tg-lights {position:absolute;inset:0;z-index:-1;overflow:hidden;background:#0b0f16;pointer-events:none}
+.tg-lights canvas {position:absolute;inset:0;width:100%;height:100%;display:block}
+/* The messenger is dark glass: the light shows faintly through the conversation, the bubbles stay solid. */
+.tg {position:relative;background:none;border-color:rgba(255,255,255,.08);box-shadow:0 30px 90px -30px rgba(0,0,0,.75)}
+.tg > section, .tg > nav {position:relative}
+.tg-list {background:rgba(21,30,40,.8)}
+.tg-head, .tg-compose {background:rgba(23,33,43,.9)}
+.tg-thread {background:rgba(12,19,29,.5)}
+.tg-info {background:rgba(14,22,33,.9)}
+/* A thin light on the edge of the window, nearest to the pointer. */
+@media (hover:hover) and (min-width:861px) {
+  .tg::after {content:'';position:absolute;inset:0;z-index:5;border-radius:inherit;padding:1.5px;pointer-events:none;background:radial-gradient(22rem circle at var(--lx,80%) var(--ly,0%),rgba(255,255,255,.6),transparent 70%);
+    mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+}
+@media (max-width:860px) {
+  .desk.fun.fun-chat {padding:5.3rem .6rem .6rem;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;min-height:30rem}
+  .desk.fun.fun-chat > header {padding:0 .4rem .5rem}
+  .desk.fun.fun-chat > header h1 {font-size:1.5rem}
+  .desk.fun.fun-chat > .council-tabs {margin-inline:-.6rem;padding-inline:.6rem;padding-bottom:.6rem}
+  .tg.tg-open {position:fixed;isolation:isolate;box-shadow:none}
+  .desk.fun-chat > .tg-about {font-size:.7rem;text-align:left;padding-inline:.4rem}
+}
+@media (min-width:861px) and (max-width:1339px) {.desk.fun.fun-chat > .council-tabs {flex-wrap:wrap}}
