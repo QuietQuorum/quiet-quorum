@@ -1242,3 +1242,19 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .desk.fun .tg button:enabled:hover {background:var(--bb,transparent)}
 .desk.fun :is(.nw-teaser, .nw-back, .nw-who button, .pf-people button, .pf-news button, .mood-who, .iv-tap):enabled:hover,
 .desk.fun :is(.nw-ticket, .pf) a:hover {background:none}
+/* The council's room in the chats */
+.council-icon {display:block;flex:none;border-radius:50%}
+.tg-bet {min-width:min(20rem,62vw);padding:.2rem 0 .1rem}
+.tg-bet-top {display:flex;align-items:baseline;gap:.6rem;padding-bottom:.45rem;border-bottom:1px solid rgba(255,255,255,.09)}
+.tg-bet-top b {font-weight:600}
+.tg-bet-top strong {color:var(--accent);font-size:1.25rem;font-variant-numeric:tabular-nums}
+.tg-bet-top em {margin-left:auto;font-style:normal;font-weight:600}
+.tg-bet ul {list-style:none;margin:0;padding:.3rem 0}
+.tg-bet li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:center;padding:.4rem 0}
+.tg-bet li > span:first-child {display:grid}
+.tg-bet li b {font-weight:600}
+.tg-bet li > span:last-child {font-weight:600;font-variant-numeric:tabular-nums}
+.tg-bet small {color:var(--tg-dim);font-size:.8rem}
+.desk.fun .tg-bet a, .desk.fun .tg-bet a:hover {background:none;padding:0;margin:0;border:0;border-radius:0;box-shadow:none;display:block;color:#bcd9f2;font:inherit;font-size:.88rem;text-decoration:none}
+.desk.fun .tg-bet a:hover {text-decoration:underline}
+.desk .tg .tg-bet p {color:#c4d1dc;font-size:.86rem;line-height:1.45;max-width:24rem;padding-top:.45rem;border-top:1px solid rgba(255,255,255,.09)}

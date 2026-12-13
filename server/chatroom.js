@@ -7,12 +7,15 @@
 import { AIS } from '../src/services/aiCatalog.js';
 import { settledAt, ticketProfit } from '../src/services/aiStats.js';
 import { VOICE } from '../src/services/gossip.js';
+import { COUNCIL_ROOM, councilReason, councilRoom, councilSpeakers, postCouncil } from './councilRoom.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 export const CHAT = { maxText: 600, keep: 500, groqPerPass: 4, groqPerDay: 30, answerWithin: DAY, maxPerDay: 100 };
 export const REACTIONS = ['like', 'love', 'laugh', 'fire', 'dislike'];
-const name = key => AIS[key]?.name || key;
+const name = key => key === 'chair' ? 'The Chair' : AIS[key]?.name || key;
+/** Every room the owner may write in: the council's first, then the evening-chat rooms. */
+const openRooms = state => [councilRoom(state), ...rooms(state)];
 const voice = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
 const money = v => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(2) + ' RON';
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -32,7 +35,7 @@ const canTalk = (state, key) => Boolean(AIS[key] && state.ais[key] && !(state.nu
 export function membersOf(state, room) {
   const one = privateWith(room);
   if (one) return canTalk(state, one) ? [one] : [];
-  return rooms(state).find(r => r.id === room)?.members || [];
+  return openRooms(state).find(r => r.id === room)?.members || [];
 }
 
 function react(social, message, who, kind) {
@@ -87,7 +90,11 @@ export function textOf(social, id) {
 
 function trim(social) {
   social.live.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  if (social.live.length > CHAT.keep) social.live = social.live.slice(-CHAT.keep);
+  if (social.live.length > CHAT.keep) {
+    const cut = social.live.slice(0, -CHAT.keep).filter(m => m.room === COUNCIL_ROOM).at(-1);
+    if (cut) social.councilFrom = Date.parse(cut.at);
+    social.live = social.live.slice(-CHAT.keep);
+  }
   for (const id of Object.keys(social.reacts)) if (!textOf(social, id)) delete social.reacts[id];
 }
 
@@ -113,8 +120,8 @@ export function responders(state, room, asked) {
   const out = mentioned(text, members);
   for (const m of asked) { const to = m.reply && textOf(social, m.reply)?.who; if (to && members.includes(to) && !out.includes(to)) out.push(to); }
   if (out.length) return out.slice(0, 3);
-  const seed = asked[0].id;
-  return [...members].sort((a, b) => hash(seed + a) - hash(seed + b)).slice(0, 2);
+  const seed = asked[0].id, spoke = room === COUNCIL_ROOM ? councilSpeakers(state).filter(k => members.includes(k)) : [];
+  return [...(spoke.length ? spoke : members)].sort((a, b) => hash(seed + a) - hash(seed + b)).slice(0, 2);
 }
 
 /** What one AI knows about its own bets, for a question like "why did you back that?". */
@@ -139,7 +146,7 @@ async function groqAnswer(state, room, asked, speakers, usage, now) {
   const history = social.live.filter(m => m.room === room && m.text && !asked.includes(m)).slice(-10).map(m => ({ from: m.who === 'you' ? 'owner' : name(m.who), text: m.text }));
   const info = facts(state, speakers, now).map(f => ({ ...f, bets: dossier(state, f.key, now) }));
   const quoted = m => { const q = m.reply && textOf(social, m.reply); return q ? { replyingTo: (q.who === 'you' ? 'owner' : name(q.who)) + ': ' + q.text } : {}; };
-  const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : rooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history,
+  const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history,
     ownerWrote: asked.map(m => ({ text: m.text, ...quoted(m) })) });
   const out = await askJson(SYSTEM, user, { usage, maxTokens: 900 });
   const lines = out ? cleanLines(out.messages, speakers).slice(0, 4) : [];
@@ -153,6 +160,8 @@ export function rulesAnswer(state, room, asked, speakers, now = Date.now()) {
   const say = (key) => {
     const f = facts(state, [key], now)[0], d = dossier(state, key, now), open = d.openBets[0], last = d.lastBets[0], s = seed + key;
     if (has('why', 'explain', 'de ce', 'reason')) {
+      const said = room === COUNCIL_ROOM && councilReason(state, key);
+      if (said) return 'I said it in the meeting and I stand by it. ' + said;
       const b = has('last', 'ultim') && last ? last : open || last;
       return b ? (b.result === 'pending' ? 'My open one: ' : 'The last one: ') + b.picks[0] + (b.picks.length > 1 ? ' and ' + (b.picks.length - 1) + ' more' : '') + '. ' + (b.why ? b.why.split(/[.:] /)[0].slice(0, 170).replace(/[.:]?$/, '.') : 'It fitted my rules. That is all I need.') : 'I have not bet on anything yet. Ask me when I have.';
     }
@@ -292,6 +301,7 @@ export function settlePolls(state, now = Date.now()) {
 export async function chatTick(state, { now = Date.now(), usage } = {}) {
   const social = chatState(state), day = new Date(now).toISOString().slice(0, 10);
   settlePolls(state, now);
+  postCouncil(state, social);
   if (social.day === day && social.reactedDay !== day) {   // the evening chats were just written
     social.reactedDay = day;
     reactToChats(state, social.chats.filter(c => c.day === day));
@@ -305,5 +315,5 @@ export async function chatTick(state, { now = Date.now(), usage } = {}) {
 /** What the chat page needs besides the evening chats. */
 export function chatPublic(state) {
   const social = state.social || {};
-  return { live: social.live || [], reacts: social.reacts || {}, rooms: rooms(state).map(({ id, title, note, members }) => ({ id, title, note, members })), maxText: CHAT.maxText };
+  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty }) => ({ id, title, note, members, icon, empty })), maxText: CHAT.maxText };
 }

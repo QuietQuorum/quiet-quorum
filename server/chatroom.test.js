@@ -129,3 +129,24 @@ test('interview voices: one per character, sounding on words and never on spaces
   assert.notDeepEqual(voiceOf('elo'), voiceOf('skeptic'));
   assert.deepEqual([...'A fine day.'].map((_, i) => speaks('A fine day.', i) ? 1 : 0), [1, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0]);
 });
+
+test('the council room: debate, bet card with the vote, RATIONMEAL and the result, each once; held bets are not shown', async () => {
+  const s = world(), at = iso(NOW - 3 * HOUR);
+  s.daily = { meetings: [], ai: {}, messages: [
+    { id: 'm2', day: '2026-12-12', at, verdict: 'sent', odds: 2.4, chance: 0.41, yes: 3, no: 1, votes: { elo: 1, skeptic: -1 }, result: null,
+      legs: [{ pickId: 'p', matchId: '9', title: 'H9 vs A9', competition: 'Test League', kickoff: iso(soon), side: 'home', selection: 'H9', price: 2.4, verdict: 'wait' }],
+      debate: [{ who: 'chair', text: 'Shall we?' }, { who: 'elo', text: 'H9 is stronger.' }, { who: 'chair', text: 'Sent.' }], rationmeal: { at, decision: 'followed', reason: 'Placed 20 RON at 2.40.' } },
+    { id: 'm1', day: '2026-12-11', at: iso(NOW - 27 * HOUR), verdict: 'held', odds: 2.2, chance: 0.4, yes: 1, no: 2, votes: {}, legs: [{ title: 'SECRET', selection: 'SECRET', price: 2.2 }], debate: [{ who: 'chair', text: 'SECRET' }], result: null } ] };
+  await chatTick(s, { now: NOW }); await chatTick(s, { now: NOW });
+  const room = () => s.social.live.filter(m => m.room === 'council');
+  assert.deepEqual(room().map(m => m.who), ['chair', 'chair', 'elo', 'chair', 'rationmeal']);
+  assert.ok(!JSON.stringify(room()).includes('SECRET'));
+  assert.deepEqual(s.social.reacts['council:m2:bet'], { like: ['elo'], dislike: ['skeptic'] });
+  ownerAction(s, { id: 'q', type: 'message', room: 'council', text: 'Why this one?' }, NOW);
+  await chatTick(s, { now: NOW });
+  assert.equal(room().at(-1).who, 'elo'); assert.match(room().at(-1).text, /H9 is stronger/);
+  Object.assign(s.daily.messages[0], { result: { status: 'won', odds: 2.4, at: iso(NOW) }, scores: ['1–0'] });
+  await chatTick(s, { now: NOW });
+  assert.equal(room().find(m => m.bet).bet.result, 'won');
+  assert.match(room().find(m => m.id === 'council:m2:result').text, /came in at 2\.40\. H9 vs A9 1–0/);
+});
