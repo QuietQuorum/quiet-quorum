@@ -347,7 +347,7 @@ export async function tick({ force = false } = {}) {
       try {
         const ids = new Set(matches.map(m => m.id));
         const met = await holdCouncil(state, { now: Date.now(), matches: [...matches, ...later.filter(m => !ids.has(m.id))], models, standings, tips: readTips(), readOptions, usage: dailyState(state).ai });
-        if (met.length) { log.info('The council placed ' + met.length + ' ticket(s)'); councilNews.push('The AI council has met and placed its bet for this week. Open the council page to see the picks and the discussion.'); }
+        if (met.length) { log.info('The council placed ' + met.length + ' ticket(s)'); councilNews.push(['AI council', 'The AI council has met and placed its bet for this week. Tap to see the picks.', '/chair']); }
       } catch (error) { log.error('Council failed: ' + error.stack); }
     }
     // The scouts and the daily council (hidden; see scouts.js and daily.js). They run after the test period too.
@@ -360,12 +360,12 @@ export async function tick({ force = false } = {}) {
       const sitting = models ? await holdDaily(state, ctx) : null;
       // After the sitting the council may write to the owner (the full bet goes to his phone, his choice).
       const message = sitting && composeMessage(state, sitting, { now: Date.now() });
-      if (message?.verdict === 'sent') await sendReport('A message from the AI council', messageText(message)).catch(() => {});
+      if (message?.verdict === 'sent') await sendReport('A message from the AI council', messageText(message), undefined, 4, '/fun?room=council').catch(() => {});
       const bets = await finalChecks(state, { ...ctx, now: Date.now() });
       if (bets.length) {
         log.info('The daily council placed ' + bets.length + ' bet(s)');
         const today = new Date().toISOString().slice(0, 10);
-        if (daily.notified !== today) { daily.notified = today; councilNews.push('The daily council placed its first bets of the day. Details on the council page.'); }
+        if (daily.notified !== today) { daily.notified = today; councilNews.push(['AI council', 'The daily council placed its first bets of the day. Details on the council page.', '/council?tab=daily']); }
       }
       await dailyResults(state, Date.now());
       messageResults(state, Date.now());
@@ -378,11 +378,11 @@ export async function tick({ force = false } = {}) {
     // You against the AIs: the weekly prediction game (game.js). No money involved.
     try {
       const opened = openWeek(state, [...matches, ...(betting ? later : await getLaterFixtures().catch(() => []))], { now: Date.now(), models });
-      if (opened) councilNews.push(['Weekly game', opened.slate.length + ' weekend matches are up. Pick yours on the fun page (Off the record, You vs the AIs) before kick-off.']);
+      if (opened) councilNews.push(['Weekly game', opened.slate.length + ' weekend matches are up. Pick yours on the fun page (Off the record, You vs the AIs) before kick-off.', '/fun?tab=game']);
       const finished = await settleGame(state, { now: Date.now(), results: days => getResults(days.map(d => d.replaceAll('-', ''))).then(r => r.results) });
       for (const w of finished) {
         const place = w.table.findIndex(r => r.key === 'you') + 1, you = w.table[place - 1];
-        if (you.picked) councilNews.push(['Weekly game', 'Week of ' + w.id + ': you scored ' + you.points.toFixed(2) + ' points (' + you.right + ' right), place ' + place + ' of ' + w.table.length + '. Winner: ' + (w.table[0].key === 'you' ? 'you' : AIS[w.table[0].key]?.name) + '.']);
+        if (you.picked) councilNews.push(['Weekly game', 'Week of ' + w.id + ': you scored ' + you.points.toFixed(2) + ' points (' + you.right + ' right), place ' + place + ' of ' + w.table.length + '. Winner: ' + (w.table[0].key === 'you' ? 'you' : AIS[w.table[0].key]?.name) + '.', '/fun?tab=game']);
       }
     } catch (error) { log.error('Weekly game failed: ' + error.stack); }
   } finally {
@@ -391,8 +391,8 @@ export async function tick({ force = false } = {}) {
     // The second division's bets stay on the fun page: no phone messages for them either.
     const shown = t => !HIDDEN.has(t.source) && !(t.source === 'ai' && inSecond(state, t.strategy));
     await notifyChanges({ placed: placed.filter(shown), settled: settled.filter(shown), state, now: Date.now() });
-    for (const t of settled.filter(t => t.source === 'council')) councilNews.push('The council ticket ' + (t.status === 'won' ? 'WON' : t.status === 'lost' ? 'lost' : 'was refunded') + '. Details on the council page.');
-    for (const body of councilNews) await (Array.isArray(body) ? sendReport(body[0], body[1]) : sendReport('AI council', body)).catch(() => {});
+    for (const t of settled.filter(t => t.source === 'council')) councilNews.push(['AI council', 'The council ticket ' + (t.status === 'won' ? 'WON' : t.status === 'lost' ? 'lost' : 'was refunded') + '. Tap to see it.', '/ticket/' + t.id]);
+    for (const [title, body, to] of councilNews) await sendReport(title, body, undefined, 4, to).catch(() => {});
     state.engine.lastTick = Date.now();
     busy = false;
     save();

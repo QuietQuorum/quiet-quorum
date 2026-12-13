@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { chatTick, makePoll, mentioned, ownerAction, responders, settlePolls } from './chatroom.js';
 import { processInbox, sealMessage } from './inbox.js';
 import { AIS } from '../src/services/aiCatalog.js';
+import { roomActivity } from '../src/services/chatView.js';
 import { speaks, voiceOf } from '../src/services/interviewSound.js';
 import { brief, distinct, editions, openStory, paper, profile, stories } from '../src/services/newsroom.js';
 
@@ -28,7 +29,7 @@ test('the owner writes: the named AI answers with real facts, once, and the mess
   ownerAction(s, { id: 'a1', type: 'message', room: 'lounge', text: 'sent twice' }, NOW);
   assert.equal(s.social.live.length, 1, 'the same message is kept once');
   assert.equal(await chatTick(s, { now: NOW }), 1);
-  const [mine, answer] = s.social.live;
+  const [mine, answer] = s.social.live.filter(m => !m.event);
   assert.ok(mine.seen);
   assert.equal(answer.who, 'elo');
   assert.match(answer.text, /H9 vs A9: H9 @ 2/);
@@ -40,8 +41,8 @@ test('private chats, closed rooms and bad input', async () => {
   const s = world();
   ownerAction(s, { id: 'b1', type: 'message', room: 'you-skeptic', text: 'Why did you back that?\u0000' }, NOW);
   await chatTick(s, { now: NOW });
-  assert.ok(s.social.live.every(m => m.room === 'you-skeptic'));
-  assert.equal(s.social.live[1].who, 'skeptic');
+  assert.ok(s.social.live.every(m => m.event || m.room === 'you-skeptic'));
+  assert.equal(s.social.live.filter(m => !m.event)[1].who, 'skeptic');
   assert.throws(() => ownerAction(s, { type: 'message', room: 'you-nobody', text: 'hi' }, NOW), /closed/);
   assert.throws(() => ownerAction(s, { type: 'message', room: 'dm-elo-poisson', text: 'hi' }, NOW), /closed/);
   assert.throws(() => ownerAction(s, { type: 'message', room: 'lounge', text: '   ' }, NOW), /empty/);
@@ -149,4 +150,15 @@ test('the council room: debate, bet card with the vote, RATIONMEAL and the resul
   await chatTick(s, { now: NOW });
   assert.equal(room().find(m => m.bet).bet.result, 'won');
   assert.match(room().find(m => m.id === 'council:m2:result').text, /came in at 2\.40\. H9 vs A9 1–0/);
+});
+
+test('groups vote for a picture once a month, and the group page counts messages, not events', async () => {
+  const s = world();
+  await chatTick(s, { now: NOW }); await chatTick(s, { now: NOW + HOUR });
+  const events = s.social.live.filter(m => m.event), lounge = s.social.pictures.lounge;
+  assert.equal(events.filter(m => m.room === 'lounge').length, 1);
+  assert.ok(lounge.votes >= lounge.of / 3 && lounge.votes <= lounge.of);
+  const a = roomActivity([{ id: '1', who: 'elo', at: NOW }, { id: '2', who: 'elo', at: NOW - DAY }, { id: '3', who: 'you', at: NOW - 10 * DAY }, { id: '4', who: 'elo', at: NOW, event: true }], ['elo', 'poisson'], { 1: { like: ['poisson', 'you'] } }, NOW);
+  assert.deepEqual([a.total, a.week, a.reactions, a.days.length, a.days.at(-1).count], [3, 2, 2, 14, 1]);
+  assert.deepEqual(a.people.map(p => [p.key, p.count]), [['elo', 2], ['you', 1], ['poisson', 0]]);
 });

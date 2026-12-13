@@ -6,6 +6,7 @@
 // - Polls: one each evening, voted by the AIs from their real bets and feelings, checked against real results.
 import { AIS } from '../src/services/aiCatalog.js';
 import { settledAt, ticketProfit } from '../src/services/aiStats.js';
+import { GROUP_PICTURES, picturesFor } from '../src/services/groupPictures.js';
 import { VOICE } from '../src/services/gossip.js';
 import { COUNCIL_ROOM, councilReason, councilRoom, councilSpeakers, postCouncil } from './councilRoom.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
@@ -143,7 +144,7 @@ const SYSTEM = 'You write how betting AIs answer their owner in a chat app. They
 async function groqAnswer(state, room, asked, speakers, usage, now) {
   const { askJson } = await import('./groq.js');
   const social = chatState(state);
-  const history = social.live.filter(m => m.room === room && m.text && !asked.includes(m)).slice(-10).map(m => ({ from: m.who === 'you' ? 'owner' : name(m.who), text: m.text }));
+  const history = social.live.filter(m => m.room === room && m.text && !m.event && !asked.includes(m)).slice(-10).map(m => ({ from: m.who === 'you' ? 'owner' : name(m.who), text: m.text }));
   const info = facts(state, speakers, now).map(f => ({ ...f, bets: dossier(state, f.key, now) }));
   const quoted = m => { const q = m.reply && textOf(social, m.reply); return q ? { replyingTo: (q.who === 'you' ? 'owner' : name(q.who)) + ': ' + q.text } : {}; };
   const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history,
@@ -297,11 +298,36 @@ export function settlePolls(state, now = Date.now()) {
   return closed;
 }
 
+/**
+ * A group without a picture, or with last month's, votes for one: everybody has a taste, and follows the AI it likes most
+ * now and then. The change is a line in the group, as in any messenger.
+ */
+export function choosePictures(state, now = Date.now()) {
+  const social = chatState(state), month = new Date(now).toISOString().slice(0, 7);
+  social.pictures ||= {};
+  for (const room of rooms(state)) {
+    const had = social.pictures[room.id], options = picturesFor(room.id);
+    if (!options.length || !room.members.length || had?.month === month) continue;
+    const taste = k => pick(options, k + room.id + month);
+    const votes = room.members.map(k => {
+      const friend = room.members.filter(o => o !== k).sort((a, b) => relation(social, k, b) - relation(social, k, a))[0];
+      return { key: k, id: friend && relation(social, k, friend) >= 3 ? taste(friend) : taste(k) };
+    });
+    const count = id => votes.filter(v => v.id === id).length;
+    const id = [...options].sort((a, b) => count(b) - count(a) || options.indexOf(a) - options.indexOf(b))[0];
+    social.pictures[room.id] = { id, month, at: had?.id === id ? had.at : new Date(now).toISOString(), votes: count(id), of: votes.length };
+    if (had?.id === id) continue;   // the vote kept the picture: nothing to tell
+    const who = votes.find(v => v.id === id).key;
+    social.live.push({ id: 'picture:' + room.id + ':' + month, room: room.id, who, at: new Date(now).toISOString(), event: true, text: 'changed the group picture to ' + GROUP_PICTURES[id].name, by: 'rules' });
+  }
+}
+
 /** Every engine pass: polls, reactions to a new evening chat, answers to the owner. */
 export async function chatTick(state, { now = Date.now(), usage } = {}) {
   const social = chatState(state), day = new Date(now).toISOString().slice(0, 10);
   settlePolls(state, now);
   postCouncil(state, social);
+  choosePictures(state, now);
   if (social.day === day && social.reactedDay !== day) {   // the evening chats were just written
     social.reactedDay = day;
     reactToChats(state, social.chats.filter(c => c.day === day));
@@ -315,5 +341,5 @@ export async function chatTick(state, { now = Date.now(), usage } = {}) {
 /** What the chat page needs besides the evening chats. */
 export function chatPublic(state) {
   const social = state.social || {};
-  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty }) => ({ id, title, note, members, icon, empty })), maxText: CHAT.maxText };
+  return { live: social.live || [], reacts: social.reacts || {}, rooms: openRooms(state).map(({ id, title, note, members, icon, empty }) => ({ id, title, note, members, icon, empty, picture: social.pictures?.[id] })), maxText: CHAT.maxText };
 }

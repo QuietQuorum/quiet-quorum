@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Fingerprint, Lock } from 'lucide-react';
 import { STATIC, councilBox, currentCouncilKey, listCouncilFilms, loadCouncil, openCouncilFilm, openCouncilWithKey } from '../services/api';
 import { COUNCIL_STORES, enrollPasskey, forgetPasskey, hasPasskey, passkeySkipped, passkeySupported, recallKey, rememberKey, skipPasskey, unlockWithPasskey } from '../services/vault';
@@ -109,9 +109,10 @@ export default function Council() {
   const [error, setError] = useState('');
   React.useEffect(() => { if (!STATIC) loadCouncil().then(setData, e => setError(e.message)).finally(() => setLoading(false)); }, []);
 
+  const [params] = useSearchParams();   // a tapped notification says which tab it is about
   const meetings = data?.council?.meetings || [];
   const [index, setIndex] = useState(0);
-  const [tab, setTab] = useState('daily');
+  const [tab, setTab] = useState(() => ['daily', 'messages', 'post', 'week'].includes(params.get('tab')) ? params.get('tab') : 'daily');
   const meeting = meetings[index];
   const w = data && wallet(data);
   const byId = new Map((data?.tickets || []).map(t => [t.id, t]));

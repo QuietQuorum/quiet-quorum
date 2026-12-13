@@ -37,6 +37,21 @@ export function chatList(social, ais, born = []) {
   return [...groups, ...people, ...[...seen.values()].sort(byLast)];
 }
 
+/** A group's small statistic: messages per day (last 14), this week, reactions, and each member's share, the most active first. */
+export function roomActivity(messages, members, reacts = {}, now = Date.now()) {
+  const said = (messages || []).filter(m => !m.event), key = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Europe/Bucharest' });
+  const perDay = new Map(), by = new Map(members.map(k => [k, { key: k, count: 0, last: null }]));
+  for (const m of said) {
+    perDay.set(key(m.at), (perDay.get(key(m.at)) || 0) + 1);
+    if (!by.has(m.who)) by.set(m.who, { key: m.who, count: 0, last: null });
+    const p = by.get(m.who); p.count++; p.last = Math.max(p.last || 0, m.at);
+  }
+  const days = Array.from({ length: 14 }, (_, i) => { const at = now - (13 - i) * DAY; return { at, count: perDay.get(key(at)) || 0 }; });
+  return { total: said.length, week: days.slice(-7).reduce((s, d) => s + d.count, 0), days,
+    reactions: said.reduce((s, m) => s + Object.values(reacts[m.id] || {}).reduce((n, who) => n + who.length, 0), 0),
+    people: [...by.values()].sort((a, b) => b.count - a.count || name(a.key).localeCompare(name(b.key))) };
+}
+
 /* ---- read and unread, on this device ---- */
 export const readMarks = () => load(KEYS.read, null);
 export function markRead(room, at) {
@@ -47,7 +62,7 @@ export function markRead(room, at) {
 }
 export function unreadIn(messages, room, marks = readMarks()) {
   const from = marks?.[room] || marks?.since || Date.now() - DAY;
-  return (messages || []).filter(m => m.who !== 'you' && m.at > from).length;
+  return (messages || []).filter(m => m.who !== 'you' && !m.event && m.at > from).length;
 }
 export const unreadTotal = social => { const marks = readMarks(); return [...timelines(social)].reduce((s, [room, l]) => s + unreadIn(l, room, marks), 0); };
 

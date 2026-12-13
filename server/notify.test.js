@@ -40,3 +40,18 @@ test('instant mode: one grouped message per pass with activity', async () => {
   await notifyChanges({ state, now: 3, placed: [], settled: [t('elo', 'won', 2, 3)] });
   assert.equal(sent[1].title, '+4.00 RON (1 settled)');
 });
+
+test('a tapped notification opens the page it is about', async () => {
+  const { config } = await import('./config.js');
+  const { pageLink, sendReport } = await import('./notify.js');
+  config.ntfyClick = 'https://x.github.io/app/'; config.ntfyDigestHours = 0; sent.length = 0;
+  const one = { ...t('elo', 'pending', 2, 3), id: 'a1' }, two = { ...t('elo', 'pending', 2, 3), id: 'a2' }, other = { ...t('poisson', 'won', 2, 3), id: 'b' }, mine = { ...t(undefined, 'won', 2, 3), id: 'm1', source: 'manual' };
+  await notifyChanges({ state: {}, placed: [one] });
+  await notifyChanges({ state: {}, placed: [one, two] });
+  await notifyChanges({ state: {}, placed: [one], settled: [other] });
+  await notifyChanges({ state: {}, settled: [mine, { ...mine, id: 'm2' }] });
+  await sendReport('T', 'b', undefined, 4, '/fun?room=council');
+  await sendReport('T', 'b');
+  assert.deepEqual(sent.map(m => m.click.replace('https://x.github.io/app/#', '')), ['/ticket/a1', '/ai-tickets?strategy=elo', '/ai-tickets', '/my-bets', '/fun?room=council', '/']);
+  assert.equal(pageLink('/chair', 'http://localhost:8787/'), 'http://localhost:8787/chair');
+});
