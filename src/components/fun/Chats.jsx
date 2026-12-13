@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, CheckCheck, Clock, Flame, Headphones, Heart, Laugh, Reply, Search, SendHorizontal, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { AIS } from '../../services/aiCatalog';
+import { AIS, RESEARCHERS } from '../../services/aiCatalog';
 import { post, STATIC } from '../../services/api';
-import { chatList, forget, markRead, privateWith, reactionsOn, remember, rememberReaction, rememberVote, timelines, unreadIn, votesOf } from '../../services/chatView';
+import { answerTo, chatList, forget, markRead, privateWith, reactionsOn, remember, rememberReaction, rememberVote, statusOf, timelines, unreadIn, votesOf } from '../../services/chatView';
 import CouncilIcon from './CouncilIcon';
 import Face from './Face';
 import GroupIcon, { hasArt } from './GroupIcon';
@@ -28,7 +28,7 @@ const listTime = at => dayKey(at) === dayKey(Date.now()) ? clock(at) : new Date(
 const COLOURS = ['#e17076', '#faa774', '#a695e7', '#7bc862', '#6ec9cb', '#65aadd', '#ee7aae'];
 const colour = key => COLOURS[[...key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) % COLOURS.length];
 const REACTIONS = { like: [ThumbsUp, 'Like'], love: [Heart, 'Love'], laugh: [Laugh, 'Laugh'], fire: [Flame, 'Fire'], dislike: [ThumbsDown, 'Dislike'] };
-const STARTERS = ['Why did you make your last bet?', 'What are you betting on next?', 'How is your season going?', 'Who do you not get on with?'];
+const startersFor = key => ['Why did you make your last bet?', 'What are you betting on next?', RESEARCHERS.includes(key) ? 'What are you studying?' : 'How is your season going?', 'Who do you not get on with?'];
 const newId = () => crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2);
 
 function Group({ members, size = 48 }) {
@@ -37,17 +37,17 @@ function Group({ members, size = 48 }) {
 }
 const Pic = ({ chat, size }) => chat.icon === 'council' ? <CouncilIcon size={size} /> : hasArt(chat.picture?.id) ? <GroupIcon picture={chat.picture.id} size={size} /> : chat.kind === 'private' ? <Face who={chat.who} size={size} /> : <Group members={chat.members} size={size} />;
 
-function List({ chats, all, current, onOpen }) {
+function List({ chats, all, current, onOpen, doing }) {
   const [q, setQ] = useState('');
   const shown = chats.filter(c => !q || c.title.toLowerCase().includes(q.toLowerCase()));
-  const parts = [['Groups', shown.filter(c => c.kind === 'room')], ['Private chats with you', shown.filter(c => c.kind === 'private')], ['Listening in', shown.filter(c => c.kind === 'listen')]];
+  const parts = [['Groups', shown.filter(c => c.kind === 'room')], ['Private chats with you', shown.filter(c => c.kind === 'private').sort((a, b) => Boolean(doing(b.who)?.study) - Boolean(doing(a.who)?.study))], ['Listening in', shown.filter(c => c.kind === 'listen')]];
   return <nav className="tg-list" aria-label="Chats">
     <label className="tg-search"><Search size={16} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search chats" /></label>
     <div className="tg-scroll">{parts.map(([title, rows]) => rows.length > 0 && <section key={title}><h3>{title}</h3><ul>{rows.map(c => {
-      const n = c.id === current ? 0 : unreadIn(all.get(c.id), c.id);
+      const n = c.id === current ? 0 : unreadIn(all.get(c.id), c.id), busy = c.kind === 'private' && !c.closed && doing(c.who);
       return <li key={c.id}><button type="button" className="tg-row" aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
         <Pic chat={c} size={48} />
-        <span className="tg-row-main"><b>{c.title}</b><span>{c.last ? <>{c.last.who === 'you' ? <em>You: </em> : c.kind !== 'private' && <em>{name(c.last.who)}{c.last.event ? ' ' : ': '}</em>}{c.last.text}</> : c.note}</span></span>
+        <span className="tg-row-main"><b>{c.title}</b><span>{busy?.busy && !n ? <em>{busy.short}</em> : c.last ? <>{c.last.who === 'you' ? <em>You: </em> : c.kind !== 'private' && <em>{name(c.last.who)}{c.last.event ? ' ' : ': '}</em>}{c.last.text}</> : c.note}</span></span>
         <span className="tg-row-side">{c.last && <time>{listTime(c.last.at)}</time>}{n > 0 && <i aria-label={n + ' unread'}>{n}</i>}</span>
       </button></li>;
     })}</ul></section>)}{!shown.length && <p className="tg-empty-list">Nobody by that name.</p>}</div>
@@ -70,6 +70,21 @@ function Poll({ m, room, onVote }) {
 
 const kickoff = iso => new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: ZONE });
 const RESULT = { won: 'Won', lost: 'Lost', void: 'Refunded' };
+/** A rare price an AI wrote about: nothing was bet on it. */
+function Tip({ tip }) {
+  return <div className="tg-bet">
+    <div className="tg-bet-top"><b>A rare price</b><strong>{tip.price.toFixed(2)}</strong>{tip.result && <em className={'status-' + tip.result}>{tip.result === 'void' ? 'Not played' : RESULT[tip.result]}</em>}</div>
+    <ul><li><span><b>{tip.side === 'draw' ? 'Draw' : tip.selection + ' to win'}</b><Link to={'/match/' + tip.matchId}>{tip.title}</Link><small>{tip.competition} · {tip.score ? 'finished ' + tip.score : kickoff(tip.kickoff)}</small></span><span>{tip.bookmaker}</span></li></ul>
+    <dl className="tg-tip"><div><dt>Fair odds</dt><dd>{(1 / tip.fair).toFixed(2)}</dd></div><div><dt>Chance</dt><dd>{Math.round(tip.fair * 100)}%</dd></div><div><dt>Above fair</dt><dd>{(tip.edge * 100).toFixed(1)}%</dd></div></dl>
+  </div>;
+}
+/** The counted numbers behind a finding. */
+const Lab = ({ lab }) => <details className="tg-lab"><summary>Show the numbers</summary><dl>{lab.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><small>{lab.title} Seasons {lab.seasons}, 11 leagues.</small></details>;
+/** A yes or no question from an AI; the answer only goes on a list. */
+function Ask({ m, onDecide }) {
+  const answer = answerTo(m);
+  return <div className="tg-ask" role="group" aria-label="Your answer">{m.ask.options.filter(o => !answer || o.id === answer).map(o => <button type="button" key={o.id} disabled={Boolean(answer)} onClick={() => onDecide(m.id, o.id)}>{answer && <Check size={15} aria-hidden="true" />}{o.label}</button>)}</div>;
+}
 /** The council's bet, as a card in the chat. */
 function Bet({ bet }) {
   const wait = bet.legs.filter(l => l.wait && !bet.result && Date.parse(l.kickoff) > Date.now());
@@ -80,19 +95,19 @@ function Bet({ bet }) {
   </div>;
 }
 
-function Message({ m, first, lastOfRun, room, social, find, menu, setMenu, onReply, onReact, onVote, onWho, onRetry }) {
+function Message({ m, first, lastOfRun, room, social, find, menu, setMenu, onReply, onReact, onVote, onDecide, onWho, onRetry }) {
   const own = m.who === 'you', quoted = m.reply && find(m.reply), reactions = reactionsOn(social, m.id), myKind = reactions.find(r => r.who.includes('you'))?.kind;
   const [low, setLow] = useState(false);
   const group = room.kind !== 'private', open = menu === m.id;
   const jump = () => document.getElementById('msg-' + m.reply)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   return <li id={'msg-' + m.id} className={'tg-msg' + (own ? ' own' : '') + (lastOfRun ? ' tail' : '') + (first ? ' first' : '')}>
     {!own && group && <span className="tg-pic">{lastOfRun && (m.who === 'chair' ? <Face who="chair" size={34} /> : <button type="button" className="tg-plain" onClick={() => onWho(m.who)} aria-label={'About ' + name(m.who)}><Face who={m.who} size={34} /></button>)}</span>}
-    <div className="tg-bubble" onClick={e => { if (e.target.closest('button,a') || String(window.getSelection())) return;
+    <div className="tg-bubble" onClick={e => { if (e.target.closest('button,a,summary') || String(window.getSelection())) return;
       // Near the top of the conversation the little menu opens below the message, not above it.
       setLow(e.currentTarget.getBoundingClientRect().top - e.currentTarget.closest('.tg-thread').getBoundingClientRect().top < 56); setMenu(open ? null : m.id); }}>
       {!own && group && first && <button type="button" className="tg-name" disabled={m.who === 'chair'} style={{ color: colour(m.who) }} onClick={() => onWho(m.who)}>{name(m.who)}</button>}
       {quoted && <button type="button" className="tg-quote" style={{ '--q': quoted.who === 'you' ? '#7ab8f5' : colour(quoted.who) }} onClick={jump}><b>{name(quoted.who)}</b><span>{quoted.text}</span></button>}
-      {m.poll ? <Poll m={m} room={room} onVote={onVote} /> : m.bet ? <Bet bet={m.bet} /> : <p>{m.text}</p>}
+      {m.poll ? <Poll m={m} room={room} onVote={onVote} /> : m.bet ? <Bet bet={m.bet} /> : <>{m.tip && <Tip tip={m.tip} />}<p>{m.text}</p>{m.lab && <Lab lab={m.lab} />}{m.ask && <Ask m={m} onDecide={onDecide} />}</>}
       <span className="tg-meta">{reactions.length > 0 && <span className="tg-reacts">{reactions.map(r => { const [Icon, label] = REACTIONS[r.kind]; return <button type="button" key={r.kind} className="tg-react" aria-pressed={r.kind === myKind} title={label + ': ' + r.who.map(name).join(', ')} aria-label={label + ', ' + r.who.length} onClick={() => onReact(m.id, r.kind === myKind ? null : r.kind)}><Icon size={13} aria-hidden="true" />{r.who.length}</button>; })}</span>}
         <time>{clock(m.at)}</time>{own && (m.state === 'failed' ? null : m.state ? <Clock size={13} aria-label="On its way" /> : m.seen ? <CheckCheck size={15} aria-label="Read" /> : <Check size={15} aria-label="Delivered" />)}</span>
       {m.state === 'failed' && <span className="tg-failed">Not sent. {m.error} <button type="button" className="tg-link" onClick={() => onRetry(m)}>Try again</button></span>}
@@ -169,27 +184,29 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const react = (id, kind) => { const before = reactionsOn(social, id).find(r => r.who.includes('you'))?.kind || null; rememberReaction(id, kind); act({ type: 'react', message: id, reaction: kind }, () => rememberReaction(id, before)); };
   const vote = (id, option) => { const before = votesOf(find(id)).you; rememberVote(id, option); act({ type: 'vote', poll: id, option }, () => rememberVote(id, before)); };
 
-  const one = shown && privateWith(shown.id);
-  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? shown.note : shown.members.length + ' members';
+  const decide = (id, option) => { rememberVote(id, option); act({ type: 'decide', message: id, option }, () => rememberVote(id, null)); };
+
+  const one = shown && privateWith(shown.id), doing = key => statusOf(account, key), now = one && !shown.closed && doing(one);
+  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer takes up to 15 minutes' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members';
   // On the phone an open conversation covers the whole screen, the site's menu bar included.
   const full = !wide && room, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
-    {(wide || !room) && <List chats={chats} all={all} current={shown?.id} onOpen={openRoom} />}
+    {(wide || !room) && <List chats={chats} all={all} current={shown?.id} onOpen={openRoom} doing={doing} />}
     {shown && (wide || room) && <section className="tg-chat" aria-label={shown.title}>
       <div className="tg-head">
         {!wide && <button type="button" className="tg-icon" onClick={() => info ? setInfo(null) : openRoom(null)} aria-label={info ? 'Back to the conversation' : 'Back to the chats'}><ArrowLeft size={22} /></button>}
-        <button type="button" className="tg-title" aria-expanded={one ? undefined : Boolean(info)} title={one ? 'Open the character' : 'Group info'} onClick={() => one ? onWho(one) : setInfo(v => v ? null : true)}><Pic chat={shown} size={40} /><span><b>{shown.title}</b><small className={waiting ? 'on' : ''}>{status}</small></span></button>
+        <button type="button" className="tg-title" aria-expanded={one ? undefined : Boolean(info)} title={one ? 'Open the character' : 'Group info'} onClick={() => one ? onWho(one) : setInfo(v => v ? null : true)}><Pic chat={shown} size={40} /><span><b>{shown.title}</b><small className={waiting || now?.busy ? 'on' : ''}>{status}</small></span></button>
         {shown.kind === 'listen' && <Headphones size={18} aria-hidden="true" />}
       </div>
       {info && !one && <GroupInfo room={shown} messages={messages} reacts={social?.reacts} picture={<Pic chat={shown} size={104} />} onWho={onWho} onClose={() => setInfo(null)} />}
       <div className="tg-thread" hidden={Boolean(info)} ref={scroller} onScroll={e => { const s = e.currentTarget; atEnd.current = s.scrollHeight - s.scrollTop - s.clientHeight < 80; }} onClick={e => { if (!e.target.closest('.tg-bubble')) setMenu(null); }}>
         {!messages.length && (one ? <div className="tg-hello"><Face who={one} size={96} /><b>{name(one)}</b><p>{AIS[one]?.method}. Nothing written yet. Ask it something:</p>
-          {!shown.closed && <div>{STARTERS.map(s => <button key={s} type="button" className="tg-starter" onClick={() => send(s)}>{s}</button>)}</div>}</div>
+          {!shown.closed && <div>{startersFor(one).map(s => <button key={s} type="button" className="tg-starter" onClick={() => send(s)}>{s}</button>)}</div>}</div>
           : <p className="tg-day"><span>{shown.empty || <>Quiet so far. The AIs talk here every evening, after {social?.hour ?? 17}:00 UTC.</>}</span></p>)}
         <ol>{messages.map((m, i) => {
           const prev = messages[i - 1], next = messages[i + 1], newDay = !prev || dayKey(prev.at) !== dayKey(m.at);
           const joins = (a, b) => a && b && a.who === b.who && dayKey(a.at) === dayKey(b.at) && Math.abs(a.at - b.at) < 600000 && !a.poll && !b.poll && !a.bet && !b.bet && !a.event && !b.event;
           return <React.Fragment key={m.id}>{newDay && <li className="tg-day"><span>{dayName(m.at)}</span></li>}
-            {m.event ? <li className="tg-day tg-event"><span>{name(m.who)} {m.text}</span></li> : <Message m={m} first={!joins(prev, m)} lastOfRun={!joins(m, next)} {...{ room: shown, social, find, menu, setMenu, onWho }} onReply={setReply} onReact={react} onVote={vote} onRetry={retry} />}</React.Fragment>;
+            {m.event ? <li className="tg-day tg-event"><span>{name(m.who)} {m.text}</span></li> : <Message m={m} first={!joins(prev, m)} lastOfRun={!joins(m, next)} {...{ room: shown, social, find, menu, setMenu, onWho }} onReply={setReply} onReact={react} onVote={vote} onDecide={decide} onRetry={retry} />}</React.Fragment>;
         })}</ol>
       </div>
       {notice && <p className="tg-notice" role="alert">{notice}</p>}

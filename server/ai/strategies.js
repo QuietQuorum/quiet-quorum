@@ -241,7 +241,7 @@ function modelValue(strategy, source, minEdge, markets) {
  */
 export const SKEPTIC = { sharpEdge: 0.015, maxEdge: 0.08, averageEdge: 0.01, minPrice: 1.30, maxPrice: 4.50, minBooks: 5 };
 // Exchange prices are shown before commission, so they are never the bet.
-const EXCHANGE = /betfair|matchbook|smarkets|betdaq/i;
+export const EXCHANGE = /betfair|matchbook|smarkets|betdaq/i;
 
 function skepticPicks(matches, now) {
   const candidates = [];

@@ -26,7 +26,9 @@ import LAB from './ai/signals.json' with { type: 'json' };
 import { backup, readJson, writeJson } from './store.js';
 import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
 import { socialPublic, socialTick } from './social.js';
-import { chatPublic, chatTick, ownerAction } from './chatroom.js';
+import { chatPublic, chatState, chatTick, ownerAction } from './chatroom.js';
+import { researchPublic, researchTick } from './research.js';
+import { rarePublic, rareResults, rareTick } from './rare.js';
 import { availableFunds } from '../src/services/practice.js';
 import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
@@ -126,6 +128,8 @@ export function publicState() {
     nursery: nurseryPublic(state),
     game: gamePublic(state),
     chair: chairPublic(state),
+    research: researchPublic(state),
+    rare: rarePublic(state),
   };
 }
 
@@ -373,6 +377,15 @@ export async function tick({ force = false } = {}) {
     } catch (error) { log.error('Scouts / daily council failed: ' + error.stack); }
     // The AIs' social life: moods, relations and the evening group chats (fun page only).
     try { await socialTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Social failed: ' + error.stack); }
+    // A price far above the sharp one, seen twice: a private message and a call to the phone (rare.js). Nothing is bet.
+    try {
+      const social = chatState(state), alert = rareTick(state, social, matches, Date.now());
+      // ntfy is not encrypted: no match and no price in it. The page needs a few minutes to get the message.
+      if (alert) { log.info('Rare price alert by ' + alert.key); councilNews.push([AIS[alert.key].name + ' wrote to you', 'It thinks it has found a rare price. Tap to read it (it can take a few minutes to appear).', '/fun?room=you-' + alert.key]); }
+      await rareResults(state, social, days => getResults(days.map(d => d.replaceAll('-', ''))).then(r => r.results), Date.now());
+    } catch (error) { log.error('Rare prices failed: ' + error.stack); }
+    // The night school: one experiment a night on past seasons, one season per pass (research.js).
+    try { await researchTick(state, chatState(state), { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Research failed: ' + error.stack); }
     // The chats the owner writes in: answers, reactions, polls.
     try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Chat failed: ' + error.stack); }
     // You against the AIs: the weekly prediction game (game.js). No money involved.

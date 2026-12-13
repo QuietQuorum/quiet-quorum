@@ -52,6 +52,19 @@ export function roomActivity(messages, members, reacts = {}, now = Date.now()) {
     people: [...by.values()].sort((a, b) => b.count - a.count || name(a.key).localeCompare(name(b.key))) };
 }
 
+/**
+ * What an AI is doing right now, from work that really ran: { text, busy }. Busy = the night school or a price waiting for its second look.
+ * Otherwise its last look at the prices, or the last refit of its ratings; null when nothing is known.
+ */
+export function statusOf(account, key, now = Date.now()) {
+  const job = account?.research?.job, clock = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
+  if (job?.key === key) return { busy: true, study: true, short: job.doing + '…', text: job.doing + ', season ' + Math.min(job.of, job.done + 1) + ' of ' + job.of };
+  if (account?.rare?.checking?.includes(key)) return { busy: true, short: 'double-checking a price…', text: 'waiting to check a price again' };
+  const models = account?.engine?.models, fitted = models?.fittedAt, scan = account?.ais?.[key]?.lastScan, today = at => at && now - at < DAY;
+  if (['elo', 'poisson'].includes(key) && today(fitted) && models.results) return { busy: false, text: 'ratings updated at ' + clock(fitted) + ' from ' + models.results.toLocaleString('en-US') + ' results' };
+  return today(scan) ? { busy: false, text: 'checked the prices at ' + clock(scan) } : null;
+}
+
 /* ---- read and unread, on this device ---- */
 export const readMarks = () => load(KEYS.read, null);
 export function markRead(room, at) {
@@ -81,6 +94,8 @@ export function reactionsOn(social, id) {
   if (fresh(own) && own.reaction) (out[own.reaction] ||= []).push('you');
   return Object.entries(out).filter(([, who]) => who.length).map(([kind, who]) => ({ kind, who }));
 }
+/** The owner's answer to an AI's yes or no question, with this device's own unsent answer applied. */
+export const answerTo = message => { const own = mine().votes[message.id]; return message.ask.answer || (fresh(own) ? own.option : null); };
 /** The votes of a poll, with this device's own unsent vote applied. */
 export function votesOf(message) {
   const own = mine().votes[message.id];

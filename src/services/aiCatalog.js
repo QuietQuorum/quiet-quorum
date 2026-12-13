@@ -114,4 +114,7 @@ export const SIM_KEYS = Object.keys(AIS).filter(k => !AIS[k].noSim);
 /** AIs that sit and vote in the council (RATIONMEAL only listens). */
 export const COUNCIL_KEYS = Object.keys(AIS).filter(k => !AIS[k].noCouncil);
 
+/** AIs that study past seasons at night, one each night in this order (server/research.js). */
+export const RESEARCHERS = ['poisson', 'elo', 'sharpSingles', 'favorites', 'skeptic', 'price', 'favSingles'];
+
 export const MANUAL = { name: 'You (manual)', short: 'YOU' };

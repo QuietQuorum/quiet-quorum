@@ -9,6 +9,8 @@ import { settledAt, ticketProfit } from '../src/services/aiStats.js';
 import { GROUP_PICTURES, picturesFor } from '../src/services/groupPictures.js';
 import { VOICE } from '../src/services/gossip.js';
 import { COUNCIL_ROOM, councilReason, councilRoom, councilSpeakers, postCouncil } from './councilRoom.js';
+import { rareOf } from './rare.js';
+import { decide, researchOf } from './research.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -47,7 +49,8 @@ function react(social, message, who, kind) {
 }
 
 /**
- * One action by the owner: { type: 'message', room, text, reply } | { type: 'vote', poll, option } | { type: 'react', message, reaction }.
+ * One action by the owner: { type: 'message', room, text, reply } | { type: 'vote', poll, option } | { type: 'react', message, reaction }
+ * | { type: 'decide', message, option } (yes or no to an idea of a researching AI).
  * Returns { ok, message? }; throws a plain sentence when it cannot be done.
  */
 export function ownerAction(state, { id, at = Date.now(), type, room, text, reply, poll, option, message, reaction } = {}, now = Date.now()) {
@@ -69,6 +72,10 @@ export function ownerAction(state, { id, at = Date.now(), type, room, text, repl
     if (!p || !p.options.some(o => o.id === option)) throw new Error('This poll is gone.');
     if (Date.parse(p.closes) <= when) throw new Error('This poll is closed.');
     p.votes.you = option;
+    return { ok: true };
+  }
+  if (type === 'decide') {
+    decide(state, social, message, option, when);
     return { ok: true };
   }
   if (type === 'react') {
@@ -131,7 +138,8 @@ function dossier(state, key, now) {
   const line = t => ({ result: t.status, odds: t.totalOdds, stake: t.stake, profit: Math.round(ticketProfit(t) * 100) / 100,
     picks: t.selections.slice(0, 5).map(s => s.matchTitle + ': ' + s.selection + ' @ ' + s.price + (s.result ? ' (' + s.result + ')' : '')), why: String(t.explanation || '').replace(/\s+/g, ' ').slice(0, 420) || undefined });
   const settled = mine.filter(t => ['won', 'lost'].includes(t.status) && settledAt(t) <= now).sort((a, b) => settledAt(b) - settledAt(a));
-  return { settled: settled.length, won: settled.filter(t => t.status === 'won').length, openBets: mine.filter(t => t.status === 'pending').slice(0, 3).map(line), lastBets: settled.slice(0, 3).map(line) };
+  return { settled: settled.length, won: settled.filter(t => t.status === 'won').length, openBets: mine.filter(t => t.status === 'pending').slice(0, 3).map(line), lastBets: settled.slice(0, 3).map(line),
+    research: researchOf(state, key) || undefined, rarePriceAlerts: rareOf(state, key) };
 }
 
 const SYSTEM = 'You write how betting AIs answer their owner in a chat app. They live in a practice-money betting lab (no real money is ever bet). '
@@ -160,6 +168,11 @@ export function rulesAnswer(state, room, asked, speakers, now = Date.now()) {
   const has = (...words) => words.some(w => new RegExp('(^|[^\\p{L}])(' + w + ')', 'u').test(text));
   const say = (key) => {
     const f = facts(state, [key], now)[0], d = dossier(state, key, now), open = d.openBets[0], last = d.lastBets[0], s = seed + key;
+    if (has('stud(y|ied)', 'research', 'experiment', 'working on', 'learn', 'cercet', 'studi')) {
+      const r = d.research;
+      if (r?.studyingNow) return 'Right now: ' + r.studyingNow.question + ' I have read ' + r.studyingNow.seasonsRead + ' of ' + r.studyingNow.of + ' seasons. You will hear from me.';
+      return r?.lastFinding ? 'My last one: ' + r.lastFinding.question + ' ' + r.lastFinding.answer : 'Nothing finished yet. The ones with numbers take turns at night.';
+    }
     if (has('why', 'explain', 'de ce', 'reason')) {
       const said = room === COUNCIL_ROOM && councilReason(state, key);
       if (said) return 'I said it in the meeting and I stand by it. ' + said;
