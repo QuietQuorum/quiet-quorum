@@ -139,12 +139,16 @@ test('the AIs vote on the stake: the weighted middle vote, inside the range, bol
   assert.equal(stakeVote([{ fair: 0.5, chance: 0.5, opinions: [] }], 2, [20, 100]).stake, 60);
 });
 
-test('European cups: two backers from different families can carry a pick, elsewhere three are needed', () => {
+test('European cups: two careful backers from different families can carry a pick, elsewhere three are needed', () => {
   const cup = { league: '20296' }, league = { league: '700' };
   const v = (...keys) => keys.map(key => ({ key, vote: 1 }));
-  assert.equal(enoughBackers(cup, v('favorites', 'elo'), 3), true);
-  assert.equal(enoughBackers(cup, v('favorites', 'favSingles'), 3), false, 'one family is one voice');
-  assert.equal(enoughBackers(cup, v('elo'), 3), false);
-  assert.equal(enoughBackers(league, v('favorites', 'elo'), 3), false);
+  const good = { value: 0.05 };
+  assert.equal(enoughBackers(cup, v('favorites', 'elo'), 3, good), true);
+  assert.equal(enoughBackers(cup, v('favorites', 'elo'), 3, { value: 0.01 }), false, 'needs clear value');
+  assert.equal(enoughBackers(cup, v('favorites', 'elo'), 3, { ...good, against: [{ key: 'skeptic' }] }), false, 'no voice against');
+  assert.equal(enoughBackers(cup, v('favorites', 'elo'), 3, { ...good, warnings: [{ kind: 'drift' }] }), false, 'no scout warning');
+  assert.equal(enoughBackers(cup, v('favorites', 'favSingles'), 3, good), false, 'one family is one voice');
+  assert.equal(enoughBackers(cup, v('elo'), 3, good), false);
+  assert.equal(enoughBackers(league, v('favorites', 'elo'), 3, good), false);
   assert.equal(enoughBackers(league, v('favorites', 'elo', 'tester'), 3), true);
 });

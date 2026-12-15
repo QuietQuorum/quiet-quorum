@@ -14,7 +14,7 @@
 // the chair's "back" beats its "skip".
 import { AIS, COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 import { availableFunds } from '../src/services/practice.js';
-import { candidates, enoughBackers, modelView, opinion, stakeVote, weights } from './council.js';
+import { candidates, cupCaution, enoughBackers, modelView, opinion, stakeVote, weights } from './council.js';
 import { getResults } from './feed.js';
 import { askJson, groqReady } from './groq.js';
 import { log } from './log.js';
@@ -63,7 +63,7 @@ Then decide as the chair:
 - "back": worth betting at the final check before kick-off,
 - "wait": it depends on the line-ups or the price at the final check (say exactly what to watch),
 - "skip": do not bet.
-Be sceptical. There is no need to bet every day: on a day of weak matches, skipping everything is the right call. Bookmaker prices are usually right. A bet needs the council chance clearly above the chance the price needs, and warnings against the pick count against it. A price move is real information: the latest price has usually got it right.
+Be sceptical. There is no need to bet every day: on a day of weak matches, skipping everything is the right call. Bookmaker prices are usually right. A bet needs the council chance clearly above the chance the price needs, and warnings against the pick count against it. A price move is real information: the latest price has usually got it right. A pick with a "caution" field is a European cup game backed by fewer AIs than usual: judge it more strictly than the others.
 Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Scout>","text":"..."}],"verdict":"back|wait|skip","reason":"one or two sentences","watch":"what would make you drop it at the final check"}`;
 
 const FINAL = `You chair a council of betting AIs (practice money only). At the meeting this morning the council shortlisted a pick. It is now shortly before kick-off and the scouts have checked the line-ups and the price again.
@@ -84,6 +84,7 @@ function facts(p, match, ctx) {
     weightedVote: { for: p.yes, against: p.no },
     votes: p.opinions.map(o => ({ ai: name(o.key), vote: o.vote > 0 ? 'for' : 'against', reason: o.why })),
     lastFiveGames: { [match.home_team]: formLine(ctx.models, match.homeId, ctx.now), [match.away_team]: formLine(ctx.models, match.awayId, ctx.now) },
+    ...(cupCaution(match, p.opinions.filter(o => o.vote > 0).length, DAILY.minFor) || {}),
     scouts: p.warnings.length ? p.warnings.map(w => w.text + (w.lab ? ' (' + w.lab + ')' : '')) : ['No warnings so far. Line-ups come about an hour before kick-off.'],
   });
 }
@@ -141,7 +142,7 @@ export async function holdDaily(state, ctx) {
     const value = chance * c.price - 1;
     const warnings = scoutReport(state, c.match).flags;
     const bad = againstPick(warnings, c.side);
-    const carried = enoughBackers(c.match, backers, DAILY.minFor) && yes >= 1.5 * no && value > DAILY.minValue && !bad.some(w => w.severity === 2);
+    const carried = enoughBackers(c.match, backers, DAILY.minFor, { against, value, warnings: bad }) && yes >= 1.5 * no && value > DAILY.minValue && !bad.some(w => w.severity === 2);
     debated.push({ ...c, opinions, yes, no, chance, value, warnings, carried, score: (yes - no) / 3 + chance + 2 * value - 0.15 * bad.length });
   }
   const seen = new Set();

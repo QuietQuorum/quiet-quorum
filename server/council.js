@@ -20,7 +20,7 @@ export const COUNCIL = {
   minPrice: 1.25, maxPrice: 3.20,
   minFor: 3,               // at least three AIs must back a pick
   bestBets: 6,
-  version: 6,              // a meeting held under older rules is held again; tickets already under way stay (6: European cup nights)
+  version: 7,              // a meeting held under older rules is held again; tickets already under way stay (7: careful European cup nights)
   review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
   ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50, stakes: [20, 100] },
   bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },   // the week's long shot
@@ -85,11 +85,18 @@ const FAMILY = Object.fromEntries(AI_GROUPS.flatMap(g => g.ais.map(k => [k, g.ke
 /**
  * Enough backers to carry a pick. Usually three. In the European cups most AIs cannot judge
  * (one bookmaker in the feed, teams the models barely know, leagues outside their rules),
- * so two are enough there, as long as they come from two different families.
+ * so two are enough there, but only with extra care: two different families, not one voice
+ * against, the council's own chance at least 3% better than the price needs, and no scout warning against it.
  */
-export function enoughBackers(match, backers, usual) {
+export const CUP_CARE = { minFor: 2, minValue: 0.03 };
+export function enoughBackers(match, backers, usual, { against = [], value = 0, warnings = [] } = {}) {
   if (backers.length >= usual) return true;
-  return EURO_CUPS.has(String(match.league)) && backers.length >= 2 && new Set(backers.map(o => FAMILY[o.key] || o.key)).size >= 2;
+  return fewVoices(match, backers, usual) && new Set(backers.map(o => FAMILY[o.key] || o.key)).size >= 2
+    && !against.length && value >= CUP_CARE.minValue && !warnings.length;
+}
+/** A European cup pick that rests on fewer voices than usual (the chair is told to look harder). */
+export function fewVoices(match, backers, usual) {
+  return EURO_CUPS.has(String(match.league)) && backers.length >= CUP_CARE.minFor && backers.length < usual;
 }
 
 const pct = v => Math.round(v * 100) + '%';
@@ -270,7 +277,7 @@ export async function holdCouncil(state, ctx) {
     const total = voices.reduce((s, o) => s + o.weight, 0);
     const chance = total ? voices.reduce((s, o) => s + o.weight * (o.p ?? c.fair), 0) / total : c.fair;
     const value = chance * c.price - 1;
-    const carried = enoughBackers(c.match, backers, COUNCIL.minFor) && yes >= 2 * no && value > -0.05;
+    const carried = enoughBackers(c.match, backers, COUNCIL.minFor, { against, value }) && yes >= 2 * no && value > -0.05;
     debated.push({ ...c, opinions, yes, no, chance, value, carried, score: (yes - no) / 3 + chance + 2 * value });
   }
   // Best first, one pick per match.
@@ -342,7 +349,7 @@ const round = v => Math.round(v * 100) / 100;
 const WEEKLY = `You chair the weekly meeting of a council of betting AIs. They bet PRACTICE money only, for a hobby project; nobody bets real money on your words.
 Each AI has already voted on the week's matches with its own fixed rules (its reasons are given). The picks below CARRIED the vote, best first; two close calls that failed are listed for context.
 1. Write the discussion of the meeting: 6 to 12 lines. The AIs named in the votes speak in character, answer each other and argue about the picks that matter most; you (the Chair) steer and sum up. Use ONLY the facts given. Never invent injuries, news, players, quotes, history or numbers.
-2. As the chair you may STRIKE carried picks that you judge too weak: the council chance barely above (or below) the chance the price needs, strong voices against, poor recent form for the backed team, or a price that only looks good because one AI is very optimistic. Strike only with a clear reason; striking nothing is fine, and so is striking everything: on a weak week no bet at all is the right call. Bookmaker prices are usually right.
+2. As the chair you may STRIKE carried picks that you judge too weak: the council chance barely above (or below) the chance the price needs, strong voices against, poor recent form for the backed team, or a price that only looks good because one AI is very optimistic. Strike only with a clear reason; striking nothing is fine, and so is striking everything: on a weak week no bet at all is the right call. Bookmaker prices are usually right. A pick with a "caution" field is a European cup game backed by fewer AIs than usual: judge it more strictly than the others.
 The best six that are not struck become the council's best bets, and its one weekly ticket is built from them.
 Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Chair>","text":"..."}],"strike":[{"n":<number of the pick>,"reason":"one sentence"}],"summary":"two or three sentences: the chair's view of the week"}`;
 
@@ -360,7 +367,13 @@ function pickFacts(c, ctx, n) {
     votes: c.opinions.filter(o => o.vote !== 0).sort((a, b) => b.weight - a.weight).slice(0, 5)
       .map(o => ({ ai: AIS[o.key].name, vote: o.vote > 0 ? 'for' : 'against', weight: round(o.weight), reason: String(o.why).slice(0, 180) })),
     lastFiveGames: { [m.home_team]: formLine(ctx.models?.records, m.homeId, ctx.now), [m.away_team]: formLine(ctx.models?.records, m.awayId, ctx.now) },
+    ...(cupCaution(m, c.opinions.filter(o => o.vote > 0).length, COUNCIL.minFor) || {}),
   };
+}
+
+/** The note the chairs get for a European cup pick that rests on fewer voices than usual. */
+export function cupCaution(match, n, usual) {
+  return fewVoices(match, { length: n }, usual) ? { caution: 'A European cup game, carried by only ' + n + ' voices because most of the council cannot judge these teams. Look harder than usual: back it only if the facts clearly support it.' } : null;
 }
 
 /** One Groq question for the whole meeting. Null without a key or when the answer is unusable (the rules then stand). */
