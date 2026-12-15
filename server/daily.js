@@ -14,7 +14,7 @@
 // the chair's "back" beats its "skip".
 import { AIS, COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 import { availableFunds } from '../src/services/practice.js';
-import { candidates, modelView, opinion, stakeVote, weights } from './council.js';
+import { candidates, enoughBackers, modelView, opinion, stakeVote, weights } from './council.js';
 import { getResults } from './feed.js';
 import { askJson, groqReady } from './groq.js';
 import { log } from './log.js';
@@ -141,7 +141,7 @@ export async function holdDaily(state, ctx) {
     const value = chance * c.price - 1;
     const warnings = scoutReport(state, c.match).flags;
     const bad = againstPick(warnings, c.side);
-    const carried = backers.length >= DAILY.minFor && yes >= 1.5 * no && value > DAILY.minValue && !bad.some(w => w.severity === 2);
+    const carried = enoughBackers(c.match, backers, DAILY.minFor) && yes >= 1.5 * no && value > DAILY.minValue && !bad.some(w => w.severity === 2);
     debated.push({ ...c, opinions, yes, no, chance, value, warnings, carried, score: (yes - no) / 3 + chance + 2 * value - 0.15 * bad.length });
   }
   const seen = new Set();

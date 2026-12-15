@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { councilUpdates, holdCouncil, weekOf, weights } from './council.js';
+import { councilUpdates, enoughBackers, holdCouncil, weekOf, weights } from './council.js';
 import { readOptions } from './ai/strategies.js';
 import { AIS } from '../src/services/aiCatalog.js';
 
@@ -137,4 +137,14 @@ test('the AIs vote on the stake: the weighted middle vote, inside the range, bol
   assert.ok(by.unhinged > by.favorites && by.skeptic < by.favorites);
   assert.ok(v.votes.some(x => x.stake === v.stake));
   assert.equal(stakeVote([{ fair: 0.5, chance: 0.5, opinions: [] }], 2, [20, 100]).stake, 60);
+});
+
+test('European cups: two backers from different families can carry a pick, elsewhere three are needed', () => {
+  const cup = { league: '20296' }, league = { league: '700' };
+  const v = (...keys) => keys.map(key => ({ key, vote: 1 }));
+  assert.equal(enoughBackers(cup, v('favorites', 'elo'), 3), true);
+  assert.equal(enoughBackers(cup, v('favorites', 'favSingles'), 3), false, 'one family is one voice');
+  assert.equal(enoughBackers(cup, v('elo'), 3), false);
+  assert.equal(enoughBackers(league, v('favorites', 'elo'), 3), false);
+  assert.equal(enoughBackers(league, v('favorites', 'elo', 'tester'), 3), true);
 });

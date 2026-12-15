@@ -20,7 +20,7 @@ export const COUNCIL = {
   minPrice: 1.25, maxPrice: 3.20,
   minFor: 3,               // at least three AIs must back a pick
   bestBets: 6,
-  version: 5,              // a meeting held under older rules is held again; tickets already under way stay (5: TESTER01's week 7 tips came after the meeting)
+  version: 6,              // a meeting held under older rules is held again; tickets already under way stay (6: European cup nights)
   review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
   ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50, stakes: [20, 100] },
   bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },   // the week's long shot
@@ -76,6 +76,20 @@ export function weights(state) {
     for (const k of group.ais) if (out[k]) out[k].weight = Math.round(out[k].weight / Math.sqrt(voting) * 100) / 100;
   }
   return out;
+}
+
+/** Champions, Europa and Conference League. */
+export const EURO_CUPS = new Set(['775', '776', '20296']);
+const FAMILY = Object.fromEntries(AI_GROUPS.flatMap(g => g.ais.map(k => [k, g.key])));
+
+/**
+ * Enough backers to carry a pick. Usually three. In the European cups most AIs cannot judge
+ * (one bookmaker in the feed, teams the models barely know, leagues outside their rules),
+ * so two are enough there, as long as they come from two different families.
+ */
+export function enoughBackers(match, backers, usual) {
+  if (backers.length >= usual) return true;
+  return EURO_CUPS.has(String(match.league)) && backers.length >= 2 && new Set(backers.map(o => FAMILY[o.key] || o.key)).size >= 2;
 }
 
 const pct = v => Math.round(v * 100) + '%';
@@ -256,7 +270,7 @@ export async function holdCouncil(state, ctx) {
     const total = voices.reduce((s, o) => s + o.weight, 0);
     const chance = total ? voices.reduce((s, o) => s + o.weight * (o.p ?? c.fair), 0) / total : c.fair;
     const value = chance * c.price - 1;
-    const carried = backers.length >= COUNCIL.minFor && yes >= 2 * no && value > -0.05;
+    const carried = enoughBackers(c.match, backers, COUNCIL.minFor) && yes >= 2 * no && value > -0.05;
     debated.push({ ...c, opinions, yes, no, chance, value, carried, score: (yes - no) / 3 + chance + 2 * value });
   }
   // Best first, one pick per match.
@@ -403,7 +417,7 @@ function transcript(picks, rejected, votes) {
   say('Chair', ranked.length + ' AIs may vote this week. A vote counts by what the long tests showed and by the live record; families count equally, whatever their size. ' +
     'Strongest voice: ' + name(ranked[0][0]) + ' (' + ranked[0][1].weight.toFixed(2) + ').');
   for (const [key, v] of muted) say('Chair', name(key) + ' ' + v.muted + '. It has lost its vote and stays quiet' + (v.winRate !== null ? ' (' + pct(v.winRate) + ' of its tickets won).' : '.'));
-  if (!picks.length) say('Chair', 'Nothing carried: no pick had at least three voices and twice as much weight for as against.');
+  if (!picks.length) say('Chair', 'Nothing carried: no pick had at least three voices (two from different families in the European cups) and twice as much weight for as against.');
   const family = key => AI_GROUPS.findIndex(g => g.ais.includes(key));
   // Strongest voices first, one per family before a second voice from the same family.
   const order = list => {
