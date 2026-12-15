@@ -59,6 +59,12 @@ test('the council meets once a week, keeps its ticket hidden from the AIs and st
   assert.equal(placed[0].source, 'council');
   assert.ok(placed[0].totalOdds >= 2 && placed[0].totalOdds <= 3.2);
   assert.deepEqual(meeting.tickets, [placed[0].id]);
+  // Everything it looked at is kept, best first, with every vote and what became of it.
+  assert.ok(meeting.looked.length >= meeting.picks.length);
+  assert.deepEqual(meeting.looked.filter(p => p.outcome === 'best').map(p => p.rank), meeting.picks.map(p => p.rank));
+  const failed = meeting.looked.find(p => p.outcome === 'failed');
+  assert.ok(failed && failed.why.length, 'a pick that did not carry says why');
+  assert.ok(meeting.looked.every(p => p.votes.length >= 2 && Array.isArray(p.silent)));
   // Same week: no second meeting.
   assert.deepEqual(await holdCouncil(state, { now: NOW + 3600000, matches, models, standings: {}, tips: null, readOptions }), []);
   assert.equal(state.council.meetings.length, 1);

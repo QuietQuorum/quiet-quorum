@@ -8,6 +8,7 @@ import DailyCouncil from '../components/DailyCouncil';
 import PostMortem from '../components/PostMortem';
 import CouncilMessages from '../components/CouncilMessages';
 import StakeVotes from '../components/StakeVotes';
+import LookedAt from '../components/LookedAt';
 
 const when = iso => new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
 const pct = v => Math.round(v * 100) + '%';
@@ -139,7 +140,7 @@ export default function Council() {
         <Film key={meeting.week} week={meeting.week} />
         <section>
           <h2>Best bets · week of {meeting.week}</h2>
-          <p className="muted">{meeting.discussedCount} picks were debated; the best that carried are below. Held {when(meeting.heldAt)}.</p>
+          <p className="muted">{meeting.discussedCount} picks were debated; the best that carried are below, and the full list further down. Held {when(meeting.heldAt)}.</p>
           {!meeting.picks.length ? <p className="muted">Nothing got enough support this week.</p> : <div className="table-wrap"><table className="stats-table">
             <thead><tr><th scope="col">#</th><th scope="col">Match</th><th scope="col">Pick</th><th scope="col">Price</th><th scope="col">Market chance</th><th scope="col">Council chance</th><th scope="col">Vote for / against</th></tr></thead>
             <tbody>{meeting.picks.map(p => <tr key={p.matchId}>
@@ -170,6 +171,7 @@ export default function Council() {
           <p><b>{money(t.stake)}</b> at {t.totalOdds.toFixed(2)} pays {money(t.potentialReturn)} · <span className={'status-' + t.status}>{t.status === 'pending' ? 'open' : t.status === 'void' ? 'refunded' : t.status}</span></p>
           <StakeVotes votes={t.stakeVotes} stake={t.stake} />
         </section>)}
+        <LookedAt meeting={meeting} />
         {meeting.updates?.length > 0 && <section>
           <h2>From the chair</h2>
           <ol className="council-transcript">{[...meeting.updates].reverse().map((l, i) => <li key={i} className="chair"><b>{when(l.at)}</b><span>{l.text}</span></li>)}</ol>

@@ -20,7 +20,7 @@ export const COUNCIL = {
   minPrice: 1.25, maxPrice: 3.20,
   minFor: 3,               // backers from at least three different families (two AIs of one family are one voice)
   bestBets: 6,
-  version: 8,              // a meeting held under older rules is held again; tickets already under way stay (8: one family, one voice; tickets built for the best chance)
+  version: 9,              // a meeting held under older rules is held again; tickets already under way stay (9: every pick looked at is kept for the page)
   review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
   ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50, stakes: [20, 100] },
   bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },   // the week's long shot
@@ -276,10 +276,11 @@ export async function holdCouncil(state, ctx) {
   const view = { ...ctx, model };
   const speakers = COUNCIL_KEYS.filter(k => !votes[k].muted);
   const debated = [];
+  let quiet = 0;
   for (const c of candidates(ctx.matches, ctx)) {
     const opinions = speakers.map(key => ({ key, weight: votes[key].weight, ...opinion(key, c, view) }));
     const backers = opinions.filter(o => o.vote > 0), against = opinions.filter(o => o.vote < 0);
-    if (backers.length < 2) continue;
+    if (backers.length < 2) { quiet++; continue; }
     const yes = backers.reduce((s, o) => s + o.weight, 0), no = against.reduce((s, o) => s + o.weight, 0);
     // The council's own chance: every voice with a view, by weight, using its own number when it has one.
     const voices = opinions.filter(o => o.vote !== 0 && o.weight > 0);
@@ -287,7 +288,7 @@ export async function holdCouncil(state, ctx) {
     const chance = total ? voices.reduce((s, o) => s + o.weight * (o.p ?? c.fair), 0) / total : c.fair;
     const value = chance * c.price - 1;
     const carried = enoughBackers(c.match, backers, COUNCIL.minFor, { against, value }) && yes >= 2 * no && value > -0.05;
-    debated.push({ ...c, opinions, yes, no, chance, value, carried, score: (yes - no) / 3 + chance + 2 * value });
+    debated.push({ ...c, opinions, yes, no, chance, value, carried, families: families(backers), score: (yes - no) / 3 + chance + 2 * value });
   }
   // Best first, one pick per match.
   const seen = new Set();
@@ -316,6 +317,7 @@ export async function holdCouncil(state, ctx) {
     struck: [...struck].map(([c, reason]) => ({ matchId: c.match.id, title: c.match.home_team + ' vs ' + c.match.away_team, competition: c.match.sport_title,
       kickoff: c.match.commence_time, selection: sideName(c.match, c.side), side: c.side, price: c.price, yes: round(c.yes), no: round(c.no), reason })),
     chairSummary: chair?.summary || null,
+    looked: lookedAt(ranked, picks, struck, carried), quiet,
     tickets: [],
   };
   const tickets = [];
@@ -347,11 +349,43 @@ export async function holdCouncil(state, ctx) {
   if (old) meeting.reheld = { at: meeting.heldAt, first: old.heldAt, kept: kept.length };
   state.council.meetings.unshift(meeting);
   state.council.meetings = state.council.meetings.slice(0, 26);
+  for (const m of state.council.meetings.slice(LOOKED_KEPT)) delete m.looked;    // the full list is big: only the latest weeks keep it
   state.tickets.unshift(...tickets);
   return tickets;
 }
 
 const round = v => Math.round(v * 100) / 100;
+const LOOKED_KEPT = 4;
+
+/**
+ * Every pick the meeting looked at (two or more voices for it), best first, with each AI's vote and reason,
+ * the numbers and what became of it, for the "Everything they looked at" list on the council page.
+ */
+export function lookedAt(ranked, picks, struck, carried) {
+  return ranked.map(c => {
+    const m = c.match, rank = picks.indexOf(c) + 1, cup = EURO_CUPS.has(String(m.league));
+    let outcome, why = [];
+    if (rank) outcome = 'best';
+    else if (struck.has(c)) { outcome = 'struck'; why = [struck.get(c)]; }
+    else if (c.carried) outcome = carried.includes(c) ? 'reserve' : 'other';
+    else {
+      outcome = 'failed';
+      if (c.families < COUNCIL.minFor && !(cup && c.families >= CUP_CARE.minFor)) why.push('Backers from only ' + c.families + (c.families === 1 ? ' family' : ' families') + ' (needs ' + COUNCIL.minFor + (cup ? ', or 2 in a European cup' : '') + ').');
+      else if (c.families < COUNCIL.minFor) why.push('European cup with ' + c.families + ' families: needs no voice against and the council chance 3% above what the price needs.');
+      if (c.yes < 2 * c.no) why.push('Too much weight against: ' + round(c.yes) + ' for, ' + round(c.no) + ' against (needs twice as much for).');
+      if (c.value <= -0.05) why.push('The price is too short: the council makes it ' + pct(c.chance) + ', the price needs ' + pct(1 / c.price) + '.');
+      if (!why.length) why.push('Another pick on the same match did better.');
+    }
+    return { matchId: m.id, title: m.home_team + ' vs ' + m.away_team, competition: m.sport_title, kickoff: m.commence_time, cup,
+      selection: sideName(m, c.side), side: c.side, price: c.price, bookmaker: c.bookmaker, books: c.prices.length,
+      fair: round4(c.fair), chance: round4(c.chance), value: round4(c.value), yes: round(c.yes), no: round(c.no), families: c.families,
+      outcome, rank: rank || null, why,
+      votes: c.opinions.filter(o => o.vote !== 0).sort((a, b) => b.vote - a.vote || b.weight - a.weight)
+        .map(o => ({ key: o.key, vote: o.vote, weight: round(o.weight), why: o.why, ...(Number.isFinite(o.p) ? { p: round4(o.p) } : {}) })),
+      silent: c.opinions.filter(o => o.vote === 0).map(o => o.key) };
+  });
+}
+const round4 = v => Math.round(v * 1e4) / 1e4;
 
 /* ------------------------------------------------------ the chair (Groq) --- */
 
