@@ -223,17 +223,20 @@ export const KEEP = 6;
  * One round of inventing and practising. shelf: { [drawer]: [{ idea, sign, z, n, roi }] }, best first, changed in place.
  * examined: ideas that had their exam (they and their near twins are not kept). Returns the number of ideas tried.
  */
-export function invent(shelf, matches, rnd, { tries, borrowed = [], examined = [] }) {
+/** `note(entry)`, when given, hears about every new idea tried: { idea, how, n, roi, verdict } (verdict: few, twin, lost, luck, ready). */
+export function invent(shelf, matches, rnd, { tries, borrowed = [], examined = [], note = () => {} }) {
   const banned = examined.map(idea => ({ idea, bets: replay(idea, matches) })), known = new Set([...Object.values(shelf).flat().map(s => s.sign), ...examined.map(sign)]);
   const queue = [...borrowed];
   for (let k = 0; k < tries; k++) {
     const drawers = Object.keys(shelf), roll = rnd(), from = drawers.length && roll < 0.55 ? any(shelf[any(drawers, rnd)], rnd) : null;
-    const idea = queue.shift() || (from ? twist(from.idea, rnd) : randomIdea(rnd)), id = sign(idea);
+    const lent = queue.shift(), idea = lent || (from ? twist(from.idea, rnd) : randomIdea(rnd)), id = sign(idea), how = lent ? 'borrowed' : from ? 'twist' : 'new';
     if (known.has(id)) continue;
     known.add(id);
     const bets = replay(idea, matches);
-    if (bets.length < DOOR.n || banned.some(b => overlap(b.bets, bets, b.idea.bet, idea.bet) > 0.5)) continue;
+    if (bets.length < DOOR.n) { note({ idea, how, n: bets.length, roi: null, verdict: 'few' }); continue; }
+    if (banned.some(b => overlap(b.bets, bets, b.idea.bet, idea.bet) > 0.5)) { note({ idea, how, n: bets.length, roi: null, verdict: 'twin' }); continue; }
     const m = measure(bets), list = shelf[drawerOf(idea)] ||= [];
+    note({ idea, how, n: m.n, roi: m.roi, verdict: ready(m) ? 'ready' : m.profit <= 0 ? 'lost' : 'luck' });
     list.push({ idea, sign: id, z: Math.round(m.z * 1000) / 1000, n: m.n, roi: Math.round(m.roi * 1e4) / 1e4, ready: ready(m) });
     list.sort((a, b) => b.z - a.z); list.length = Math.min(list.length, KEEP);
   }

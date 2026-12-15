@@ -129,7 +129,7 @@ export default function Fun() {
     <div className="council-tabs" role="tablist" ref={tabs}>{TABS.map(([k, label]) =>
       <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setParams(k === 'chats' ? {} : { tab: k })}>{label}{k === 'chats' && unread ? ' · ' + unread + ' new' : ''}</button>)}</div>
     {!account.loaded ? <p className="muted">Loading…</p>
-      : who ? <Profile key={who} account={account} who={who} onBack={back} onWho={openWho}
+      : who ? <Profile key={who} account={account} who={who} onBack={back} onWho={openWho} onExams={() => go({}, 'exams')}
           onChat={k => go({ room: 'you-' + k }, 'chats')} onStory={id => go({ story: id }, 'paddock')} />
       : tab === 'chats' ? <Chats account={account} refresh={refreshState} room={at.room} openRoom={id => id ? go({ room: id }) : back()} onWho={openWho} />
       : tab === 'paddock' ? <Paddock account={account} storyId={at.story} week={at.week} go={go} home={home} onWho={openWho} />

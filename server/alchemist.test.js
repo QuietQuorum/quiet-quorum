@@ -91,6 +91,8 @@ test('a gift that lasts passes: it is defended, announced and then bet; a gift t
   assert.ok(membersOf(s, 'lab').includes('skeptic')); ownerAction(s, { id: 'abcdef12', type: 'message', room: 'lab', text: 'Why?' });
   assert.equal(chatPublic(s).rooms.find(r => r.id === 'lab').icon, 'lab');
   assert.equal(playing(s).length, 1);
+  const book = alchemyPublic(s); assert.ok(book.notebook.length > 0 && book.notebook.length <= 40); assert.ok(book.notebook.every(e => e.words && ['few', 'twin', 'lost', 'luck', 'ready'].includes(e.verdict)));
+  assert.equal(Object.values(book.counts).reduce((x, y) => x + y, 0) <= s.alchemy.tried, true);
   assert.equal(alchemistTick(s, social, { now: out.now + 15 * MINUTE, dir }).exam, null, 'one exam at a time');
 
   const t = world(), old = folder(x => PRACTICE.includes(x)), fail = run(t, old);

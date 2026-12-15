@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { AIS, AI_GROUPS } from '../../services/aiCatalog';
@@ -17,7 +17,24 @@ const day = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', mon
 const Moment = ({ label, t }) => t && <Link className="pf-moment" to={'/ticket/' + t.id}><small>{label}</small><b className={tone(ticketProfit(t))}>{ron(ticketProfit(t))}</b>
   <span>{t.selections.length > 1 ? t.selections.length + ' picks' : t.selections[0].matchTitle} at {Number(t.totalOdds).toFixed(2)}</span></Link>;
 
-export default function Profile({ account, who, onBack, onWho, onChat, onStory }) {
+// The Alchemist's notebook: the last ideas it tried at night, in words, with what the old seasons said.
+const VERDICT = { few: 'Too few bets to judge', twin: 'Too much like an idea that already sat an exam', lost: 'Lost money', luck: 'Made money, but luck could explain it', ready: 'Good enough to sit an exam' };
+const ORIGIN = { new: 'A brand new idea', twist: 'A twist on an earlier idea' };
+const roiText = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toFixed(1) + '%';
+function Notebook({ lab, onWho, onExams }) {
+  const c = lab.counts, all = Object.values(c).reduce((s, v) => s + v, 0), [more, setMore] = useState(false);
+  const origin = how => { const k = how.startsWith('borrowed from ') && how.slice(14); return k ? <>Borrowed from <button type="button" className="pf-link" onClick={() => onWho(k)}>{name(k)}</button></> : ORIGIN[how] || how; };
+  const shown = more ? lab.notebook : lab.notebook.slice(0, 12);
+  return <section className="pf-wide"><h3>From its notebook</h3>
+    {all > 0 ? <p className="muted">Since it started counting: {all.toLocaleString('en-GB')} ideas. {[['lost', 'lost money'], ['luck', 'made money that luck could explain'], ['few', 'had too few bets'], ['twin', 'were too much like an examined idea'], ['ready', 'were good enough for an exam']].filter(([k]) => c[k]).map(([k, t]) => c[k].toLocaleString('en-GB') + ' ' + t).join(', ')}. All of this is on ten old seasons (2012/13 to 2021/22), which prove nothing on their own.</p>
+      : <p className="muted">It writes down every idea it tries at night. The first page is still empty.</p>}
+    {shown.length > 0 && <ul className="pf-study pf-notebook">{shown.map((e, i) => <li key={e.at + i}><small>{day(e.at)} · {origin(e.how)}</small><b>{e.words}</b>
+      <p><span>{VERDICT[e.verdict]}</span>{e.roi !== null && <span className={e.roi > 0 ? 'pl-up' : e.roi < 0 ? 'pl-down' : ''}> · {roiText(e.roi)}</span>} <span className="muted">· {e.n.toLocaleString('en-GB')} bets</span></p></li>)}</ul>}
+    <p>{lab.notebook.length > 12 && <button type="button" className="pf-link" onClick={() => setMore(m => !m)}>{more ? 'Show fewer' : 'Show all ' + lab.notebook.length + ' recent ideas'}</button>} <button type="button" className="pf-link" onClick={onExams}>Its exams</button></p>
+  </section>;
+}
+
+export default function Profile({ account, who, onBack, onWho, onChat, onStory, onExams }) {
   const p = useMemo(() => profile(account, who), [account, who]);
   const news = distinct(p.stories);
   const doing = !account.nursery?.born?.find(b => b.key === who)?.retired && statusOf(account, who), studies = (account.research?.findings || []).filter(f => f.key === who), ideas = (account.research?.ideas || []).filter(i => i.by === who);
@@ -46,6 +63,7 @@ export default function Profile({ account, who, onBack, onWho, onChat, onStory }
       <People title="Rivals" rows={p.rivals} none="No rivals yet. Give it time." />
       {studies.length > 0 && <section className="pf-wide"><h3>Research</h3><ul className="pf-study">{studies.slice(0, 6).map(f => <li key={f.id}><small>{day(f.at)} · seasons {f.seasons}</small><b>{f.title}</b><p>{f.text}</p></li>)}</ul>
         {ideas.length > 0 && <><h4>Its ideas</h4><ul className="pf-ideas">{ideas.map(i => <li key={i.id}><span>{i.text[0].toUpperCase() + i.text.slice(1)}</span><small>{i.answer === 'yes' ? 'On the list' : i.answer === 'no' ? 'You said no' : 'Waiting for your answer in the chat'}</small></li>)}</ul><p className="muted">An idea on the list changes nothing until it is built and tested.</p></>}</section>}
+      {who === 'alchemist' && account.alchemy && <Notebook lab={account.alchemy} onWho={onWho} onExams={onExams} />}
       {rare.length > 0 && <section className="pf-wide"><h3>Rare prices it wrote about</h3><ul className="pf-ideas">{rare.slice(0, 8).map(a => <li key={a.id}><span>{a.title}: {a.side === 'draw' ? 'draw' : a.selection} at {a.price.toFixed(2)} ({a.bookmaker})</span><small>{a.status === 'pending' ? day(a.kickoff) : a.status === 'void' ? 'Not played' : (a.status === 'won' ? 'Won ' : 'Lost ') + a.score}</small></li>)}</ul>
         {score?.settled > 0 && <p className="muted">All alerts of all AIs so far: {score.won} of {score.settled} right, {ron(score.profit)} if each had been {score.stake} RON.</p>}</section>}
       <section className="pf-wide"><h3>In the news</h3>{news.length ? <ul className="pf-news">{news.slice(0, 12).map(s => <li key={s.id}><button type="button" onClick={() => onStory(s.id)}><small>{DESK[s.kind]} · {day(s.at)}</small><b>{s.headline}</b></button></li>)}</ul> : <p className="muted">It has kept out of the papers so far.</p>}</section>

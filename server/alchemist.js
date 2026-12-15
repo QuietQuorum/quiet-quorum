@@ -13,6 +13,7 @@ import { log } from './log.js';
 
 const DAY = 86400000, MINUTE = 60000;
 export const LAB_ROOM = 'lab', ME = 'alchemist';
+export const NOTEBOOK = 40;   // the last ideas it keeps in words, for its profile
 export const LAB = { tries: 40, from: 18, until: 4, gap: 10 * MINUTE, first: 800, examHour: 17, perWeek: 500, playing: 2, look: 30, judge: 60, good: 50 };
 const simDir = () => path.join(config.root, 'public', 'sim');
 const load = (dir, seasons) => seasons.flatMap(s => readMatches(JSON.parse(fs.readFileSync(path.join(dir, s + '.json'), 'utf8'))));
@@ -130,7 +131,10 @@ export function alchemistTick(state, social, { now = Date.now(), dir = simDir() 
   a.at = now;
   const practice = load(dir, PRACTICE);
   if (night) {
-    out.tried = invent(a.shelf, practice, dice('round ' + ++a.rounds), { tries: LAB.tries, borrowed: a.rounds === 1 ? BORROWED : [], examined: a.exams.map(e => e.idea) });
+    const at = new Date(now).toISOString(), page = [], counts = a.counts ||= {};
+    const note = e => { counts[e.verdict] = (counts[e.verdict] || 0) + 1; page.push({ at, words: describe(e.idea), how: e.how === 'borrowed' && e.idea.from ? 'borrowed from ' + e.idea.from : e.how, n: e.n, roi: e.roi === null ? null : Math.round(e.roi * 1000) / 1000, verdict: e.verdict }); };
+    out.tried = invent(a.shelf, practice, dice('round ' + ++a.rounds), { tries: LAB.tries, borrowed: a.rounds === 1 ? BORROWED : [], examined: a.exams.map(e => e.idea), note });
+    a.notebook = [...page.reverse(), ...(a.notebook || [])].slice(0, NOTEBOOK);
     a.tried += out.tried; a.weekTried += out.tried;
   }
   if (!sunday && !first) return out;
@@ -162,7 +166,7 @@ export function alchemyPublic(state) {
   const a = state.alchemy;
   if (!a) return null;
   const best = Object.values(a.shelf).map(l => l[0]).filter(s => s?.roi > 0).sort((x, y) => y.z - x.z).slice(0, 3);
-  return { tried: a.tried, weekTried: a.week === weekOf(Date.now()) ? a.weekTried : 0, at: a.at || null, first: LAB.first, mark: passMark(a.exams.length + 1), examWeek: a.examWeek === weekOf(Date.now()), rules: RULES,
+  return { notebook: a.notebook || [], counts: a.counts || {}, tried: a.tried, weekTried: a.week === weekOf(Date.now()) ? a.weekTried : 0, at: a.at || null, first: LAB.first, mark: passMark(a.exams.length + 1), examWeek: a.examWeek === weekOf(Date.now()), rules: RULES,
     shelf: best.map(s => ({ words: describe(s.idea), drawer: drawerOf(s.idea), n: s.n, roi: s.roi, ready: Boolean(s.ready) })), exams: a.exams.map(({ idea, ...e }) => e),
     strategies: a.strategies.map(({ idea, ...s }) => ({ ...s, live: liveRecord(state.tickets, s.id) })) };
 }
