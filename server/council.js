@@ -20,7 +20,7 @@ export const COUNCIL = {
   minPrice: 1.25, maxPrice: 3.20,
   minFor: 3,               // at least three AIs must back a pick
   bestBets: 6,
-  version: 4,              // a meeting held under older rules is held again while none of its matches has started
+  version: 5,              // a meeting held under older rules is held again; tickets already under way stay (5: TESTER01's week 7 tips came after the meeting)
   review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
   ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50, stakes: [20, 100] },
   bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },   // the week's long shot
@@ -224,13 +224,17 @@ export async function holdCouncil(state, ctx) {
   state.council ||= { deposit: COUNCIL.deposit, meetings: [] };
   if (!ctx.models) return [];
   const old = state.council.meetings.find(m => m.week === week);
+  let kept = [];
   if (old) {
+    if ((old.version || 1) >= COUNCIL.version) return [];
+    // A ticket with a match already kicked off stays as it is; the others are withdrawn and the meeting is held again.
     const mine = state.tickets.filter(t => old.tickets.includes(t.id));
-    const started = mine.some(t => t.selections.some(l => Date.parse(l.matchDate) <= ctx.now));
-    if ((old.version || 1) >= COUNCIL.version || started) return [];
-    state.tickets = state.tickets.filter(t => !old.tickets.includes(t.id));
+    kept = mine.filter(t => t.status !== 'pending' || t.selections.some(l => Date.parse(l.matchDate) <= ctx.now));
+    if (mine.length && kept.length === mine.length) { old.version = COUNCIL.version; return []; }
+    state.tickets = state.tickets.filter(t => !old.tickets.includes(t.id) || kept.includes(t));
     state.council.meetings = state.council.meetings.filter(m => m !== old);
   }
+  const keptTiers = new Set(kept.map(t => t.tier || 'main')), keptMatches = new Set(kept.flatMap(t => t.selections.map(l => l.matchId)));
   const votes = weights(state);
   const model = match => {
     const p = predict(ctx.models, match);
@@ -285,12 +289,13 @@ export async function holdCouncil(state, ctx) {
     tickets: [],
   };
   const tickets = [];
-  const pool = picks.map(c => ({ ...c, market: c.fair, fair: c.chance }));
+  const pool = picks.filter(c => !keptMatches.has(c.match.id)).map(c => ({ ...c, market: c.fair, fair: c.chance }));
   const wallet = () => availableFunds({ deposit: state.council.deposit, tickets: [...state.tickets, ...tickets].filter(t => t.source === 'council') });
   let mainLegs = null;
   for (const tier of ['main', 'bomb']) {
+    if (keptTiers.has(tier)) continue;
     const rule = tier === 'main' ? COUNCIL.ticket : COUNCIL.bomb;
-    const legs = jointTicket(tier === 'main' ? pool : carried.filter(c => !struck.has(c)).map(c => ({ ...c, market: c.fair, fair: c.chance })), rule, mainLegs);
+    const legs = jointTicket(tier === 'main' ? pool : carried.filter(c => !struck.has(c) && !keptMatches.has(c.match.id)).map(c => ({ ...c, market: c.fair, fair: c.chance })), rule, mainLegs);
     if (!legs) continue;
     if (tier === 'main') mainLegs = legs;
     const odds = Number(product(legs).toFixed(2)), chance = legs.reduce((p, c) => p * c.chance, 1);
@@ -308,7 +313,8 @@ export async function holdCouncil(state, ctx) {
         marketProbability: c.market ?? c.fair, probability: c.chance,
         rationale: 'Weighted vote ' + round(c.yes) + ' for, ' + round(c.no) + ' against' })) });
   }
-  meeting.tickets = tickets.map(t => t.id);
+  meeting.tickets = [...kept.map(t => t.id), ...tickets.map(t => t.id)];
+  if (old) meeting.reheld = { at: meeting.heldAt, first: old.heldAt, kept: kept.length };
   state.council.meetings.unshift(meeting);
   state.council.meetings = state.council.meetings.slice(0, 26);
   state.tickets.unshift(...tickets);

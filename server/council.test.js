@@ -83,7 +83,10 @@ test('the council meets once a week, keeps its ticket hidden from the AIs and st
   assert.equal(state.council.meetings[0].updates.length, ticket.selections.length + 1);
   ticket.status = 'pending'; ticket.announced = false;
   const first = Date.parse(ticket.matchDate);
+  const kept = state.council.meetings[0];
   assert.deepEqual(await holdCouncil(state, { now: first + 60000, matches, models, standings: {}, tips: null, readOptions }), []);
+  assert.equal(state.council.meetings[0], kept, 'a ticket under way keeps its meeting');
+  assert.ok(state.tickets.includes(ticket));
 });
 
 test('the Groq chair can strike a carried pick, and its discussion joins the minutes', async () => {
