@@ -96,3 +96,15 @@ test('tester legs settle: half-time or full-time and the goals Bet Builder', () 
   assert.equal(grade(ticket, { a: r(1, 1, { htHome: 0, htAway: 0 }), b: r(2, 0) }), 'lost');
   assert.equal(grade(ticket, { a: r(2, 1), b: r(1, 0) }), 'lost');
 });
+
+test('double chance tips, alone or with one team to score', async () => {
+  const { priceTip } = await import('./tester.js');
+  const m = { id: 'm1', home_team: 'Atromitos', away_team: 'AEK', commence_time: new Date(Date.now() + 86400000).toISOString(),
+    bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [{ name: 'Atromitos', price: 4.5 }, { name: 'Draw', price: 3.6 }, { name: 'AEK', price: 1.8 }] }] }] };
+  const readOptions = () => [{ market: 'h2h', side: 'home', fair: 0.21, price: 4.5, bookmaker: 'DraftKings' }, { market: 'h2h', side: 'draw', fair: 0.26, price: 3.6, bookmaker: 'DraftKings' }, { market: 'h2h', side: 'away', fair: 0.53, price: 1.8, bookmaker: 'DraftKings' }];
+  const dc = priceTip({ n: 2, pick: 'x2', text: '' }, m, { now: Date.now(), readOptions });
+  assert.equal(dc.legs[0].market, 'double'); assert.equal(dc.legs[0].side, 'drawAway'); assert.ok(Math.abs(dc.legs[0].fair - 0.79) < 0.001); assert.ok(dc.price > 1.1 && dc.price < 1.27);
+  const both = priceTip({ n: 2, pick: 'x2', scores: 'away', text: '' }, m, { now: Date.now(), readOptions });
+  assert.equal(both.legs.length, 2); assert.equal(both.legs[1].market, 'team_total'); assert.equal(both.legs[1].team, 'away'); assert.equal(both.legs[1].line, 0.5);
+  assert.ok(both.fair < dc.fair && both.price > dc.price && both.legs[0].builderPrice === both.price.toFixed(2) * 1);
+});

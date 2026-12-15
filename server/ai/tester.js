@@ -27,7 +27,7 @@ const ALIAS = {
   'inter': 'internazionale', 'man utd': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', 'manchester utd': 'manchester united',
   'fcsb': 'fcsb', 'steaua': 'fcsb', 'miercurea ciuc': 'csikszereda', 'csikszereda miercurea ciuc': 'csikszereda',
   'bayern': 'bayern munich', 'bayern munchen': 'bayern munich', 'atletico': 'atletico madrid', 'bodo glimt': 'bodo glimt',
-  'psg': 'paris saint germain', 'spurs': 'tottenham hotspur', 'wolves': 'wolverhampton wanderers',
+  'copenhagen': 'kobenhavn', 'copenhaga': 'kobenhavn', 'psg': 'paris saint germain', 'spurs': 'tottenham hotspur', 'wolves': 'wolverhampton wanderers',
 };
 const STOP = new Set(['fc', 'cf', 'sc', 'ac', 'afc', 'fk', 'sk', 'cfr', 'the', 'de', '07', '1899', '1909']);
 const words = s => { const n = norm(s); return (ALIAS[n] || n).split(' ').filter(w => w && !STOP.has(w)); };
@@ -134,6 +134,8 @@ function readMatch(match, { now, models, readOptions }) {
 }
 
 const SIDE = { '1': 'home', '2': 'away' };
+// Double chance: which results win, and how to say it.
+const DOUBLE = { '1x': { side: 'homeDraw', ok: (h, a) => h >= a }, 'x2': { side: 'drawAway', ok: (h, a) => a >= h } };
 
 /**
  * One tip as a "unit" on a ticket: one leg, or two legs on the same match when the
@@ -141,13 +143,20 @@ const SIDE = { '1': 'home', '2': 'away' };
  */
 export function priceTip(tip, match, ctx) {
   const info = readMatch(match, ctx);
-  const side = SIDE[tip.pick] || (tip.pick === 'ht1' ? 'home' : tip.pick === 'ht2' ? 'away' : null);
+  const dc = DOUBLE[tip.pick];
+  const side = dc ? (tip.pick === '1x' ? 'home' : 'away') : SIDE[tip.pick] || (tip.pick === 'ht1' ? 'home' : tip.pick === 'ht2' ? 'away' : null);
   if (!side) return null;
   const team = side === 'home' ? match.home_team : match.away_team;
-  const scale = info.fair[side] / chanceOf(info.means, (h, a) => side === 'home' ? h > a : a > h);
+  const scale = dc ? 1 : info.fair[side] / chanceOf(info.means, (h, a) => side === 'home' ? h > a : a > h);
+  const winTest = dc ? dc.ok : (h, a) => side === 'home' ? h > a : a > h;
   const from = info.source === 'market' ? 'market chances without the margin' : info.source === 'model' ? 'our Poisson / Elo model (no odds in the feed)' : 'a rough default (no odds and no model)';
   let leg;
-  if (tip.pick === 'ht1' || tip.pick === 'ht2') {
+  if (dc) {
+    // Bookmakers price double chance; the feed does not, so it comes from the 1X2 chances.
+    const p = Math.min(0.97, info.fair[side] + info.fair.draw);
+    const label = tip.pick === '1x' ? match.home_team + ' or draw' : 'Draw or ' + match.away_team;
+    leg = { market: 'double', side: dc.side, selection: 'Double chance - ' + label, price: estimate(p), fair: p, estimated: true, why: 'estimated price: chance worked out from ' + from };
+  } else if (tip.pick === 'ht1' || tip.pick === 'ht2') {
     const p = Math.min(0.97, halfOrFull(info.means, side) * scale);
     leg = { market: 'half_or_full', team: side, side, selection: team + ' at half-time or full-time', price: estimate(p), fair: p, estimated: true,
       why: 'estimated price: chance worked out from ' + from + ' and ' + info.goalsFrom };
@@ -159,18 +168,20 @@ export function priceTip(tip, match, ctx) {
       : { market: 'h2h', side, selection: team, price: estimate(p), fair: p, estimated: true, why: 'estimated price: chance from ' + from };
   }
   const legs = [leg];
-  if (tip.goals) {
-    const { side: ou, line } = tip.goals;
-    const hit = (h, a) => ou === 'over' ? h + a > line : h + a < line;
+  // A second part on the same match, played as a Bet Builder: total goals, or one team to score.
+  const extra = tip.goals ? { hit: (h, a) => tip.goals.side === 'over' ? h + a > tip.goals.line : h + a < tip.goals.line, leg: { market: 'total', side: tip.goals.side, line: tip.goals.line, selection: 'Total goals - ' + tip.goals.side + ' ' + tip.goals.line } }
+    : tip.scores ? { hit: (h, a) => (tip.scores === 'home' ? h : a) > 0, leg: { market: 'team_total', team: tip.scores, side: 'over', line: 0.5, selection: (tip.scores === 'home' ? match.home_team : match.away_team) + ' to score' } } : null;
+  if (extra) {
+    const hit = extra.hit;
     const winsToo = leg.market === 'half_or_full'
       ? null
-      : chanceOf(info.means, (h, a) => (side === 'home' ? h > a : a > h) && hit(h, a)) * scale;
+      : chanceOf(info.means, (h, a) => winTest(h, a) && hit(h, a)) * scale;
     // Chance of both happening; for half-time or full-time a plain product is close enough.
     const joint = Math.min(leg.fair, winsToo ?? leg.fair * chanceOf(info.means, hit));
     const price = Math.max(leg.price + 0.01, floor2(leg.price * (leg.fair / joint) / TESTER.builderMargin));
     const id = match.id + '-tester';
     leg.builderId = id; leg.builderPrice = price;
-    legs.push({ market: 'total', side: ou, line, selection: 'Total goals - ' + ou + ' ' + line, price: Number((price / leg.price).toFixed(3)),
+    legs.push({ ...extra.leg, price: Number((price / leg.price).toFixed(3)),
       fair: joint / leg.fair, estimated: true, builderId: id, builderPrice: price, builderWith: side,
       why: 'Bet Builder with ' + leg.selection + ': estimated builder price ' + price.toFixed(2) + ' from the result and goals chances' });
   }
