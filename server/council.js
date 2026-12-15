@@ -430,7 +430,7 @@ function transcript(picks, rejected, votes) {
   say('Chair', ranked.length + ' AIs may vote this week. A vote counts by what the long tests showed and by the live record; families count equally, whatever their size. ' +
     'Strongest voice: ' + name(ranked[0][0]) + ' (' + ranked[0][1].weight.toFixed(2) + ').');
   for (const [key, v] of muted) say('Chair', name(key) + ' ' + v.muted + '. It has lost its vote and stays quiet' + (v.winRate !== null ? ' (' + pct(v.winRate) + ' of its tickets won).' : '.'));
-  if (!picks.length) say('Chair', 'Nothing carried: no pick had at least three voices (two from different families in the European cups) and twice as much weight for as against.');
+  if (!picks.length) say('Chair', 'Nothing carried: no pick had at least three voices (in the European cups: two from different families, none against, clear value) and twice as much weight for as against.');
   const family = key => AI_GROUPS.findIndex(g => g.ais.includes(key));
   // Strongest voices first, one per family before a second voice from the same family.
   const order = list => {
