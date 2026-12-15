@@ -37,6 +37,8 @@ test('a first cut right after the meeting, the final cut once every bet has sett
   assert.equal(filmDue(held, [{ week: W, cut: 'first', heldAt: '2026-11-30T00:04:00Z' }]), null);
   // The meeting was held again after its first cut: a new first cut.
   assert.deepEqual(filmDue(held, [{ week: W, cut: 'first', heldAt: '2026-11-30T00:00:00Z' }]), { week: W, cut: 'first' });
+  // A meeting with no bets got its final cut, then was held again and bet: a new first cut.
+  assert.deepEqual(filmDue(held, [{ week: W, cut: 'final', heldAt: '2026-11-30T00:00:00Z' }]), { week: W, cut: 'first' });
   assert.deepEqual(filmDue(data('won'), [{ week: W, cut: 'first' }]), { week: W, cut: 'final' });
   assert.deepEqual(filmDue(data('won')), { week: W, cut: 'final' });
   assert.equal(filmDue(data('won'), [{ week: W, cut: 'final' }]), null);
