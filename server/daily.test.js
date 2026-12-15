@@ -12,7 +12,9 @@ function match(id, home, away, hours, prices, open) {
   return { id, home_team: home, away_team: away, homeId: id + 'h', awayId: id + 'a', league: '700', sport_title: 'English Premier League',
     commence_time: new Date(NOW + hours * HOUR).toISOString(), statusName: 'STATUS_SCHEDULED',
     bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [
-      { name: home, price: prices[0], open: open?.[0] }, { name: 'Draw', price: prices[1], open: open?.[1] }, { name: away, price: prices[2], open: open?.[2] }] }] }] };
+      { name: home, price: prices[0], open: open?.[0] }, { name: 'Draw', price: prices[1], open: open?.[1] }, { name: away, price: prices[2], open: open?.[2] }] }] },
+      // A second book a little higher on the home side, so the price hunters (a third family) can speak.
+      { title: 'Bet365', markets: [{ key: 'h2h', outcomes: [{ name: home, price: +(prices[0] * 1.04).toFixed(2) }, { name: 'Draw', price: prices[1] }, { name: away, price: prices[2] }] }] }] };
 }
 const fresh = () => ({ ais: Object.fromEntries(Object.keys(AIS).map(k => [k, { season: 1 }])), tickets: [] });
 const models = { homeLeague: new Map(), records: new Map(), elo: { ratings: new Map(), games: new Map(), curve: {} }, leagues: new Map() };

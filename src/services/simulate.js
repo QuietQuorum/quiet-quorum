@@ -6,7 +6,7 @@
 // Used by the Analytics page (in a worker) and by the tests.
 import { SIM_LEAGUES } from './simLeagues.js';
 import { AI, readOptions } from '../../server/ai/strategies.js';
-import { candidates, modelView, opinion, weights } from '../../server/council.js';
+import { candidates, families, modelView, opinion, weights } from '../../server/council.js';
 import { composeMessage } from '../../server/messages.js';
 import { activeAdvice, activeTeachers, coach, school, teach } from '../../server/ai/rationmeal.js';
 import { COUNCIL_KEYS } from './aiCatalog.js';
@@ -96,8 +96,8 @@ export function simSitting(matches, ctx) {
     const backers = opinions.filter(o => o.vote > 0), yes = backers.reduce((s, o) => s + o.weight, 0);
     const no = opinions.filter(o => o.vote < 0).reduce((s, o) => s + o.weight, 0), total = yes + no;
     const chance = total ? opinions.reduce((s, o) => s + o.weight * (o.p ?? c.fair), 0) / total : c.fair;
-    // Same carry rule as the live sitting (daily.js DAILY.minFor 3, minValue -0.06).
-    if (backers.length < 3 || yes < 1.5 * no || chance * c.price - 1 <= -0.06) continue;
+    // Same carry rule as the live sitting (daily.js: three families, minValue -0.06; no European cups in the archive).
+    if (families(backers) < 3 || yes < 1.5 * no || chance * c.price - 1 <= -0.06) continue;
     picks.push({ id: c.match.id + '|' + c.side, matchId: c.match.id, title: c.match.home_team + ' vs ' + c.match.away_team, competition: c.match.sport_title,
       kickoff: c.match.commence_time, side: c.side, selection: c.side === 'home' ? c.match.home_team : c.match.away_team, price: c.price, bookmaker: c.bookmaker,
       fair: c.fair, chance, verdict: 'back', opinions, score: (yes - no) / 3 + chance + 2 * (chance * c.price - 1) });

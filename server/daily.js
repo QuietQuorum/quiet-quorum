@@ -26,7 +26,7 @@ export const DAILY = {
   deposit: 20000,               // 200 RON, its own hidden wallet
   meetHour: 7,                  // the meeting: first pass after 07:00 UTC
   minPrice: 1.25, maxPrice: 4.50,
-  minFor: 3,                    // three AIs must back a pick
+  minFor: 3,                    // backers from three different families must back a pick
   minValue: -0.06,              // council chance x price - 1 (one bookmaker's margin is about 5%)
   shortlist: 10,
   days: 2,                      // the sitting looks this many days ahead (so the day's tickets have matches to combine)
@@ -84,7 +84,7 @@ function facts(p, match, ctx) {
     weightedVote: { for: p.yes, against: p.no },
     votes: p.opinions.map(o => ({ ai: name(o.key), vote: o.vote > 0 ? 'for' : 'against', reason: o.why })),
     lastFiveGames: { [match.home_team]: formLine(ctx.models, match.homeId, ctx.now), [match.away_team]: formLine(ctx.models, match.awayId, ctx.now) },
-    ...(cupCaution(match, p.opinions.filter(o => o.vote > 0).length, DAILY.minFor) || {}),
+    ...(cupCaution(match, p.opinions.filter(o => o.vote > 0), DAILY.minFor) || {}),
     scouts: p.warnings.length ? p.warnings.map(w => w.text + (w.lab ? ' (' + w.lab + ')' : '')) : ['No warnings so far. Line-ups come about an hour before kick-off.'],
   });
 }

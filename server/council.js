@@ -18,9 +18,9 @@ export const COUNCIL = {
   deposit: 20000,          // 200 RON, its own hidden wallet
   days: 7,                 // fixtures in the next 7 days
   minPrice: 1.25, maxPrice: 3.20,
-  minFor: 3,               // at least three AIs must back a pick
+  minFor: 3,               // backers from at least three different families (two AIs of one family are one voice)
   bestBets: 6,
-  version: 7,              // a meeting held under older rules is held again; tickets already under way stay (7: careful European cup nights)
+  version: 8,              // a meeting held under older rules is held again; tickets already under way stay (8: one family, one voice; tickets built for the best chance)
   review: 8,               // carried picks the chair (Groq) reviews; it may strike some before the best bets and the ticket
   ticket: { stake: 60, minLegs: 2, maxLegs: 4, minOdds: 2.00, maxOdds: 3.20, target: 2.50, stakes: [20, 100] },
   bomb: { stake: 10, minLegs: 3, maxLegs: 5, minOdds: 5.00, maxOdds: 15.0, target: 8.00, stakes: [5, 20] },   // the week's long shot
@@ -82,21 +82,28 @@ export function weights(state) {
 export const EURO_CUPS = new Set(['775', '776', '20296']);
 const FAMILY = Object.fromEntries(AI_GROUPS.flatMap(g => g.ais.map(k => [k, g.key])));
 
+/** How many different families the given voices come from: AIs of one family follow one idea, so they count once. */
+export function families(voices) {
+  return new Set(voices.map(o => FAMILY[o.key] || o.key)).size;
+}
+
 /**
- * Enough backers to carry a pick. Usually three. In the European cups most AIs cannot judge
- * (one bookmaker in the feed, teams the models barely know, leagues outside their rules),
- * so two are enough there, but only with extra care: two different families, not one voice
+ * Enough backers to carry a pick: voices from `usual` (three) different families.
+ * Exam on 14 old seasons (one meeting a week): 3 families instead of 3 AIs + tickets built for the best chance
+ * won 49% of tickets vs 41% (practice 2012-22) and 46% vs 44% (check 2022-26), at the same expected value.
+ * In the European cups most AIs cannot judge (one bookmaker in the feed, teams the models barely know,
+ * leagues outside their rules), so two families are enough there, but only with extra care: not one voice
  * against, the council's own chance at least 3% better than the price needs, and no scout warning against it.
  */
 export const CUP_CARE = { minFor: 2, minValue: 0.03 };
 export function enoughBackers(match, backers, usual, { against = [], value = 0, warnings = [] } = {}) {
-  if (backers.length >= usual) return true;
-  return fewVoices(match, backers, usual) && new Set(backers.map(o => FAMILY[o.key] || o.key)).size >= 2
-    && !against.length && value >= CUP_CARE.minValue && !warnings.length;
+  if (families(backers) >= usual) return true;
+  return fewVoices(match, backers, usual) && !against.length && value >= CUP_CARE.minValue && !warnings.length;
 }
-/** A European cup pick that rests on fewer voices than usual (the chair is told to look harder). */
+/** A European cup pick that rests on fewer families than usual (the chair is told to look harder). */
 export function fewVoices(match, backers, usual) {
-  return EURO_CUPS.has(String(match.league)) && backers.length >= CUP_CARE.minFor && backers.length < usual;
+  const n = families(backers);
+  return EURO_CUPS.has(String(match.league)) && n >= CUP_CARE.minFor && n < usual;
 }
 
 const pct = v => Math.round(v * 100) + '%';
@@ -206,14 +213,16 @@ export function stakeVote(legs, odds, [min, max], { step = 1 } = {}) {
   return { stake, votes: votes.sort((a, b) => b.weight - a.weight).map(v => ({ key: v.key, stake: v.stake })) };
 }
 
-function jointTicket(picks, rule = COUNCIL.ticket, not = null) {
+const LEG_COST = 0.03;
+export function jointTicket(picks, rule = COUNCIL.ticket, not = null) {
   const top = picks.slice(0, 8);
   let best = null, bestScore = -Infinity;
   const extend = (legs, start) => {
     const odds = product(legs);
     if (odds > rule.maxOdds) return;
     if (legs.length >= rule.minLegs && odds >= rule.minOdds && !(not && legs.length === not.length && legs.every(l => not.some(n => n.match.id === l.match.id)))) {
-      const score = legs.reduce((s, c) => s + c.score, 0) / legs.length - 0.5 * Math.abs(Math.log(odds / rule.target));
+      // The best expected return by the council's own chances; each extra leg adds the bookmaker's margin again.
+      const score = Math.log(legs.reduce((p, c) => p * c.chance, 1) * odds) - LEG_COST * (legs.length - rule.minLegs);
       if (score > bestScore) { best = legs; bestScore = score; }
     }
     if (legs.length === rule.maxLegs) return;
@@ -367,13 +376,13 @@ function pickFacts(c, ctx, n) {
     votes: c.opinions.filter(o => o.vote !== 0).sort((a, b) => b.weight - a.weight).slice(0, 5)
       .map(o => ({ ai: AIS[o.key].name, vote: o.vote > 0 ? 'for' : 'against', weight: round(o.weight), reason: String(o.why).slice(0, 180) })),
     lastFiveGames: { [m.home_team]: formLine(ctx.models?.records, m.homeId, ctx.now), [m.away_team]: formLine(ctx.models?.records, m.awayId, ctx.now) },
-    ...(cupCaution(m, c.opinions.filter(o => o.vote > 0).length, COUNCIL.minFor) || {}),
+    ...(cupCaution(m, c.opinions.filter(o => o.vote > 0), COUNCIL.minFor) || {}),
   };
 }
 
 /** The note the chairs get for a European cup pick that rests on fewer voices than usual. */
-export function cupCaution(match, n, usual) {
-  return fewVoices(match, { length: n }, usual) ? { caution: 'A European cup game, carried by only ' + n + ' voices because most of the council cannot judge these teams. Look harder than usual: back it only if the facts clearly support it.' } : null;
+export function cupCaution(match, backers, usual) {
+  return fewVoices(match, backers, usual) ? { caution: 'A European cup game, carried by voices from only ' + families(backers) + ' families because most of the council cannot judge these teams. Look harder than usual: back it only if the facts clearly support it.' } : null;
 }
 
 /** One Groq question for the whole meeting. Null without a key or when the answer is unusable (the rules then stand). */
@@ -430,7 +439,7 @@ function transcript(picks, rejected, votes) {
   say('Chair', ranked.length + ' AIs may vote this week. A vote counts by what the long tests showed and by the live record; families count equally, whatever their size. ' +
     'Strongest voice: ' + name(ranked[0][0]) + ' (' + ranked[0][1].weight.toFixed(2) + ').');
   for (const [key, v] of muted) say('Chair', name(key) + ' ' + v.muted + '. It has lost its vote and stays quiet' + (v.winRate !== null ? ' (' + pct(v.winRate) + ' of its tickets won).' : '.'));
-  if (!picks.length) say('Chair', 'Nothing carried: no pick had at least three voices (in the European cups: two from different families, none against, clear value) and twice as much weight for as against.');
+  if (!picks.length) say('Chair', 'Nothing carried: no pick had backers from at least three families (in the European cups: two families, none against, clear value) and twice as much weight for as against.');
   const family = key => AI_GROUPS.findIndex(g => g.ais.includes(key));
   // Strongest voices first, one per family before a second voice from the same family.
   const order = list => {

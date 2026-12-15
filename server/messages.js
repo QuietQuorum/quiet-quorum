@@ -7,6 +7,7 @@
 // The owner chose to get the full bet on his phone too (ntfy is not encrypted).
 // RATIONMEAL (server/ai/rationmeal.js) bets every message it agrees with.
 import { AIS } from '../src/services/aiCatalog.js';
+import { families } from './council.js';
 
 // Same shape as daily.js dailyState (not imported: daily.js is server-only and the simulator runs this in the browser).
 const dailyState = state => { state.daily ||= { deposit: 20000, meetings: [], ai: {} }; state.daily.meetings ||= []; return state.daily; };
@@ -17,7 +18,7 @@ export const MESSAGE = {
   minLegs: 1, maxLegs: 3, minOdds: 2.00, maxOdds: 3.00, target: 2.40,
   minLegPrice: 1.20, maxLegPrice: 2.20,   // favourites only: no underdog, no draw
   lead: 2 * HOUR,                         // time to place it before the first kick-off
-  minFor: 3,                              // AIs in favour of sending
+  minFor: 3,                              // families in favour of sending (two AIs of one family are one voice)
   ratio: 1.5,                             // weighted voices for, at least 1.5 x against
   minValue: -0.05,                        // the council's chance x odds - 1
   keep: 40,
@@ -110,7 +111,7 @@ export function composeMessage(state, meeting, { now = Date.now() } = {}) {
   const views = stances(combo, meeting.members);
   const yes = views.filter(v => v.vote > 0), no = views.filter(v => v.vote < 0);
   const wYes = yes.reduce((s, v) => s + v.weight, 0), wNo = no.reduce((s, v) => s + v.weight, 0);
-  const send = yes.length >= MESSAGE.minFor && wYes >= MESSAGE.ratio * wNo && value > MESSAGE.minValue;
+  const send = families(yes) >= MESSAGE.minFor && wYes >= MESSAGE.ratio * wNo && value > MESSAGE.minValue;
 
   // The debate: the proposal, the strongest voices on each side, the vote.
   const title = legs.length === 1 ? 'a single' : legs.length === 2 ? 'a double' : 'a treble';
@@ -127,7 +128,7 @@ export function composeMessage(state, meeting, { now = Date.now() } = {}) {
     (record.n < ENOUGH ? 'Too few bets to prove anything, good or bad.' : record.rate < record.needed ? 'That is below the ' + pct(record.needed) + ' these odds need. We should be humble today.' : 'That is above the ' + pct(record.needed) + ' these odds need.') });
   debate.push({ who: 'chair', text: send
     ? 'Weighted vote ' + r2(wYes) + ' for, ' + r2(wNo) + ' against. Sent. Same stake as always, and no cash-out: decide before kick-off, then leave it.'
-    : 'Weighted vote ' + r2(wYes) + ' for, ' + r2(wNo) + ' against. ' + (yes.length < MESSAGE.minFor ? 'Too few of us back it.' : value <= MESSAGE.minValue ? 'The price is too short for what we think.' : 'Too many doubts.') + ' We hold it.' });
+    : 'Weighted vote ' + r2(wYes) + ' for, ' + r2(wNo) + ' against. ' + (families(yes) < MESSAGE.minFor ? 'Too few of us back it.' : value <= MESSAGE.minValue ? 'The price is too short for what we think.' : 'Too many doubts.') + ' We hold it.' });
   return keep({ ...base, verdict: send ? 'sent' : 'held', legs, odds, chance: r4(chance), value: r4(value), yes: r2(wYes), no: r2(wNo),
     votes: Object.fromEntries(views.filter(v => v.vote).map(v => [v.key, v.vote])), debate, result: null });
 }

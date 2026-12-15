@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { councilUpdates, enoughBackers, holdCouncil, weekOf, weights } from './council.js';
+import { councilUpdates, enoughBackers, holdCouncil, jointTicket, weekOf, weights } from './council.js';
 import { readOptions } from './ai/strategies.js';
 import { AIS } from '../src/services/aiCatalog.js';
 
@@ -39,7 +39,9 @@ test('an AI with a bad record loses its vote', () => {
 function match(id, home, away, hours, prices) {
   return { id, home_team: home, away_team: away, homeId: id + 'h', awayId: id + 'a', league: '700', sport_title: 'English Premier League',
     commence_time: new Date(NOW + hours * 3600000).toISOString(), statusName: 'STATUS_SCHEDULED',
-    bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [{ name: home, price: prices[0] }, { name: 'Draw', price: prices[1] }, { name: away, price: prices[2] }] }] }] };
+    bookmakers: [{ title: 'DraftKings', markets: [{ key: 'h2h', outcomes: [{ name: home, price: prices[0] }, { name: 'Draw', price: prices[1] }, { name: away, price: prices[2] }] }] },
+      // A second, sharper-margin book a little higher on the home side, so the price hunters (a third family) can speak.
+      { title: 'Bet365', markets: [{ key: 'h2h', outcomes: [{ name: home, price: +(prices[0] * 1.1).toFixed(2) }, { name: 'Draw', price: prices[1] }, { name: away, price: prices[2] }] }] }] };
 }
 
 test('the council meets once a week, keeps its ticket hidden from the AIs and stays within its wallet', async () => {
@@ -151,4 +153,15 @@ test('European cups: two careful backers from different families can carry a pic
   assert.equal(enoughBackers(cup, v('elo'), 3, good), false);
   assert.equal(enoughBackers(league, v('favorites', 'elo'), 3, good), false);
   assert.equal(enoughBackers(league, v('favorites', 'elo', 'tester'), 3), true);
+  // One family, one voice: the two favourite AIs and a model are two families, not three.
+  assert.equal(enoughBackers(league, v('favorites', 'favSingles', 'poisson'), 3), false);
+  assert.equal(enoughBackers(league, v('favorites', 'favSingles', 'poisson', 'tester'), 3), true);
+});
+
+test('the ticket is built for the best chance: two likely legs beat four shaky ones at the same odds', () => {
+  const pick = (id, price, chance, score) => ({ match: { id }, price, chance, score });
+  // Old builder: the high-scoring short legs make 4 legs near 2.50. New: two legs the council rates well.
+  const picks = [pick('a', 1.25, 0.78, 3), pick('b', 1.3, 0.75, 3), pick('c', 1.28, 0.76, 3), pick('d', 1.22, 0.79, 3), pick('e', 1.5, 0.7, 1), pick('f', 1.45, 0.72, 1)];
+  const legs = jointTicket(picks);
+  assert.deepEqual(legs.map(l => l.match.id).sort(), ['e', 'f']);
 });
