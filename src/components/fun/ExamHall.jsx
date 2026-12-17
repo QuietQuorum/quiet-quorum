@@ -38,9 +38,12 @@ function Exam({ e, onWho }) {
 
 const STATUS = { playing: 'Playing now', dropped: 'Dropped', rested: 'Resting' };
 const VERDICT = { clear: 'Clear result', maybe: 'Could be luck', nothing: 'Nothing found' };
+const ANSWER = { yes: 'On the list', no: 'Left out' };
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 export default function ExamHall({ account, onWho, onRoom }) {
-  const a = account.alchemy, findings = account.research?.findings || [];
+  const a = account.alchemy, findings = account.research?.findings || [], ideas = account.research?.ideas || [];
+  const listed = ideas.filter(i => i.answer === 'yes').length, waiting = ideas.filter(i => !i.answer).length;
   const passed = a?.exams.filter(e => e.passed).length || 0;
   const next = !a ? null : !a.exams.length ? (a.tried < a.first ? 'after ' + num(a.first - a.tried) + ' more ideas' : 'as soon as an idea is good enough') : 'Sunday evening';
   return <div className="syndicates exams">
@@ -54,5 +57,9 @@ export default function ExamHall({ account, onWho, onRoom }) {
     {a?.shelf.length > 0 && <section><h2>Best ideas in practice</h2><p>These look good on the seasons they were built on, which proves nothing yet.</p><ul className="syn-ended">{a.shelf.map(s => <li key={s.words}><span>{s.words}<small className="muted">{num(s.n)} bets. {s.ready ? 'Good enough to sit an exam.' : 'Not good enough for an exam.'}</small></span><span>{signed(s.roi)}</span></li>)}</ul></section>}
     <section><h2>Night school of the others</h2>{findings.length ? <ul className="syn-ended">{findings.map(f => <li key={f.id}><span><b>{f.title}</b><span>{f.text}</span><small className="muted">{name(f.key)}, {day(f.at)}</small></span><span className="exam-verdict">{VERDICT[f.verdict] || ''}</span></li>)}</ul>
       : <p>No paper handed in yet. {account.research?.job ? name(account.research.job.key) + ' is working on: ' + account.research.job.title : 'One AI studies each night.'}</p>}</section>
+    <section className="exam-ideas"><h2>Ideas for after the test</h2>
+      <p>What the AIs asked for after their night school, and your answer in their chat. Nothing here changes a bet by itself: after 19 December the ideas on the list are built, tested on the old seasons and switched on only if they hold up.{ideas.length ? ' ' + listed + ' on the list' + (waiting ? ', ' + waiting + ' waiting for your answer' : '') + '.' : ''}</p>
+      {ideas.length ? <ul className="syn-ended">{ideas.map(i => <li key={i.id + i.at}><span><b>{cap(i.text)}</b><small className="muted">{i.kind === 'source' ? 'A new source of data' : 'A change to its own rules'}, asked by {name(i.by)} on {day(i.at)}{i.answeredAt ? '; answered ' + day(i.answeredAt) : ''}</small></span><span className="exam-verdict" data-answer={i.answer || 'waiting'}>{ANSWER[i.answer] || 'Waiting'}</span></li>)}</ul>
+        : <p className="muted">No ideas yet. They come with the night school's papers.</p>}</section>
   </div>;
 }
