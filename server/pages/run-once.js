@@ -41,8 +41,7 @@ const { getMatches } = await import('../feed.js');
 // Tickets copied on the online dashboard wait in an encrypted ntfy inbox.
 const { inboxTopic, processInbox } = await import('../inbox.js');
 const { sendReport } = await import('../notify.js');
-const { config: settings } = await import('../config.js');
-await processInbox({ key, state: engine.state, place: engine.placeCopy, game: engine.submitGame, chat: engine.chatAction, server: settings.ntfyServer,
+await processInbox({ key, state: engine.state, place: engine.placeCopy, game: engine.submitGame, chat: engine.chatAction,
   notify: ({ title, body }) => sendReport(title, body, undefined, 3, '/my-bets') });
 await engine.refit();
 await engine.tick({ force: true });

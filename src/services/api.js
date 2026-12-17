@@ -5,6 +5,21 @@
 // encrypted data published by GitHub Actions and is view-only.
 import { decrypt, deriveKey, forgetKey, inboxTopic, sealMessage } from './vault';
 import { parseSlipText } from './copySlip';
+import { INBOX_SERVERS } from './inboxServers';
+
+/** Post an encrypted message to the first inbox server that takes it (ntfy.sh alone refuses web pages since Dec 2026). */
+async function postInbox(topic, sealed) {
+  let last = null;
+  for (const server of INBOX_SERVERS) {
+    try {
+      const response = await fetch(server + '/' + topic, { method: 'POST', body: sealed });
+      if (response.ok) return response;
+      last = response;
+    } catch { /* try the next server */ }
+  }
+  if (last) return last;
+  throw new Error('Could not reach the inbox. Check the connection and try again.');
+}
 
 export const STATIC = import.meta.env.VITE_STATIC === '1';
 export const READ_ONLY = 'This online page is view-only. Place manual bets, pause AIs or start seasons in the local app.';
@@ -131,9 +146,7 @@ async function staticPost(path, body = {}) {
       skipProblems: Boolean(body.skipProblems), payout: body.payout };
     const sealed = await sealMessage(staticKey, request);
     if (sealed.length > INBOX_LIMIT) throw new Error('This ticket is too long to send online. Copy fewer lines (the matches and the amounts are enough).');
-    let response;
-    try { response = await fetch('https://ntfy.sh/' + inbox, { method: 'POST', body: sealed }); }
-    catch { throw new Error('Could not reach the inbox (ntfy.sh). Check the connection and try again.'); }
+    const response = await postInbox(inbox, sealed);
     if (!response.ok) throw new Error('The inbox refused the ticket (HTTP ' + response.status + '). Try again in a minute.');
     return { queued: true, id: request.id };
   }
@@ -141,9 +154,7 @@ async function staticPost(path, body = {}) {
   if (path === '/api/game') {
     const inbox = staticData.inbox || await inboxTopic(staticKey);
     const sealed = await sealMessage(staticKey, { id: crypto.randomUUID(), kind: 'game', at: Date.now(), week: body.week, picks: body.picks });
-    let response;
-    try { response = await fetch('https://ntfy.sh/' + inbox, { method: 'POST', body: sealed }); }
-    catch { throw new Error('Could not reach the inbox (ntfy.sh). Check the connection and try again.'); }
+    const response = await postInbox(inbox, sealed);
     if (!response.ok) throw new Error('The inbox refused the picks (HTTP ' + response.status + '). Try again in a minute.');
     return { queued: true };
   }
@@ -151,9 +162,7 @@ async function staticPost(path, body = {}) {
   if (path === '/api/chat') {
     const inbox = staticData.inbox || await inboxTopic(staticKey);
     const sealed = await sealMessage(staticKey, { id: body.id || crypto.randomUUID(), kind: 'chat', at: Date.now(), action: body.action });
-    let response;
-    try { response = await fetch('https://ntfy.sh/' + inbox, { method: 'POST', body: sealed }); }
-    catch { throw new Error('Could not reach the inbox (ntfy.sh). Check the connection and try again.'); }
+    const response = await postInbox(inbox, sealed);
     if (!response.ok) throw new Error('The inbox refused the message (HTTP ' + response.status + '). Try again in a minute.');
     return { queued: true };
   }

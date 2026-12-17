@@ -9,6 +9,7 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { log } from './log.js';
+import { INBOX_SERVERS } from '../src/services/inboxServers.js';
 
 const MAX_AGE = 24 * 3600 * 1000;
 
@@ -40,27 +41,41 @@ export function sealMessage(key, value) {
  * engine's placeCopy). Results are kept in state.copyLog for the page and sent
  * with `notify`. `fetchLines` returns ntfy's JSON lines (injectable for tests).
  */
-export async function processInbox({ key, state, place, game, chat, notify, server = 'https://ntfy.sh', fetchLines, now = Date.now() }) {
+export async function processInbox({ key, state, place, game, chat, notify, servers = INBOX_SERVERS, fetchLines, now = Date.now() }) {
   const topic = inboxTopic(key);
   state.inbox ||= { since: Math.floor((now - MAX_AGE) / 1000), seen: [] };
+  // Each server keeps its own "read up to" time; ntfy.sh's is the old single one.
+  state.inbox.sinceBy ||= { 'https://ntfy.sh': state.inbox.since };
+  state.inbox.requests ||= [];
   state.copyLog ||= [];
-  const read = fetchLines || (async () => {
-    const res = await fetch(server.replace(/\/$/, '') + '/' + topic + '/json?poll=1&since=' + state.inbox.since, { signal: AbortSignal.timeout(15000) });
+  const sinceOf = server => state.inbox.sinceBy[server] ?? Math.floor((now - MAX_AGE) / 1000);
+  const read = fetchLines || (async server => {
+    const res = await fetch(server + '/' + topic + '/json?poll=1&since=' + sinceOf(server), { signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return (await res.text()).split('\n').filter(Boolean);
   });
-  let lines;
-  try { lines = await read(); } catch (error) { log.warn('Copy inbox unavailable: ' + error.message); return []; }
+  const events = [];
+  let reached = 0;
+  for (const server of servers) {
+    let lines;
+    try { lines = await read(server); reached++; } catch (error) { log.warn('Inbox ' + server + ' unavailable: ' + error.message); continue; }
+    for (const line of lines) {
+      try { const event = JSON.parse(line); if (event.event === 'message' && event.id) events.push({ server, event }); } catch { /* not a message */ }
+    }
+  }
+  if (!reached) return [];
   const done = [];
-  for (const line of lines) {
-    let event;
-    try { event = JSON.parse(line); } catch { continue; }
-    if (event.event !== 'message' || !event.id || state.inbox.seen.includes(event.id)) continue;
-    state.inbox.seen = [...state.inbox.seen, event.id].slice(-300);
-    state.inbox.since = Math.max(state.inbox.since, Number(event.time) || 0);
+  for (const { server, event } of events.sort((a, b) => (a.event.time || 0) - (b.event.time || 0))) {
+    const seenId = server === 'https://ntfy.sh' ? event.id : server + '|' + event.id;
+    if (state.inbox.seen.includes(seenId)) continue;
+    state.inbox.seen = [...state.inbox.seen, seenId].slice(-300);
+    state.inbox.sinceBy[server] = Math.max(sinceOf(server), Number(event.time) || 0);
+    if (server === 'https://ntfy.sh') state.inbox.since = state.inbox.sinceBy[server];
     let request;
     try { request = openMessage(key, event.message); } catch { continue; } // not ours: ignore quietly
-    if (!request?.id || state.copyLog.some(c => c.id === request.id) || !(now - Number(request.at) < MAX_AGE)) continue;
+    // The same request on two servers (or sent twice) is handled once.
+    if (!request?.id || state.inbox.requests.includes(request.id) || state.copyLog.some(c => c.id === request.id) || !(now - Number(request.at) < MAX_AGE)) continue;
+    state.inbox.requests = [...state.inbox.requests, request.id].slice(-300);
     // Weekly game picks (fun page): saved as of the moment they were sent, so a pick sent before kick-off counts.
     if (request.kind === 'game') {
       try { const r = game?.({ week: request.week, picks: request.picks, at: Number(request.at) }); log.info('Game inbox: ' + (r?.saved ?? 0) + ' picks saved'); }

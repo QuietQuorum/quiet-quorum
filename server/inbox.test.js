@@ -66,3 +66,17 @@ test('an unreachable inbox does not break the engine pass', async () => {
   const state = {};
   assert.deepEqual(await processInbox({ key, state, now: NOW, fetchLines: async () => { throw new Error('offline'); }, place: async () => ticket }), []);
 });
+
+test('two inbox servers: each read, the same request handled once, and one server down is fine', async () => {
+  const state = {}, placed = [];
+  const one = request(), sealed = sealMessage(key, one);
+  const lines = { 'https://a': [line('x1', sealed)], 'https://b': [line('y1', sealed), line('y2', sealMessage(key, request()))] };
+  const run = (down = null) => processInbox({ key, state, now: NOW, servers: ['https://a', 'https://b'],
+    fetchLines: async server => { if (server === down) throw new Error('offline'); return lines[server]; },
+    place: async r => { placed.push(r); return ticket; }, notify: async () => {} });
+  await run();
+  assert.equal(placed.length, 2, 'the request on both servers counts once, the other one too');
+  await run('https://a');
+  assert.equal(placed.length, 2, 'nothing twice on the next pass');
+  assert.ok(state.inbox.sinceBy['https://b'] >= NOW / 1000);
+});
