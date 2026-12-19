@@ -151,6 +151,9 @@ main:has(dialog[open]),body:has(dialog[open]) main {overflow:hidden}
 .gate .gate-secondary {background:transparent;color:var(--text);border:1px solid var(--line-2);box-shadow:none;margin-top:.6rem}
 .gate .gate-link {display:inline;width:auto;padding:0;background:none;color:var(--text-2);text-decoration:underline;font:inherit;border-radius:0;box-shadow:none}
 .gate .gate-link:enabled:hover {transform:none;box-shadow:none;color:var(--text)}
+.gate .gate-council {display:block;margin-top:1.6rem;padding:.8rem;border:1px solid var(--line-2);border-radius:2rem;text-align:center;color:var(--text);font-size:.9rem}
+.gate .gate-council:hover {border-color:var(--muted);background:var(--raised)}
+.public-nav {display:flex;gap:1.5rem}
 
 .test-banner {margin-top:1.5rem;border:1px solid var(--line-2);background:var(--surface);padding:1rem 1.2rem;display:grid;gap:.7rem}
 .test-banner strong {display:block;font-size:1rem}

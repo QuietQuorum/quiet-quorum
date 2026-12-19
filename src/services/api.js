@@ -33,13 +33,24 @@ let staticData = null, staticKey = null, loadedAt = 0;
 // Built with VITE_DATA_URL pointing at the "data" branch, which the engine updates every 15 minutes.
 export const DATA_FILE = import.meta.env.VITE_DATA_URL || './data.enc.json';
 
-// The AI council, published apart and encrypted with its own code (COUNCIL_CODE).
+// The AI council is public online: council.json, plain, next to the dashboard data (see loadPublicCouncil).
+// council.enc.json, encrypted with the council code, is still published for the film maker and old pages.
+const COUNCIL_PUBLIC_FILE = DATA_FILE.replace(/data.enc.json$/, 'council.json');
 const COUNCIL_FILE = DATA_FILE.replace(/data.enc.json$/, 'council.enc.json');
 
 /**
- * The council's meetings and tickets. Online the council key comes inside the dashboard data (see openCouncilFromDashboard),
- * so no second code; the code form is only a fallback for data published before that. The local app is already behind a login.
+ * Online: the council's meetings and tickets, with no password. The key for its films comes along.
+ * null when the engine has not published council.json yet: then the page falls back to the council code.
  */
+export async function loadPublicCouncil() {
+  const response = await fetch(COUNCIL_PUBLIC_FILE + '?t=' + Date.now(), { cache: 'no-store' }).catch(() => null);
+  if (!response?.ok) return null;
+  const { filmKey, ...data } = await response.json();
+  if (filmKey) councilKey = await crypto.subtle.importKey('raw', Uint8Array.from(atob(filmKey), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
+  return data;
+}
+
+/** The council's meetings and tickets. The local app is already behind a login. */
 let councilBoxCache = null;
 /** The encrypted council file (fetched once per page visit). */
 export async function councilBox(fresh = false) {
@@ -62,19 +73,6 @@ export async function openCouncilWithKey(key) {
   const box = await councilBox();
   try { const data = await decrypt(key, box); councilKey = key; return data; }
   catch { throw new Error('Wrong code.'); }
-}
-
-/**
- * Online: opens the council with the key the engine puts inside the (already unlocked) dashboard data.
- * null when this data carries no key yet (published by an older engine, or no COUNCIL_CODE): then the code form shows.
- */
-export async function openCouncilFromDashboard() {
-  await reloadStatic();
-  const raw = staticData?.councilKey;
-  if (!raw) return null;
-  const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(raw), c => c.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
-  try { return await openCouncilWithKey(key); }
-  catch (err) { if (/Wrong code/.test(err.message)) return null; throw err; }
 }
 
 /** The key the council was opened with (to save it for the fingerprint unlock). */
