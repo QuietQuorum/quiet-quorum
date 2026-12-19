@@ -1,0 +1,157 @@
+{
+ "lastPass": "2026-12-19T18:29:38.839Z",
+ "fixtures": 274,
+ "models": "ready",
+ "notifications": true,
+ "council": true,
+ "test": {
+  "id": "month-1",
+  "days": 30,
+  "start": 1795089492810,
+  "end": 1797681492810,
+  "lastWeekly": 1797511181454,
+  "finished": false
+ },
+ "feedError": null,
+ "ais": {
+  "favorites": {
+   "open": 3,
+   "settled": 78,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "price": {
+   "open": 3,
+   "settled": 24,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "slips": {
+   "open": 0,
+   "settled": 24,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "elo": {
+   "open": 5,
+   "settled": 276,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "poisson": {
+   "open": 8,
+   "settled": 353,
+   "placedLast24h": 10,
+   "enabled": true
+  },
+  "manual": {
+   "open": 0,
+   "settled": 66,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "favSingles": {
+   "open": 4,
+   "settled": 104,
+   "placedLast24h": 3,
+   "enabled": true
+  },
+  "sharpSingles": {
+   "open": 14,
+   "settled": 98,
+   "placedLast24h": 4,
+   "enabled": true
+  },
+  "slipsScaled": {
+   "open": 4,
+   "settled": 68,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "reborn": {
+   "open": 0,
+   "settled": 8,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rebornScaled": {
+   "open": 0,
+   "settled": 7,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rebornPlus": {
+   "open": 1,
+   "settled": 10,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "skeptic": {
+   "open": 9,
+   "settled": 46,
+   "placedLast24h": 8,
+   "enabled": true
+  },
+  "unhinged": {
+   "open": 3,
+   "settled": 12,
+   "placedLast24h": 3,
+   "enabled": true
+  },
+  "tester": {
+   "open": 0,
+   "settled": 5,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rationmeal": {
+   "open": 1,
+   "settled": 0,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "alchemist": {
+   "open": 0,
+   "settled": 0,
+   "placedLast24h": 0,
+   "enabled": true
+  }
+ },
+ "daily": {
+  "chairReady": true,
+  "lastSitting": "2026-12-19",
+  "discussed": 46,
+  "shortlisted": 3,
+  "byGroq": 3,
+  "questions": 12,
+  "questionsDay": "2026-12-19",
+  "tokens": 17097,
+  "chairError": false
+ },
+ "research": {
+  "studying": true,
+  "seasonsRead": 2,
+  "findings": 6,
+  "pricesWatched": 1,
+  "alerts": 1,
+  "ready": true
+ },
+ "alchemist": {
+  "tried": 9080,
+  "exams": 1,
+  "passed": 0
+ },
+ "weekly": {
+  "week": "2026-12-14",
+  "version": 9,
+  "heldAt": "2026-12-15T15:35:39.343Z",
+  "picks": 0,
+  "tickets": 0,
+  "reheld": true,
+  "kept": 0
+ },
+ "syndicates": {
+  "active": 4,
+  "tickets": 3
+ }
+}
