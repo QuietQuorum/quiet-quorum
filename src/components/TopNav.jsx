@@ -7,7 +7,7 @@ import { NavLink } from 'react-router-dom';
 import Overlay from './Overlay';
 import { logout, STATIC } from '../services/api';
 
-const pages = [['/', 'Leaderboard'], ['/bets', 'Markets'], ['/standings', 'Standings'], ['/ai-tickets', 'AI tickets'], ['/my-bets', 'My bets'], ['/analytics', 'Analytics']];
+const pages = [['/', 'Leaderboard'], ['/bets', 'Markets'], ['/standings', 'Standings'], ['/ai-tickets', 'AI tickets'], ['/my-bets', 'My bets'], ['/analytics', 'Analytics'], ['/council', 'Council'], ['/fun', 'Off the record']];
 
 export default function TopNav() {
   const { bets, toggleSlip, user } = useBetContext();

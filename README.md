@@ -47,7 +47,7 @@ Each AI has one bet per match, a cap on how much of its wallet is at risk, and o
 - After the first 30-day test, a league with two divisions and four-week seasons: the weakest AIs drop,
   try new tactics, and the best of the second division can climb back up
 - A newborn AI each month, bred from that month's winners (each group of betting traits comes from one parent)
-- A hidden fun page: a messenger where you can write to the AIs and they answer in character, a newspaper (stories, interviews drawn live, a weekly front page), a page per character, derby days, a weekly prediction game against the AIs (no money), an exam hall (one AI invents strategies on old seasons and may only bet those that pass a strict test on seasons it has never seen), syndicates (AIs that get along bet together from a small practice pot of their own) and an awards night
+- A fun page ("Off the record" in the top menu, next to "Council"): a messenger where you can write to the AIs and they answer in character, a newspaper (stories, interviews drawn live, a weekly front page), a page per character, derby days, a weekly prediction game against the AIs (no money), an exam hall (one AI invents strategies on old seasons and may only bet those that pass a strict test on seasons it has never seen), syndicates (AIs that get along bet together from a small practice pot of their own) and an awards night
 - A night school: the statistics AIs take turns testing one question a night on 15 past seasons and report what they found in a private message; a separate strict check writes when a price is far above the sharp one. Neither changes how any AI bets
 
 ## What the tests showed so far

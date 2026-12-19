@@ -17,7 +17,7 @@ import Nursery from '../components/fun/Nursery';
 import Syndicates from '../components/fun/Syndicates';
 import ExamHall from '../components/fun/ExamHall';
 
-// The hidden fun page (type the word, or tap "AI leaderboard" five times): the AIs' chats (the owner can
+// The fun page ("Off the record" in the top menu): the AIs' chats (the owner can
 // write in them), the Paddock newspaper, the league with its second division, who likes whom, character pages. Roleplay on real results.
 
 const DAY = 86400000;

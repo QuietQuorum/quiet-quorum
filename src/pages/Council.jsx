@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Fingerprint, Lock } from 'lucide-react';
-import { STATIC, councilBox, currentCouncilKey, listCouncilFilms, loadCouncil, openCouncilFilm, openCouncilWithKey } from '../services/api';
+import { STATIC, councilBox, currentCouncilKey, listCouncilFilms, loadCouncil, openCouncilFilm, openCouncilFromDashboard, openCouncilWithKey } from '../services/api';
 import { COUNCIL_STORES, enrollPasskey, forgetPasskey, hasPasskey, passkeySkipped, passkeySupported, recallKey, rememberKey, skipPasskey, unlockWithPasskey } from '../services/vault';
 import { AIS } from '../services/aiCatalog';
 import DailyCouncil from '../components/DailyCouncil';
@@ -106,9 +106,12 @@ function Film({ week, title = 'The film of the week' }) {
 
 export default function Council() {
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(!STATIC);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  React.useEffect(() => { if (!STATIC) loadCouncil().then(setData, e => setError(e.message)).finally(() => setLoading(false)); }, []);
+  // Online the dashboard's unlock opens the council too; the code form shows only when the data has no council key yet.
+  React.useEffect(() => {
+    (STATIC ? openCouncilFromDashboard() : loadCouncil()).then(d => d && setData(d), e => setError(e.message)).finally(() => setLoading(false));
+  }, []);
 
   const [params] = useSearchParams();   // a tapped notification says which tab it is about
   const meetings = data?.council?.meetings || [];

@@ -48,10 +48,10 @@ button:disabled { opacity:.45; cursor:default }
 main:has(dialog[open]),body:has(dialog[open]) main {overflow:hidden}
 .app-bar {position:absolute;inset:0 0 auto;z-index:30;display:flex;align-items:center;gap:1rem;padding:1rem clamp(1rem,5vw,5rem);background:var(--surface);border-bottom:1px solid var(--line)}
 .wide-nav {display:flex;gap:1.5rem;margin-right:auto}
-.app-bar a {color:var(--text-2);padding:.4rem 0}
+.app-bar a {color:var(--text-2);padding:.4rem 0;white-space:nowrap}
 .app-bar a[aria-current=page] {color:var(--text);border-bottom:2px solid var(--accent)}
 .app-bar select {background:var(--raised);border-radius:.35rem;padding:.4rem;font-size:.85rem}
-.slip-trigger {display:flex;align-items:center;gap:.5rem;border:1px solid var(--line-2);padding:.45rem .85rem;border-radius:2rem}
+.slip-trigger {display:flex;align-items:center;gap:.5rem;border:1px solid var(--line-2);padding:.45rem .85rem;border-radius:2rem;white-space:nowrap;flex-shrink:0}
 .mobile-menu {display:none}
 .menu-scrim {position:absolute;inset:0;background:#0009;backdrop-filter:blur(4px)}
 .menu-sheet {position:relative;display:grid;gap:.7rem;background:var(--surface);padding:1.4rem 2rem 2rem;animation:arrive .2s ease-out}
@@ -73,8 +73,10 @@ main:has(dialog[open]),body:has(dialog[open]) main {overflow:hidden}
 .desk .trial-caption {max-width:80ch;font-size:.8rem}
 .ticket-filters {display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;margin-bottom:2rem;color:var(--text-2);font-size:.85rem}
 .ticket-filters select {background:var(--raised);padding:.6rem;margin-left:.75rem;border:1px solid var(--line-2);border-radius:.4rem}
-@media(max-width:1050px){.strategy-grid{grid-template-columns:1fr}.wide-nav{gap:.9rem;font-size:.85rem}}
-@media(max-width:760px){.wide-nav{display:none}.mobile-menu{display:block;margin-right:auto}}
+@media(max-width:1050px){.strategy-grid{grid-template-columns:1fr}}
+/* Eight pages in the top menu: smaller type below 1150px, the menu button below 980px. */
+@media(max-width:1150px){.wide-nav{gap:.9rem;font-size:.85rem}}
+@media(max-width:980px){.wide-nav{display:none}.mobile-menu{display:block;margin-right:auto}}
 .notification-settings {margin-top:2rem;border-block:1px solid var(--line);padding:1.5rem 0}
 .notification-settings h3 {font-size:1.1rem;font-weight:600;margin-bottom:.5rem}
 .notification-settings p {font-size:.85rem;max-width:70ch}
@@ -445,7 +447,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .stats-link, .sim-pick {padding-block:.75rem}
   summary {padding-block:.7rem}
 }
-@media (pointer:coarse) and (max-width:760px) {.mobile-menu{display:flex}}
+@media (pointer:coarse) and (max-width:980px) {.mobile-menu{display:flex}}
 /* Solid drawing: a soft light from above gives flat cards some depth. */
 .stat-tiles>div, .strategy-summary, .maths dl>div {background-image:linear-gradient(180deg,rgba(255,255,255,.028),transparent 45%)}
 .lb-table-wrap, .profit-chart, .test-banner, .table-wrap, .copy-ticket, .simulator-card {box-shadow:inset 0 1px 0 rgba(255,255,255,.045), 0 14px 30px -24px var(--bg)}

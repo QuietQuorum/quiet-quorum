@@ -52,16 +52,22 @@ fs.writeFileSync(stateFile, JSON.stringify(encrypt(key, salt, state)));
 
 let matches = [];
 try { matches = await getMatches({ maxAge: 15 * 60000 }); } catch { /* the page shows the feed error */ }
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, JSON.stringify(encrypt(key, salt, { generatedAt: Date.now(), state: engine.publicState(), matches, insights: engine.matchInsights(matches), inbox: inboxTopic(key) })));
-
 // The AI council, encrypted with its own code (COUNCIL_CODE secret, at least 12 characters).
 // Without the secret nothing is published; the meetings still happen inside the encrypted state.
 const councilCode = process.env.COUNCIL_CODE || '';
-if (councilCode.length >= 12) {
-  const councilSaltFile = path.join(vaultDir, 'council-salt.txt');
-  if (!fs.existsSync(councilSaltFile)) fs.writeFileSync(councilSaltFile, newSalt());
-  const councilSalt = fs.readFileSync(councilSaltFile, 'utf8').trim(), councilKey = deriveKey(councilCode, councilSalt), councilFile = path.join(vaultDir, 'council.enc.json');
+const councilSaltFile = path.join(vaultDir, 'council-salt.txt');
+if (councilCode.length >= 12 && !fs.existsSync(councilSaltFile)) fs.writeFileSync(councilSaltFile, newSalt());
+const councilSalt = councilCode.length >= 12 ? fs.readFileSync(councilSaltFile, 'utf8').trim() : '';
+const councilKey = councilSalt ? deriveKey(councilCode, councilSalt) : null;
+
+// The council key rides inside the encrypted dashboard data, so the dashboard's unlock opens the council too
+// (no second code). The council file and its films stay encrypted with that key.
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+fs.writeFileSync(outFile, JSON.stringify(encrypt(key, salt, { generatedAt: Date.now(), state: engine.publicState(), matches, insights: engine.matchInsights(matches), inbox: inboxTopic(key),
+  ...(councilKey && { councilKey: councilKey.toString('base64') }) })));
+
+if (councilKey) {
+  const councilFile = path.join(vaultDir, 'council.enc.json');
   // A film due since the last pass (its data is already published): start the film maker now.
   let published = null;
   try { published = decrypt(councilKey, JSON.parse(fs.readFileSync(councilFile, 'utf8'))); } catch { /* nothing published yet */ }
