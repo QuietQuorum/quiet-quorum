@@ -100,7 +100,7 @@ export default function CouncilMessages({ daily, rationmeal }) {
     </section>}
     <section>
       <h2>RATIONMEAL’s lessons</h2>
-      <p className="muted">RATIONMEAL bets the messages it agrees with, calmly: a fixed stake and no cash-out. The council redraws its lessons every week from your tickets and from its own.
+      <p className="muted">RATIONMEAL bets the messages it agrees with, calmly: a fixed stake and no cash-out. The council redraws its lessons every week from past tickets and from its own.
         {rationmeal?.taughtAt ? ' Last lesson: ' + when(new Date(rationmeal.taughtAt).toISOString()) + '.' : ''}
         {done.length ? ' So far: ' + done.length + ' settled tickets, ' + signed(profit) + ' RON.' : ''}</p>
       {!rationmeal?.lessons?.length ? <p className="muted">No lessons yet: they are drawn at its first scan.</p>

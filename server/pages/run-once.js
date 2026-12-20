@@ -57,7 +57,9 @@ fs.writeFileSync(outFile, JSON.stringify(encrypt(key, salt, { generatedAt: Date.
 
 // The AI council is public (the owner's choice): council.json, plain, opens without any password.
 // Only the chair's last error is cut to its status code, since a provider's error text can name the account.
-const council = { generatedAt: Date.now(), ...engine.councilData() };
+// The numbers from the owner's own tickets are left out of both council files (see publicCouncil.js).
+const { publicCouncil } = await import('./publicCouncil.js');
+const council = publicCouncil({ generatedAt: Date.now(), ...engine.councilData() });
 const shortError = e => e ? String(e).match(/^\d{3}\b/)?.[0] || 'no answer' : null;
 const shown = { ...council, daily: { ...council.daily, ai: { ...council.daily.ai, lastError: shortError(council.daily.ai.lastError) } } };
 

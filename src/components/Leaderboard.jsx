@@ -92,14 +92,14 @@ function DailyGrid({ rows }) {
 }
 
 /** Progress of the fixed-length test period (online engine only). */
-function TestBanner({ test }) {
+function TestBanner({ test, open }) {
   const fmt = ms => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   const now = Date.now();
   const day = testDay(test.start, now, test.days);
   const done = now >= test.end;
   return <div className="test-banner" role="status">
     <div><strong>{done ? (test.finished ? 'Test finished: final results' : 'Test over: waiting for the last tickets to settle') : 'Test period · day ' + day + ' of ' + test.days}</strong>
-      <span>{fmt(test.start)} to {fmt(test.end)}{done ? ' · no new bets' : ' · every AI started at 200 RON'}</span></div>
+      <span>{fmt(test.start)} to {fmt(test.end)}{!done ? ' · every AI started at 200 RON' : test.finished ? '' : ' · no new bets · ' + open + (open === 1 ? ' ticket' : ' tickets') + ' still open · final report by ' + fmt(test.end + 3 * 86400000) + ' at the latest, then the league starts'}</span></div>
     {!done && <div className="test-progress" aria-hidden="true"><span style={{ width: Math.round(100 * (now - test.start) / (test.end - test.start)) + '%' }} /></div>}
   </div>;
 }
@@ -154,7 +154,7 @@ export default function Leaderboard() {
       <div className="lb-total"><small>All AIs combined</small><PL value={totals.profit} size="lg" animated /><small>{totals.pending} open · {totals.reserved.toFixed(2)} RON at risk</small></div>
     </Reveal>
 
-    {account.test && <TestBanner test={account.test} />}
+    {account.test && <TestBanner test={account.test} open={account.tickets.filter(t => t.status === 'pending').length} />}
 
     <div className="family-grid" role="group" aria-label="AI families">{families.map(f => <button type="button" key={f.key} className="family" aria-pressed={group?.key === f.key} onClick={() => choose(group?.key === f.key ? null : f.key)}>
       <span className="family-name">{f.name}<small>{f.ais.length} AIs</small></span>
