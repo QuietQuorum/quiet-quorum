@@ -5,6 +5,8 @@ import { reborn, scaledStake } from './reborn.js';
 import { tester } from './tester.js';
 import { rationmeal } from './rationmeal.js';
 import { alchemist } from './alchemist.js';
+import { ladder } from './ladder.js';
+import { comeback } from './comeback.js';
 import { blend, kellyStake, median, powerDevig } from './math.js';
 import { marketProbability, predict } from './ratings.js';
 
@@ -342,4 +344,9 @@ export const AI = {
   rationmeal: { run: (w, m, ctx) => rationmeal(w, m, ctx) },
   // Bets only strategies that passed its own exam (see server/alchemist.js).
   alchemist: { run: (w, m, ctx) => alchemist(w, m, ctx) },
+  // All-in ladders: everything the last ticket paid goes on the next one (see ladder.js).
+  ladder: { run: (w, m, ctx) => ladder(w, m, { ...ctx, key: 'ladder' }) },
+  ladderTwo: { run: (w, m, ctx) => ladder(w, m, { ...ctx, key: 'ladderTwo' }) },
+  // Small bets on favourites that trail at half-time and still win, in Asian leagues (see comeback.js).
+  comeback: { run: (w, m, ctx) => comeback(w, m, ctx) },
 };

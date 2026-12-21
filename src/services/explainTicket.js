@@ -9,6 +9,7 @@ function pick(leg) {
   if (leg.market === 'total') return s + ' goals';
   if (leg.market === 'handicap') return s;
   if (leg.market === 'double' || leg.market === 'half_or_full') return s;
+  if (leg.market === 'ht_ft') return leg.side + ' (' + s.replace(/^[^:]*: /, '') + ')';
   return s === 'Draw' ? 'a draw' : s + ' to win';
 }
 
@@ -36,6 +37,10 @@ INTRO.tester = (n, t) => (t.tier === 'bomb'
 INTRO.rationmeal = (n, t) => t.tier === 'bomb' ? 'The long shot: ' + n + ' of the council’s favourites from one morning sitting on one small ticket, the most likely mix at total odds 5 to 15. It rarely wins, so the stake is small.'
   : 'Advice the other AIs agreed on and sent to the owner: ' + n + (n > 1 ? ' favourites' : ' favourite') + ' at total odds between 2.00 and 3.00. RATIONMEAL checked it against its lessons first.';
 INTRO.alchemist = () => 'A match that fits a strategy The Alchemist found on old seasons, and which passed an exam on seasons it had never seen. On real matches it is still on trial.';
+INTRO.ladder = (n, t) => !t.ladder ? 'One step of an all-in ladder: ' + n + ' short favourites whose prices are close to fair.' : 'Step ' + t.ladder.step + ' of ' + t.ladder.of + ' on ladder ' + t.ladder.no + '. ' + (t.ladder.step > 1 ? 'Everything the last ticket paid, ' + Number(t.stake).toFixed(2) + ' RON, goes on ' : 'A new ladder starts with ' + Number(t.stake).toFixed(2) + ' RON on ') +
+  (n > 1 ? n + ' short favourites' : 'one short favourite') + ' whose price is close to fair. ' + (t.ladder.step < t.ladder.of ? 'If it wins, all of it goes on the next step; if it loses, the ladder is over.' : 'This is the last step: a win finishes the ladder and the money stays in the wallet.');
+INTRO.ladderTwo = INTRO.ladder;
+INTRO.comeback = () => 'A small bet that the favourite trails at half-time and still wins. It happens about once in 30 matches, more often to favourites than to outsiders. The feed has no half-time/full-time prices, so this price is estimated and a bookmaker may differ.';
 INTRO.slipsScaled = INTRO.slips;
 INTRO.rebornScaled = INTRO.reborn;
 INTRO.rebornPlus = (n, t) => (t.tier === 'bomb'
@@ -54,6 +59,8 @@ const STAKE = {
   rebornPlus: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
   tester: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
   alchemist: 'The stake is a flat 2% of the wallet.',
+  ladder: 'The stake is 20 RON on the first step, then everything the last ticket paid.', ladderTwo: 'The stake is 20 RON on the first step, then everything the last ticket paid.',
+  comeback: 'The stake is fixed: 2 RON.',
   rationmeal: 'The stake follows the wallet: 10% for a main ticket (at least 2 RON), 1% for a long shot (at least 1 RON), half that after a losing week.',
   rebornScaled: 'The stake follows the wallet: 10% for the main ticket, 1% for the bomb, so it grows after wins and shrinks after losses.',
 };

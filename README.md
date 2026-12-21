@@ -1,6 +1,6 @@
 # Quiet Quorum
 
-A practice-money football betting lab. Fourteen betting strategies ("AIs") each get their own
+A practice-money football betting lab. Nineteen betting strategies ("AIs") each get their own
 practice wallet, pick bets on real upcoming matches at real bookmaker prices, and are settled on
 the real results. A dashboard shows who is up, who is down, and why.
 
@@ -33,6 +33,8 @@ the real results. A dashboard shows who is up, who is down, and why.
 | 60/10 family | 60 / 10, 60 / 10 scaled | Fixed-rule accumulators: 60 RON at 1.90-3.50, 10 RON at 3.51-8.00 |
 | 60/10 family | REBORN, REBORN scaled, REBORN+ | Form, league table, rest days and fixture congestion |
 | Tipsters | TESTER01 | A tipster's weekly tips, bet by fixed rules |
+| Challenges | Ladder, Ladder x2 | All-in ladders: 20 RON on short favourites, then everything the ticket paid on the next one, 6 steps with one match or 5 steps with two |
+| Challenges | The Comeback | 2 RON on a favourite trailing at half-time and winning (1/2, 2/1) in Asian leagues, at estimated prices |
 
 Each AI has one bet per match, a cap on how much of its wallet is at risk, and only looks 72 hours ahead.
 

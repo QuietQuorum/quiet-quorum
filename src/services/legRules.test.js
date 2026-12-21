@@ -32,6 +32,21 @@ test('half-time markets wait for the half-time score, and refund when it never c
   assert.equal(settleExtra(hof, s(1, 2, 0, 0)), 'lost');
 });
 
+test('half-time/full-time turnarounds: 2/1 and 1/2', () => {
+  const home = { market: 'ht_ft', side: '2/1' }, away = { market: 'ht_ft', side: '1/2' };
+  assert.equal(settleExtra(home, s(2, 1, 0, 1)), 'won');
+  assert.equal(settleExtra(home, s(2, 1, 1, 1)), 'lost', 'level at half-time');
+  assert.equal(settleExtra(home, s(2, 1, 1, 0)), 'lost', 'led all the way');
+  assert.equal(settleExtra(away, s(1, 3, 1, 0)), 'won');
+  assert.equal(settleExtra(away, s(3, 1, 1, 0)), 'lost');
+  assert.equal(settleExtra(home, s(1, 1)), 'lost', 'the final result is already wrong');
+  assert.equal(settleExtra(home, s(2, 1)), null, 'waits for the half-time score');
+  assert.equal(settleExtra(home, s(2, 1, null, null)), 'void', 'the half-time score never came');
+  const ticket = { selections: [{ matchId: 'a', ...home }] };
+  assert.equal(grade(ticket, { a: { homeScore: 2, awayScore: 1, htHome: 0, htAway: 1 } }), 'won');
+  assert.equal(legOutcome({ ...home, result: '2–1', halfTime: '0–1' }), 'won');
+});
+
 test('tickets with extra markets grade, and the analysis reads them', () => {
   const ticket = { selections: [
     { matchId: 'a', market: 'btts', side: 'yes' },

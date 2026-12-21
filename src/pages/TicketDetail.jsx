@@ -29,6 +29,9 @@ const STAKING = {
   skeptic: { text: 'Quarter Kelly from the more pessimistic opinion, capped at 2% of the bankroll.', fraction: 0.25, cap: 0.02 },
   unhinged: { text: 'Flat 1.5% of the bankroll per ticket (minimum 1 RON).', fraction: null },
   rebornPlus: { text: 'Fixed: 60 RON for the main ticket, 10 RON for the bomb.', fraction: null },
+  ladder: { text: '20 RON on the first step, then everything the last ticket paid.', fraction: null },
+  ladderTwo: { text: '20 RON on the first step, then everything the last ticket paid.', fraction: null },
+  comeback: { text: 'Fixed: 2 RON per ticket.', fraction: null },
   council: { text: 'The AIs vote on the stake; it is the weighted middle vote.', fraction: null },
   reborn: { text: 'Fixed: 60 RON for the main ticket, 10 RON for the bomb.', fraction: null },
 };

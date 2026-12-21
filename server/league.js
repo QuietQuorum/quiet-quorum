@@ -32,7 +32,8 @@ export function leagueState(state) {
   state.league ||= { started: null, season: 0, seasonStart: null, seasonEnd: null, divisions: {}, history: [], tactics: {}, events: [], testSeasons: null };
   return state.league;
 }
-export const divisionOf = (state, key) => state.league?.divisions?.[key] || 1;
+// AIs marked `secondDivision` in the catalog join there and keep their own rules: no tactics for them.
+export const divisionOf = (state, key) => state.league?.divisions?.[key] || (AIS[key]?.secondDivision ? 2 : 1);
 export const inSecond = (state, key) => divisionOf(state, key) === 2;
 
 const SETTLED = new Set(['won', 'lost', 'void']);
@@ -42,7 +43,7 @@ const settledIn = (tickets, key, from, to) => tickets.filter(t => t.source === '
 /** Table rows for one division over the AIs' current wallet season: profit, staked, settled, ROI. */
 export function table(state, division) {
   const retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
-  return Object.keys(AIS).filter(key => state.ais[key] && key !== 'manual' && !retired.has(key) && divisionOf(state, key) === division).map(key => {
+  return Object.keys(AIS).filter(key => state.ais?.[key] && key !== 'manual' && !retired.has(key) && divisionOf(state, key) === division).map(key => {
     const season = state.ais[key].season || 1;
     const all = state.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === season);
     const done = all.filter(t => SETTLED.has(t.status));
@@ -85,18 +86,29 @@ export function leagueTick(state, { now = Date.now(), newSeason }) {
     // Awards night: frozen now, on the test season, before every wallet starts again.
     lg.awards = { at: new Date(now).toISOString(), by: 'rules', list: computeAwards({ tickets: state.tickets, seasons: lg.testSeasons, relations: state.social?.relations || {},
       keys: Object.keys(AIS).filter(k => state.ais[k]) }) };
-    lg.divisions = Object.fromEntries(Object.keys(AIS).map(key => [key, down.includes(key) ? 2 : 1]));
+    lg.divisions = Object.fromEntries(Object.keys(AIS).filter(key => !AIS[key].secondDivision).map(key => [key, down.includes(key) ? 2 : 1]));
     for (const key of down) lg.tactics[key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
     lg.started = new Date(now).toISOString();
     startSeason(state, lg, now, newSeason);
     newborn(state, lg, now, testRows, 0);
     event(lg, now, 'relegated', down.length ? down.map(k => AIS[k].name).join(', ') + ' drop to the second division after the test.' : 'Nobody drops: every candidate finished the test in profit.', down);
     if (spared.length) event(lg, now, 'spared', spared.map(k => AIS[k].name).join(', ') + ' finished the test in profit and stay up.', spared);
+    joining(state, lg, now);
     return true;
   }
+  joining(state, lg, now);
   if (now >= lg.seasonEnd) endSeason(state, lg, now, newSeason);
   rotateTactics(state, lg, now);
   return true;
+}
+
+/** New AIs that start in the second division: once each, also when the league is already running. */
+function joining(state, lg, now) {
+  const keys = Object.keys(AIS).filter(key => AIS[key].secondDivision && state.ais[key] && !lg.divisions[key]);
+  if (!keys.length) return;
+  for (const key of keys) lg.divisions[key] = 2;
+  const names = keys.map(key => AIS[key].name);
+  event(lg, now, 'joined', (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) + ' join' : names[0] + ' joins') + ' the league in the second division, with 200 RON each.', keys);
 }
 
 function startSeason(state, lg, now, newSeason) {
@@ -118,7 +130,7 @@ function endSeason(state, lg, now, newSeason) {
   if (up && down) {
     lg.divisions[up.key] = 1; lg.divisions[down.key] = 2;
     delete lg.tactics[up.key];
-    lg.tactics[down.key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
+    if (!AIS[down.key].secondDivision) lg.tactics[down.key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
     event(lg, now, 'promoted', AIS[up.key].name + ' wins the second division (' + (up.profit >= 0 ? '+' : '') + up.profit.toFixed(2) + ' RON) and goes up.', [up.key]);
     event(lg, now, 'relegated', AIS[down.key].name + ' finishes bottom of the first division and goes down.', [down.key]);
   } else {

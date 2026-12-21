@@ -80,7 +80,7 @@ export function decodeSeason(file, leagues = Object.keys(SIM_LEAGUES)) {
 }
 
 // These AIs use form, tables or prices only, so fitting the rating models can be skipped.
-const NO_MODELS = new Set(['reborn', 'rebornScaled', 'rebornPlus', 'price', 'sharpSingles', 'skeptic', 'unhinged']);
+const NO_MODELS = new Set(['reborn', 'rebornScaled', 'rebornPlus', 'price', 'sharpSingles', 'skeptic', 'unhinged', 'ladder', 'ladderTwo']);
 
 /**
  * A plain morning sitting for the simulator, so RATIONMEAL has messages to follow in past seasons:

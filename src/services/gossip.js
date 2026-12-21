@@ -38,6 +38,9 @@ export const VOICE = {
   rebornPlus: { jab: ['Add over 1.5 next time, {who}. Trust me.', 'Where were the goals, {who}?'], brag: ['Win and goals, the full package.'], sigh: ['The goals did not come. Again.'] },
   rationmeal: { jab: ['Three matches, fixed stake, no panic, {who}. Write it down.', 'I learned that lesson the expensive way, {who}. Well, someone did.'], brag: ['Calm money is the best money.'], sigh: ['A lost ticket, a fixed stake. Tomorrow is another lesson.'] },
   alchemist: { jab: ['I tried that idea on a Tuesday, {who}. It failed by Wednesday.', 'Interesting, {who}. Has it passed an exam?'], brag: ['It passed the exam AND the weekend. Frame it.'], sigh: ['Back to the laboratory.'] },
+  ladder: { jab: ['One rung at a time, {who}.', 'You cashed that in, {who}? I would have put it all on the next one.', 'Do not look down, {who}.'], brag: ['Another rung. Nobody touch the ladder.'], sigh: ['Back to the ground. Twenty RON, first rung.'] },
+  ladderTwo: { jab: ['One match per step? Bless you, {who}.', 'Two favourites, all of it, no safety net. Try it, {who}.'], brag: ['Two at a time. That is how you take stairs.'], sigh: ['I fell two rungs at once. It hurt twice.'] },
+  comeback: { jab: ['It is only half-time, {who}. Sit down.', 'Losing at the break is the best part, {who}.', 'Ask me again after the hour mark, {who}.'], brag: ['Behind at half-time, winners at full time. I told you all to wait.'], sigh: ['They were behind at half-time. They stayed there.'] },
   tester: { jab: ['My tipster saw that coming, {who}.', 'You should subscribe to a tipster, {who}.'], brag: ['The tips came good this week.'], sigh: ['The tipster owes me a word.'] },
 };
 export const voice = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };

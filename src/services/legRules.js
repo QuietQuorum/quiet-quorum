@@ -2,7 +2,7 @@
 // 1X2, total goals and handicap). Shared by the engine and the analysis.
 
 /** Markets that need the half-time score. */
-export const HALF_TIME_MARKETS = new Set(['ht_total', 'ht_h2h', 'half_or_full']);
+export const HALF_TIME_MARKETS = new Set(['ht_total', 'ht_h2h', 'half_or_full', 'ht_ft']);
 export const EXTRA_MARKETS = new Set(['btts', 'double', 'team_total', ...HALF_TIME_MARKETS]);
 
 /** "2–1" (any dash) to [2, 1], or null. */
@@ -36,6 +36,13 @@ export function settleExtra(leg, s) {
       // Wins if the team leads at half-time or wins the match.
       if (sideOf(h, a) === leg.team) return 'won';
       if (ht) return sideOf(s.htHome, s.htAway) === leg.team ? 'won' : 'lost';
+      return s.htHome === null ? 'void' : null;
+    }
+    case 'ht_ft': {
+      // "2/1": the away team leads at half-time, the home team wins. A wrong final result loses without the half-time score.
+      const [half, full] = String(leg.side).split('/').map(x => ({ 1: 'home', X: 'draw', 2: 'away' })[x]);
+      if (sideOf(h, a) !== full) return 'lost';
+      if (ht) return sideOf(s.htHome, s.htAway) === half ? 'won' : 'lost';
       return s.htHome === null ? 'void' : null;
     }
     case 'ht_total':

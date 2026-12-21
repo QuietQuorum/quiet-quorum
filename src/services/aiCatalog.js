@@ -111,6 +111,36 @@ Object.assign(AIS, {
   },
 });
 
+// `secondDivision`: they join the league straight in its second division and never change their rules
+// (a ladder with half stakes or cut tickets is not a ladder any more).
+Object.assign(AIS, {
+  ladder: {
+    name: 'Ladder',
+    short: 'LAD',
+    secondDivision: true,
+    noCouncil: true,
+    method: 'All-in ladder: 6 steps, one favourite per step',
+    description: 'Starts a ladder with 20 RON on one home or away favourite at odds 1.15–1.35, then puts everything the ticket paid on the next one, six times in a row. A finished ladder turns 20 RON into about 75. One lost ticket ends the ladder and a new one starts with 20 RON. A cancelled match is not a step: the same step is played again. One ticket open at a time, on the match in the next 36 hours whose price is closest to fair. On 14 past seasons about 1 ladder in 4 was finished, in about two weeks, and overall it lost 3% to 8% of the money put in: going all-in does not beat the bookmaker, it only makes the swings bigger. Never changes its rules. Started on 21 Dec 2026.',
+  },
+  ladderTwo: {
+    name: 'Ladder x2',
+    short: 'LAD2',
+    secondDivision: true,
+    noCouncil: true,
+    method: 'All-in ladder: 5 steps, two favourites per step',
+    description: 'The braver ladder: 20 RON on a ticket with two favourites at odds 1.12–1.30 each, then everything it paid on the next ticket, five times in a row. A finished ladder turns 20 RON into about 130. One lost ticket ends the ladder and a new one starts with 20 RON. If both matches are cancelled the step is played again; if one is, the ticket counts on the other. One ticket open at a time, on matches in the next 36 hours. On 14 past seasons about 1 ladder in 7 was finished and the money put in came back within a few percent, so expect many small losses and a rare big win. Never changes its rules. Started on 21 Dec 2026.',
+  },
+  comeback: {
+    name: 'The Comeback',
+    short: 'CMB',
+    secondDivision: true,
+    noSim: true,      // the archive has no Asian leagues and no half-time scores
+    noCouncil: true,
+    method: 'Half-time/full-time turnarounds in Asia, 2 RON each',
+    description: 'Bets 2 RON that a favourite trails at half-time and still wins: 2/1 when the favourite plays at home, 1/2 when it plays away. Only in the Saudi Pro League, the A-League, Japan’s J1 League and the Chinese Super League, only when the match has odds, and only on favourites with a 50% to 80% chance to win. About 1 such bet in 30 wins, so long losing runs are normal. The feed has no half-time/full-time prices: the price (about 24) is estimated from how often this really happened in 56,000 matches, with a bookmaker-like margin, and is marked “estimated”. At these prices it should lose about 17% of what it stakes over time; it is here for fun. Never changes its rules. Started on 21 Dec 2026.',
+  },
+});
+
 /** Families of AIs, for the home page. Every AI belongs to exactly one. */
 export const AI_GROUPS = [
   { key: 'sixty', name: '60/10 family', hint: 'Your rules, in five versions', ais: ['reborn', 'rebornScaled', 'rebornPlus', 'slips', 'slipsScaled'] },
@@ -118,6 +148,7 @@ export const AI_GROUPS = [
   { key: 'favourites', name: 'Favourites', hint: 'Back the market’s strong favourites', ais: ['favSingles', 'favorites'] },
   { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo', 'alchemist'] },
   { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester', 'rationmeal'] },
+  { key: 'challenges', name: 'Challenges', hint: 'All-in ladders and half-time turnarounds', ais: ['ladder', 'ladderTwo', 'comeback'] },
 ];
 
 /** AIs the simulator can replay on past seasons. */

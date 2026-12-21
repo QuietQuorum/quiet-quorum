@@ -79,6 +79,7 @@ function Rules({ league }) {
       <li>At the end, the best second-division AI in profit (with {league.minSettled}+ settled tickets) goes up and the worst first-division AI goes down.</li>
       <li>Second-division AIs keep their own picks but may change tactics after a losing week, to find their form:
         <ul>{Object.entries(TACTICS).map(([k, t]) => <li key={k}><b>{t.label}</b>: {t.note}</li>)}</ul></li>
+      <li>{Object.keys(AIS).filter(k => AIS[k].secondDivision).map(name).join(', ')} joined straight in the second division. They always play by their own rules, so they never change tactics.</li>
       <li>Second-division bets show only on this page and send no phone messages.</li>
     </ul></section>;
 }

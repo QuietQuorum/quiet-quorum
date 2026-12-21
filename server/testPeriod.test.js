@@ -49,7 +49,7 @@ test('summary ranks accounts by profit', () => {
   const lines = summaryLines(ctx.state, ctx.walletTickets);
   assert.match(lines[0], /^1\. Elo ratings: \+4\.00 RON · ROI \+200\.0% · 1W-0L/);
   assert.match(lines.at(-1), /^\d+\. Favorites: −4\.00 RON/, 'biggest loss last');
-  assert.equal(lines.length, Object.keys(AIS).length, 'every AI; manual account hidden when it has no tickets');
+  assert.equal(lines.length, Object.keys(AIS).filter(k => !AIS[k].secondDivision).length, 'every AI of the test; without tickets, the manual account and the AIs that joined for the league are left out');
 });
 
 test('the test day counts calendar days in Bucharest time', async () => {

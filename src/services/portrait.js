@@ -4,7 +4,7 @@ import { AIS } from './aiCatalog.js';
 
 const SANS = '"Inter Variable", "Segoe UI", Arial, sans-serif';
 const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 9973; return h; };
-const PRICES = [120, 200, 220], FAVS = [190, 160, 230], MODELS = [140, 170, 240], SIXTY = [235, 185, 110];
+const PRICES = [120, 200, 220], FAVS = [190, 160, 230], MODELS = [140, 170, 240], SIXTY = [235, 185, 110], DARES = [240, 145, 185];
 const LOOKS = {
   chair: { tint: [235, 230, 220], head: 'tall' },
   price: { tint: PRICES, head: 'round' }, sharpSingles: { tint: PRICES, head: 'diamond' }, skeptic: { tint: PRICES, head: 'oval' }, unhinged: { tint: PRICES, head: 'round' },
@@ -12,6 +12,7 @@ const LOOKS = {
   elo: { tint: MODELS, head: 'rook' }, poisson: { tint: MODELS, head: 'square' },
   slips: { tint: SIXTY, head: 'round' }, slipsScaled: { tint: SIXTY, head: 'round' }, reborn: { tint: SIXTY, head: 'oval' }, rebornScaled: { tint: SIXTY, head: 'oval' }, rebornPlus: { tint: SIXTY, head: 'oval' },
   alchemist: { tint: [205, 150, 235], head: 'tall' },
+  ladder: { tint: DARES, head: 'oval' }, ladderTwo: { tint: DARES, head: 'oval' }, comeback: { tint: DARES, head: 'round' },
   tester: { tint: [240, 150, 120], head: 'round' }, rationmeal: { tint: [150, 215, 170], head: 'square' },
 };
 const HEADS = ['round', 'oval', 'square', 'diamond'];
@@ -48,8 +49,10 @@ export function person(ctx, key, t, st) {
   if (key === 'favorites' || key === 'favSingles') { for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? rim(0.5) : 'rgba(30,30,34,1)'; rr(-30 + i * 15, 38, 15, 13, 3); ctx.fill(); } ctx.fillStyle = rim(0.45); rr(14, 48, 12, 34, 3); ctx.fill(); }
   if (key === 'skeptic') { ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-60, 100); ctx.quadraticCurveTo(0, 80, 58, 112); ctx.moveTo(60, 100); ctx.quadraticCurveTo(0, 86, -56, 114); ctx.stroke(); }
   if (key === 'poisson') { ctx.fillStyle = rim(0.6); [6, 12, 18, 13, 7, 3].forEach((h, i) => { ctx.fillRect(-30 + i * 6, 104 - h, 4, h); }); }
-  const badge = { slipsScaled: '%', rebornScaled: '%', rebornPlus: '+' }[key];
+  const badge = { slipsScaled: '%', rebornScaled: '%', rebornPlus: '+', ladderTwo: '2' }[key];
   if (badge) { ctx.fillStyle = rim(0.85); ctx.beginPath(); ctx.arc(-34, 92, 11, 0, 7); ctx.fill(); ctx.fillStyle = '#111'; ctx.font = `700 14px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(badge, -34, 93); }
+  // The ladders: a small ladder on the chest.
+  if (key === 'ladder' || key === 'ladderTwo') { ctx.strokeStyle = rim(0.7); ctx.lineWidth = 2; ctx.beginPath(); for (const x of [22, 38]) { ctx.moveTo(x, 72); ctx.lineTo(x, 116); } for (const y of [80, 90, 100, 110]) { ctx.moveTo(22, y); ctx.lineTo(38, y); } ctx.stroke(); }
   // Neck.
   ctx.fillStyle = '#1a1a1e'; rr(-11, 22, 22, 24, 6); ctx.fill();
   // Head (bobbing, nodding, shaking).
@@ -87,6 +90,8 @@ export function person(ctx, key, t, st) {
     ctx.fillStyle = `rgba(255,170,130,${0.5 + 0.5 * Math.sin(t * 4)})`; ctx.beginPath(); ctx.arc(r + 3, -18, 3, 0, 7); ctx.fill(); }
   // The Alchemist: a pointed hood and a vial on a string.
   if (key === 'alchemist') { ctx.fillStyle = '#25222c'; ctx.beginPath(); ctx.moveTo(-r - 3, 4); ctx.quadraticCurveTo(-r, -r - 12, 6, -r - 30); ctx.quadraticCurveTo(r + 2, -r - 6, r + 3, 4); ctx.quadraticCurveTo(r - 6, -r + 4, 0, -r + 4); ctx.quadraticCurveTo(-r + 6, -r + 4, -r - 3, 4); ctx.fill(); ctx.strokeStyle = rim(0.6); ctx.lineWidth = 1.6; ctx.stroke(); }
+  // The Comeback: a headband with loose ends. It is only half-time.
+  if (key === 'comeback') { ctx.fillStyle = rim(0.8); rr(-r, -22, r * 2, 9, 3); ctx.fill(); ctx.strokeStyle = rim(0.8); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(r - 2, -18); ctx.quadraticCurveTo(r + 14, -18, r + 16 + Math.sin(t * 2.4) * 2, -4); ctx.moveTo(r - 2, -18); ctx.quadraticCurveTo(r + 10, -10, r + 8 + Math.sin(t * 2.4 + 1) * 2, 6); ctx.stroke(); }
   // RATIONMEAL: neat parted hair and a pencil behind the ear. Newborns: a sprout.
   if (key === 'rationmeal') { ctx.fillStyle = '#26262b'; ctx.beginPath(); ctx.moveTo(-r - 1, -8); ctx.quadraticCurveTo(-r, -r - 8, 4, -r - 5); ctx.quadraticCurveTo(r + 2, -r - 4, r + 1, -10); ctx.quadraticCurveTo(8, -r + 10, -8, -r + 8); ctx.quadraticCurveTo(-22, -r + 12, -r - 1, -8); ctx.fill();
     ctx.save(); ctx.translate(r + 1, -8); ctx.rotate(-0.45); ctx.fillStyle = rim(0.85); rr(-3, -20, 5, 30, 1); ctx.fill(); ctx.fillStyle = '#eee'; ctx.beginPath(); ctx.moveTo(-3, 10); ctx.lineTo(2, 10); ctx.lineTo(-0.5, 16); ctx.fill(); ctx.restore(); }

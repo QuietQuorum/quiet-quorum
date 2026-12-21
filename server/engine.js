@@ -35,6 +35,7 @@ import { rarePublic, rareResults, rareTick } from './rare.js';
 import { availableFunds } from '../src/services/practice.js';
 import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
+import { LADDERS, ladderAt } from './ai/ladder.js';
 import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
 // Tickets of the two hidden councils and of the syndicates (fun page): never on the normal dashboard or in the normal notifications.
@@ -432,6 +433,12 @@ function noBetNote(key, matches) {
   const priced = soon.filter(m => m.bookmakers?.length);
   if (key === 'rationmeal') return 'Waiting for advice the council agrees on: 1 to 3 favourites at odds 2.00 to 3.00.';
   if (key === 'tester') return readTips() ? 'Waiting: this week’s tips are on open tickets, already played, or do not fit a 2.00–3.00 main ticket.' : 'No tips loaded yet.';
+  if (LADDERS[key]) {
+    const at = ladderAt(walletTickets(key), key), rule = LADDERS[key];
+    return 'Ladder ' + at.no + ', step ' + at.step + ' of ' + rule.steps + ': ' + (at.open ? at.stake.toFixed(2) + ' RON on an open ticket.'
+      : 'waiting for ' + (rule.legs > 1 ? rule.legs + ' favourites' : 'a favourite') + ' at ' + rule.lo.toFixed(2) + ' to ' + rule.hi.toFixed(2) + ' in the next 36 hours.');
+  }
+  if (key === 'comeback') return 'Waiting for a favourite with odds in Saudi Arabia or Australia (Japan and China when they play).';
   if (key === 'alchemist' && !playing(state).length) return 'No strategy has passed its exam yet, so it does not bet.';
   if (!priced.length) return 'No priced fixtures in the next 72 hours.';
   if (['price', 'skeptic', 'unhinged'].includes(key) && !priced.some(m => m.bookmakers.length > 1)) return 'Waiting for a second bookmaker. Add an Odds API key to switch it on.';

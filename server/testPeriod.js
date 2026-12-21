@@ -32,8 +32,8 @@ export function summaryLines(state, walletTickets) {
   const rows = [...Object.keys(AIS), 'manual'].map(key => {
     const tickets = walletTickets(key);
     const s = aiStats(tickets, key === 'manual' ? 0 : state.ais[key].deposit / 100);
-    return { name: key === 'manual' ? MANUAL.name : AIS[key].name, s, count: tickets.length, manual: key === 'manual' };
-  }).filter(r => !r.manual || r.count);
+    return { name: key === 'manual' ? MANUAL.name : AIS[key].name, s, count: tickets.length, optional: key === 'manual' || Boolean(AIS[key].secondDivision) };
+  }).filter(r => !r.optional || r.count);   // no tickets: your own account, or an AI that joined only for the league
   rows.sort((a, b) => b.s.profit - a.s.profit);
   return rows.map((r, i) => (i + 1) + '. ' + r.name + ': ' + ron(r.s.profit) +
     (r.s.settled ? ' · ROI ' + pct(r.s.roi) + ' · ' + r.s.won + 'W-' + r.s.lost + 'L' : ' · nothing settled yet') +

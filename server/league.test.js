@@ -49,6 +49,29 @@ test('at the end of a season the best second-division AI in profit swaps with th
   assert.equal(state.league.history[0].promoted, 'unhinged');
 });
 
+test('AIs that join in the second division start there, once, and never get a tactic', () => {
+  const joining = ['ladder', 'ladderTwo', 'comeback'];
+  const { state, newSeason } = world();
+  assert.ok(table(state, 1).every(r => !joining.includes(r.key)), 'not in the first division before the start either');
+  leagueTick(state, { now: NOW, newSeason });
+  for (const k of joining) { assert.equal(state.league.divisions[k], 2, k); assert.equal(state.league.tactics[k], undefined, k); }
+  leagueTick(state, { now: NOW + DAY, newSeason });
+  assert.equal(state.league.events.filter(e => e.kind === 'joined').length, 1, 'announced once');
+  // A league that was already running when they were added.
+  for (const k of joining) delete state.league.divisions[k];
+  state.league.events = [];
+  leagueTick(state, { now: NOW + 2 * DAY, newSeason });
+  assert.deepEqual(joining.map(k => state.league.divisions[k]), [2, 2, 2]);
+  assert.match(state.league.events[0].text, /Ladder, Ladder x2 and The Comeback join the league in the second division/);
+  // Up, then down again: still no tactic, because half stakes or cut tickets would break a ladder.
+  state.league.divisions.ladder = 1;
+  const s = (k, status) => ticket(k, status, 10, 2, { season: state.ais[k].season });
+  state.tickets.push(...Array.from({ length: 5 }, () => s('unhinged', 'won')), ...Array.from({ length: 5 }, () => s('ladder', 'lost')));
+  leagueTick(state, { now: state.league.seasonEnd + 1, newSeason });
+  assert.equal(state.league.divisions.ladder, 2);
+  assert.equal(state.league.tactics.ladder, undefined);
+});
+
 test('tactics reshape only a second-division AI\'s own tickets', () => {
   const { state, newSeason } = world();
   leagueTick(state, { now: NOW, newSeason });
