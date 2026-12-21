@@ -154,7 +154,7 @@ export default function Leaderboard() {
       <div className="lb-total"><small>All AIs combined</small><PL value={totals.profit} size="lg" animated /><small>{totals.pending} open · {totals.reserved.toFixed(2)} RON at risk</small></div>
     </Reveal>
 
-    {account.test && <TestBanner test={account.test} open={account.tickets.filter(t => t.status === 'pending').length} />}
+    {account.test && <TestBanner test={account.test} open={account.tickets.filter(t => t.status === 'pending' && !secondDivision(account).has(t.strategy)).length} />}
 
     <div className="family-grid" role="group" aria-label="AI families">{families.map(f => <button type="button" key={f.key} className="family" aria-pressed={group?.key === f.key} onClick={() => choose(group?.key === f.key ? null : f.key)}>
       <span className="family-name">{f.name}<small>{f.ais.length} AIs</small></span>

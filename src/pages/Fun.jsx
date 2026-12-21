@@ -38,15 +38,27 @@ function Table({ rows, tactics, note }) {
   </table>{note && <p className="muted">{note}</p>}</div>;
 }
 
+/** Second-division bets, newest first (they show nowhere else). */
+function SecondBets({ tickets }) {
+  return <section><h3 className="lb-sub">Second-division bets</h3>
+    <ol className="league-bets">{tickets.map(t => <li key={t.id}><Link to={'/ticket/' + t.id}><b>{name(t.strategy)}</b>
+      <span>{t.selections.map(s => s.selection).join(', ')} · at {Number(t.totalOdds).toFixed(2)} · {t.stake.toFixed(2)} RON{t.tactic ? ' · ' + TACTICS[t.tactic]?.label.toLowerCase() : ''}</span></Link>
+      <span className={tone(ticketProfit(t))}>{t.status === 'pending' ? 'open' : money(ticketProfit(t))}</span></li>)}</ol></section>;
+}
+
 function League({ account }) {
   const league = account.league;
   if (!league) return <p className="muted">Loading…</p>;
   if (!league.started) {
     // Before the drop: how the six candidates stand in the test right now.
-    const test = table({ ...account, league: { divisions: {} } }, 1).filter(r => league.candidates.includes(r.key));
+    const before = { ...account, league: { divisions: {} } }, test = table(before, 1).filter(r => league.candidates.includes(r.key));
+    // The AIs that joined straight in the second division were not in the test: they already bet.
+    const early = table(before, 2), bets = account.tickets.filter(t => t.source === 'ai' && early.some(r => r.key === t.strategy)).slice(0, 30);
     return <div className="league">
       <section><h2>Not started yet</h2>
         <p>The league begins when the 30-day test ends ({date(league.start)}). Six AIs the review council voted to retire drop to a second division, unless they finish the test in profit. Their bets then show only here, never on the leaderboard or in AI tickets.</p></section>
+      {early.length > 0 && <section><h2>Already playing</h2><Table rows={early} note="Not part of the test, so they do not wait for it. Their wallets carry on when the league starts." /></section>}
+      {bets.length > 0 && <SecondBets tickets={bets} />}
       <section><h2>The drop zone, right now</h2>
         <Table rows={test} note="Test season so far. In profit at the end = stays up." />
         <ul className="drop-list">{test.map(r => <li key={r.key}><b>{name(r.key)}</b> {r.profit > 0 ? 'would stay up' : 'would drop'}</li>)}</ul></section>
@@ -62,10 +74,7 @@ function League({ account }) {
     <section><h3 className="lb-sub">First division</h3><Table rows={one} note="Bottom with 5+ settled tickets goes down if someone comes up." /></section>
     <section><h3 className="lb-sub">Second division</h3><Table rows={two} tactics={league.tactics} note="Top in profit with 5+ settled tickets goes up." /></section>
     {league.events?.length > 0 && <section><h3 className="lb-sub">League news</h3><ol className="league-events">{league.events.slice(0, 12).map((e, i) => <li key={i}><small>{date(Date.parse(e.at))}</small> {e.text}</li>)}</ol></section>}
-    {recent.length > 0 && <section><h3 className="lb-sub">Second-division bets</h3>
-      <ol className="league-bets">{recent.map(t => <li key={t.id}><Link to={'/ticket/' + t.id}><b>{name(t.strategy)}</b>
-        <span>{t.selections.map(s => s.selection).join(', ')} · at {Number(t.totalOdds).toFixed(2)} · {t.stake.toFixed(2)} RON{t.tactic ? ' · ' + TACTICS[t.tactic]?.label.toLowerCase() : ''}</span></Link>
-        <span className={tone(ticketProfit(t))}>{t.status === 'pending' ? 'open' : money(ticketProfit(t))}</span></li>)}</ol></section>}
+    {recent.length > 0 && <SecondBets tickets={recent} />}
     {league.history?.length > 0 && <section><h3 className="lb-sub">Past seasons</h3><ol className="league-events">{league.history.map(h => <li key={h.season}>
       Season {h.season}: {h.promoted ? name(h.promoted) + ' went up, ' + name(h.relegated) + ' went down.' : 'no swap.'} Champion: {name(h.one[0]?.key)} ({money(h.one[0]?.profit || 0)} RON).</li>)}</ol></section>}
     <Rules league={league} />

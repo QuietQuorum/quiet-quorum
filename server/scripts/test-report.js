@@ -64,7 +64,7 @@ export function buildReport(data, now = Date.now()) {
   const rows = [];
   for (const key of Object.keys(AIS)) {
     const wallet = st.ais?.[key];
-    if (!wallet) continue;
+    if (!wallet || AIS[key].secondDivision) continue;   // joined for the league, not in the test
     const season = st.league?.testSeasons?.[key] ?? (wallet.season || 1); // the test season, also once the league has started
     const mine = st.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === season);
     const firstBet = Math.min(...mine.map(t => Date.parse(t.datePlaced)));

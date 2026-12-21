@@ -42,6 +42,19 @@ test('a test starts a clean season for everyone, then stops new bets after 30 da
   assert.equal(ctx.state.test.finished, true);
 });
 
+test('bets of AIs that joined for the league neither hold the test open nor enter its report', async () => {
+  const ctx = setup(), end = Date.parse('2026-12-19T12:00Z');
+  ctx.state.test = { id: 'month-1', days: 30, start: end - 30 * DAY, end, lastWeekly: end - DAY, finished: false };
+  const t = (strategy, status, at) => ({ strategy, season: 1, status, stake: 20, totalOdds: 1.2, potentialReturn: 24, selections: [], datePlaced: new Date(at).toISOString(), settledAt: status === 'pending' ? undefined : new Date(at + DAY).toISOString() });
+  ctx.state.tickets.push(t('ladder', 'pending', end + DAY), t('ladder', 'won', end + 1), t('elo', 'pending', end - DAY));
+  assert.ok(!summaryLines(ctx.state, ctx.walletTickets).some(l => /Ladder/.test(l)));
+  await testTick({ ...ctx, now: end + 2 * DAY });
+  assert.equal(ctx.state.test.finished, false, 'the Elo ticket is from the test');
+  ctx.state.tickets.at(-1).status = 'lost';
+  await testTick({ ...ctx, now: end + 2 * DAY });
+  assert.equal(ctx.state.test.finished, true, 'the open ladder ticket does not matter');
+});
+
 test('summary ranks accounts by profit', () => {
   const ctx = setup();
   const t = (strategy, status, stake, odds) => ({ strategy, season: 1, status, stake, totalOdds: odds, potentialReturn: stake * odds, selections: [], datePlaced: '2026-11-19T09:00Z', settledAt: '2026-11-20T09:00Z' });

@@ -332,7 +332,8 @@ export async function tick({ force = false } = {}) {
     for (const b of state.nursery?.born || []) { if (b.retired) delete AI[b.key]; else AI[b.key] ||= { run: bred(b.genome, b.key) }; }
     for (const [key, ai] of Object.entries(AI)) {
       const wallet = state.ais[key];
-      if (!betting) { wallet.note = 'Test period finished · no new bets. Final results are on the leaderboard.'; continue; }
+      // The AIs that joined straight in the second division were not in the test: they do not wait for its last tickets.
+      if (!betting && !AIS[key]?.secondDivision) { wallet.note = 'Test period finished · no new bets. Final results are on the leaderboard.'; continue; }
       if (!wallet.enabled || (!force && Date.now() - wallet.lastScan < SCAN_EVERY)) continue;
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {

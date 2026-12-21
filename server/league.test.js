@@ -72,6 +72,17 @@ test('AIs that join in the second division start there, once, and never get a ta
   assert.equal(state.league.tactics.ladder, undefined);
 });
 
+test('AIs already betting when the league starts keep their wallet then, and start again with everyone after that', () => {
+  const { state, newSeason } = world([ticket('ladder', 'won', 20, 1.25, { ladder: { no: 1, step: 1, of: 6 } }), ticket('sharpSingles', 'won', 10, 2)]);
+  leagueTick(state, { now: NOW, newSeason });
+  assert.equal(state.ais.ladder.season, 1, 'the ladder goes on');
+  assert.equal(state.ais.sharpSingles.season, 2);
+  assert.equal(table(state, 2).find(r => r.key === 'ladder').profit, 5);
+  assert.ok(!JSON.stringify(state.league.awards).includes('"ladder"'), 'no test awards: it was not in the test');
+  leagueTick(state, { now: state.league.seasonEnd + 1, newSeason });
+  assert.equal(state.ais.ladder.season, 2);
+});
+
 test('tactics reshape only a second-division AI\'s own tickets', () => {
   const { state, newSeason } = world();
   leagueTick(state, { now: NOW, newSeason });

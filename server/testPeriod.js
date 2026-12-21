@@ -27,10 +27,14 @@ export function readTestConfig() {
 const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
 const ron = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + ' RON';
 
+/** Tickets that belong to the test. AIs that joined for the league may already bet after its end: those do not count. */
+const testTickets = (state, key, walletTickets) => walletTickets(key)
+  .filter(t => !AIS[key]?.secondDivision || !(Date.parse(t.datePlaced) > (state.test?.end ?? Infinity)));
+
 /** One line per account, best profit first. */
 export function summaryLines(state, walletTickets) {
   const rows = [...Object.keys(AIS), 'manual'].map(key => {
-    const tickets = walletTickets(key);
+    const tickets = testTickets(state, key, walletTickets);
     const s = aiStats(tickets, key === 'manual' ? 0 : state.ais[key].deposit / 100);
     return { name: key === 'manual' ? MANUAL.name : AIS[key].name, s, count: tickets.length, optional: key === 'manual' || Boolean(AIS[key].secondDivision) };
   }).filter(r => !r.optional || r.count);   // no tickets: your own account, or an AI that joined only for the league
@@ -64,7 +68,7 @@ export async function testTick({ state, now, newSeason, walletTickets }) {
     return true;
   }
   if (!test.finished) {
-    const open = Object.keys(state.ais).some(key => walletTickets(key).some(t => t.status === 'pending'));
+    const open = Object.keys(state.ais).some(key => testTickets(state, key, walletTickets).some(t => t.status === 'pending'));
     // Wait for open tickets to settle (at most 3 extra days), then report once.
     if (!open || now > test.end + 3 * DAY) {
       test.finished = true;

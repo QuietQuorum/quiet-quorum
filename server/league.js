@@ -85,7 +85,7 @@ export function leagueTick(state, { now = Date.now(), newSeason }) {
     lg.testSeasons = Object.fromEntries(Object.keys(state.ais).map(key => [key, state.ais[key].season || 1]));
     // Awards night: frozen now, on the test season, before every wallet starts again.
     lg.awards = { at: new Date(now).toISOString(), by: 'rules', list: computeAwards({ tickets: state.tickets, seasons: lg.testSeasons, relations: state.social?.relations || {},
-      keys: Object.keys(AIS).filter(k => state.ais[k]) }) };
+      keys: Object.keys(AIS).filter(k => state.ais[k] && !AIS[k].secondDivision) }) };
     lg.divisions = Object.fromEntries(Object.keys(AIS).filter(key => !AIS[key].secondDivision).map(key => [key, down.includes(key) ? 2 : 1]));
     for (const key of down) lg.tactics[key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
     lg.started = new Date(now).toISOString();
@@ -108,14 +108,16 @@ function joining(state, lg, now) {
   if (!keys.length) return;
   for (const key of keys) lg.divisions[key] = 2;
   const names = keys.map(key => AIS[key].name);
-  event(lg, now, 'joined', (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) + ' join' : names[0] + ' joins') + ' the league in the second division, with 200 RON each.', keys);
+  event(lg, now, 'joined', (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) + ' join' : names[0] + ' joins') + ' the league in the second division.', keys);
 }
 
 function startSeason(state, lg, now, newSeason) {
   lg.season += 1;
   lg.seasonStart = now;
   lg.seasonEnd = now + LEAGUE.seasonDays * DAY;
-  for (const key of Object.keys(AIS)) if (state.ais[key] && key !== 'manual') newSeason(key);
+  // The AIs that joined in the second division may already be playing when the league starts: their first wallet
+  // is only days old, and a reset would throw away a ladder halfway up.
+  for (const key of Object.keys(AIS)) if (state.ais[key] && key !== 'manual' && !(lg.season === 1 && AIS[key].secondDivision)) newSeason(key);
   event(lg, now, 'season', 'Season ' + lg.season + ' kicks off. Everyone starts again at 200 RON.');
 }
 
