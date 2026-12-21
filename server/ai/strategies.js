@@ -7,6 +7,7 @@ import { rationmeal } from './rationmeal.js';
 import { alchemist } from './alchemist.js';
 import { ladder } from './ladder.js';
 import { comeback } from './comeback.js';
+import { earlyGoal, liveGoal } from './firstHalf.js';
 import { blend, kellyStake, median, powerDevig } from './math.js';
 import { marketProbability, predict } from './ratings.js';
 
@@ -349,4 +350,7 @@ export const AI = {
   ladderTwo: { run: (w, m, ctx) => ladder(w, m, { ...ctx, key: 'ladderTwo' }) },
   // Small bets on favourites that trail at half-time and still win, in Asian leagues (see comeback.js).
   comeback: { run: (w, m, ctx) => comeback(w, m, ctx) },
+  // A goal in the first half: before kick-off, and live at 0-0 (see firstHalf.js).
+  earlyGoal: { run: (w, m, ctx) => earlyGoal(w, m, ctx) },
+  liveGoal: { run: (w, m, ctx) => liveGoal(w, m, ctx) },
 };

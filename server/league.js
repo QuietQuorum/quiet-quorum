@@ -1,5 +1,5 @@
 // The league (owner, 11 Dec 2026): after the 30-day test the weakest AIs drop to a second division.
-// They keep betting with their own rules, but their tickets show only on the hidden fun page.
+// They keep betting with their own rules, but their tickets show only on the fun page and, one AI at a time, in AI tickets.
 // Seasons last four weeks; every AI starts a season with a fresh 200 RON wallet. At the end the best
 // second-division AI (in profit, enough tickets) goes up and the worst first-division AI goes down.
 // A second-division AI may change its tactics after a losing week to find its form: the tactics only

@@ -10,6 +10,7 @@ function pick(leg) {
   if (leg.market === 'handicap') return s;
   if (leg.market === 'double' || leg.market === 'half_or_full') return s;
   if (leg.market === 'ht_ft') return leg.side + ' (' + s.replace(/^[^:]*: /, '') + ')';
+  if (leg.market === 'ht_total') return /^First-half goal in/.test(s) ? 'a goal in the first half' : s;
   return s === 'Draw' ? 'a draw' : s + ' to win';
 }
 
@@ -41,6 +42,12 @@ INTRO.ladder = (n, t) => !t.ladder ? 'One step of an all-in ladder: ' + n + ' sh
   (n > 1 ? n + ' short favourites' : 'one short favourite') + ' whose price is close to fair. ' + (t.ladder.step < t.ladder.of ? 'If it wins, all of it goes on the next step; if it loses, the ladder is over.' : 'This is the last step: a win finishes the ladder and the money stays in the wallet.');
 INTRO.ladderTwo = INTRO.ladder;
 INTRO.comeback = () => 'A small bet that the favourite trails at half-time and still wins. It happens about once in 30 matches, more often to favourites than to outsiders. The feed has no half-time/full-time prices, so this price is estimated and a bookmaker may differ.';
+INTRO.earlyGoal = (n, t) => 'A bet on at least one goal before half-time' + (finite(t.selections[0].expectedGoals) ? '. The bookmaker’s goals line says about ' + t.selections[0].expectedGoals.toFixed(1) + ' goals in the whole match, and close to half of the goals come in the first half' : '') + '. It bets only when the price is close to fair.';
+INTRO.liveGoal = (n, t) => {
+  const g = t.selections[0].live;
+  return (g ? 'Placed during the match: 0-0 in minute ' + g.minute + ', with ' + g.onTarget + ' shots on target' + (finite(g.shots) ? ' (' + g.shots + ' shots' + (finite(g.corners) ? ', ' + g.corners + ' corners' : '') + ')' : '') + '. ' : '') +
+    'It needs a goal before half-time. If the goal comes within 3 minutes of the bet, the stake is refunded, because the live price reaches the AI late.';
+};
 INTRO.slipsScaled = INTRO.slips;
 INTRO.rebornScaled = INTRO.reborn;
 INTRO.rebornPlus = (n, t) => (t.tier === 'bomb'
@@ -60,7 +67,7 @@ const STAKE = {
   tester: 'The stake is fixed: 60 RON for the main ticket, 10 RON for the bomb.',
   alchemist: 'The stake is a flat 2% of the wallet.',
   ladder: 'The stake is 20 RON on the first step, then everything the last ticket paid.', ladderTwo: 'The stake is 20 RON on the first step, then everything the last ticket paid.',
-  comeback: 'The stake is fixed: 2 RON.',
+  comeback: 'The stake is fixed: 2 RON.', earlyGoal: 'The stake is fixed: 10 RON.', liveGoal: 'The stake is fixed: 5 RON.',
   rationmeal: 'The stake follows the wallet: 10% for a main ticket (at least 2 RON), 1% for a long shot (at least 1 RON), half that after a losing week.',
   rebornScaled: 'The stake follows the wallet: 10% for the main ticket, 1% for the bomb, so it grows after wins and shrinks after losses.',
 };

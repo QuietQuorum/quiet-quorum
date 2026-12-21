@@ -32,12 +32,15 @@ const STAKING = {
   ladder: { text: '20 RON on the first step, then everything the last ticket paid.', fraction: null },
   ladderTwo: { text: '20 RON on the first step, then everything the last ticket paid.', fraction: null },
   comeback: { text: 'Fixed: 2 RON per ticket.', fraction: null },
+  earlyGoal: { text: 'Fixed: 10 RON per ticket.', fraction: null },
+  liveGoal: { text: 'Fixed: 5 RON per ticket.', fraction: null },
   council: { text: 'The AIs vote on the stake; it is the weighted middle vote.', fraction: null },
   reborn: { text: 'Fixed: 60 RON for the main ticket, 10 RON for the bomb.', fraction: null },
 };
 
 /** The probability the AI used for a leg, and where it came from. */
 function legProbability(leg) {
+  if (Number.isFinite(leg.expectedGoals)) return { p: leg.probability, source: 'worked out from the goals line' + (leg.live ? ', the minute and the shots on target' : '') };
   if (Number.isFinite(leg.probability)) return { p: leg.probability, source: 'blend of model and market' };
   if (Number.isFinite(leg.referenceProbability)) return { p: leg.referenceProbability, source: 'sharp-book fair price' };
   if (Number.isFinite(leg.marketProbability)) return { p: leg.marketProbability, source: 'market fair price' };
@@ -103,13 +106,13 @@ export default function TicketDetail() {
           <th scope="col" title="Last price before kickoff">Closing</th><th scope="col" title="Price ÷ closing price − 1">CLV</th><th scope="col">Final</th></tr></thead>
         <tbody>{legs.map((l, i) => <tr key={i}>
           <th scope="row"><Link to={'/match/' + l.matchId}>{l.matchTitle}</Link><small>{l.competition}{l.matchDate ? ' · ' + when(l.matchDate) : ''}</small></th>
-          <td>{l.selection}<small>{l.bookmaker}{l.builderId ? ' · Bet Builder' : ''}</small></td>
+          <td>{l.selection}<small>{l.bookmaker}{l.builderId ? ' · Bet Builder' : ''}{l.live ? ' · live, minute ' + l.live.minute : ''}</small></td>
           <td>{l.builderId ? (legs.findIndex(x => x.builderId === l.builderId) === i ? Number(l.builderPrice).toFixed(2) : '+') : Number(l.price).toFixed(2)}</td>
           <td>{l.builderId ? '-' : pct(1 / l.price)}</td>
           <td>{pct(l.marketProbability ?? l.referenceProbability)}</td><td>{pct(l.modelProbability)}</td>
           <td title={l.source}>{l.builderId ? '-' : pct(l.p)}</td><td className={l.builderId ? '' : cls(l.p * l.price - 1)}>{l.builderId ? '-' : signed(l.p * l.price - 1)}</td>
           <td>{l.closingPrice ? Number(l.closingPrice).toFixed(2) : '-'}</td><td className={cls(l.clv)}>{signed(l.clv)}</td>
-          <td className={l.outcome === 'won' ? 'pl-up' : l.outcome === 'lost' ? 'pl-down' : ''}>{l.result ? String(l.result).replace('–', '-') + (l.outcome ? ', ' + l.outcome : '') : l.settled || '-'}</td>
+          <td className={l.outcome === 'won' ? 'pl-up' : l.outcome === 'lost' ? 'pl-down' : ''}>{l.result ? String(l.result).replace('–', '-') + (l.outcome ? ', ' + l.outcome : l.live && l.firstGoal ? ', refunded: goal in minute ' + l.firstGoal : '') : l.settled || '-'}</td>
         </tr>)}</tbody>
       </table></div>
     </Reveal>

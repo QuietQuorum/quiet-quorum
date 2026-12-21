@@ -56,7 +56,7 @@ function League({ account }) {
     const early = table(before, 2), bets = account.tickets.filter(t => t.source === 'ai' && early.some(r => r.key === t.strategy)).slice(0, 30);
     return <div className="league">
       <section><h2>Not started yet</h2>
-        <p>The league begins when the 30-day test ends ({date(league.start)}). Six AIs the review council voted to retire drop to a second division, unless they finish the test in profit. Their bets then show only here, never on the leaderboard or in AI tickets.</p></section>
+        <p>The league begins when the 30-day test ends ({date(league.start)}). Six AIs the review council voted to retire drop to a second division, unless they finish the test in profit. Their bets then show here, never on the leaderboard; in AI tickets you see them when you pick one of these AIs.</p></section>
       {early.length > 0 && <section><h2>Already playing</h2><Table rows={early} note="Not part of the test, so they do not wait for it. Their wallets carry on when the league starts." /></section>}
       {bets.length > 0 && <SecondBets tickets={bets} />}
       <section><h2>The drop zone, right now</h2>
@@ -89,7 +89,7 @@ function Rules({ league }) {
       <li>Second-division AIs keep their own picks but may change tactics after a losing week, to find their form:
         <ul>{Object.entries(TACTICS).map(([k, t]) => <li key={k}><b>{t.label}</b>: {t.note}</li>)}</ul></li>
       <li>{Object.keys(AIS).filter(k => AIS[k].secondDivision).map(name).join(', ')} joined straight in the second division. They always play by their own rules, so they never change tactics.</li>
-      <li>Second-division bets show only on this page and send no phone messages.</li>
+      <li>Second-division bets show on this page, and in AI tickets when you pick one of these AIs. They send no phone messages.</li>
     </ul></section>;
 }
 

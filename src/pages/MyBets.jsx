@@ -17,10 +17,12 @@ const MyBets = ({ autoOnly = false }) => {
   const { placedBets: history, currency,account } = useBetContext();
   const manualBets = history.filter(b => b.source === 'manual' && !b.autoRun);
   const down = secondDivision(account);
-  const placedBets = autoOnly ? history.filter(b => b.autoRun && !down.has(b.strategy)) : manualBets;
   const [status,setStatus] = useState('all');
   const [params,setParams]=useSearchParams();
   const strategy=params.get('strategy') || 'all';
+  // The second division's tickets show only when one of its AIs is chosen: "All strategies" and its totals stay the first division's.
+  const placedBets = autoOnly ? history.filter(b => b.autoRun && (down.has(b.strategy) ? b.strategy === strategy : true)) : manualBets;
+  const second = Object.keys(AIS).filter(key => down.has(key));
   const trialOnly=params.get('season') !== 'all';
   const currentSeason = b => (b.season || 1) === (account.ais?.[b.source === 'manual' ? 'manual' : b.strategy]?.season || 1);
   const comparisonBets = placedBets.filter(b =>
@@ -54,14 +56,15 @@ const MyBets = ({ autoOnly = false }) => {
 
         {autoOnly && <div className="ticket-filters">
           <label>Strategy<select value={strategy} onChange={e=>setParams(previous=>{previous.set('strategy',e.target.value);return previous;})}>
-          <option value="all">All strategies</option>{Object.entries(strategies).filter(([key])=>!down.has(key)).map(([key,label])=><option value={key} key={key}>{label}</option>)}</select></label>
+          <option value="all">All strategies</option>{Object.entries(strategies).filter(([key])=>!down.has(key)).map(([key,label])=><option value={key} key={key}>{label}</option>)}
+          {second.length > 0 && <optgroup label="Second division">{second.map(key=><option value={key} key={key}>{AIS[key].name}</option>)}</optgroup>}</select></label>
           <label><input type="checkbox" checked={trialOnly} onChange={e=>setParams(previous=>{previous.set('season',e.target.checked?'current':'all');return previous;})}/> Current season only</label>
           <span>{visible.length} tickets</span>
         </div>}
         {autoOnly && <section className="mb-8 overflow-x-auto">
           <h2 className="text-xl mb-3">AIs vs. you</h2>
           <table className="w-full text-left text-sm"><thead><tr>{['Account','Settled','Pending','Win rate','Net profit','ROI'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead>
-          <tbody>{[[strategy==='all' ? 'All AIs' : strategies[strategy] || 'AI',comparisonBets],['Manual',manualBets]].map(([label,tickets])=>{
+          <tbody>{[[strategy==='all' ? 'All AIs' : AIS[strategy]?.name || 'AI',comparisonBets],['Manual',manualBets]].map(([label,tickets])=>{
             const stats=calculateStats(tickets);
             return <tr key={label} className="border-t border-white/10">{[label,stats.count,tickets.filter(b=>b.status==='pending').length,
               stats.count ? stats.winRate.toFixed(1)+'%' : '—',stats.netProfit.toFixed(2)+' '+currency,stats.count ? stats.roi.toFixed(1)+'%' : '—'].map((cell,i)=><td className="p-2" key={i}>{cell}</td>)}</tr>;
@@ -76,8 +79,8 @@ const MyBets = ({ autoOnly = false }) => {
         {visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 bg-white/5 border border-white/5 rounded-3xl">
             <Archive className="w-16 h-16 text-gray-600 mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">{placedBets.length ? 'No tickets with this status' : 'No bets placed yet'}</h3>
-            <p className="text-gray-400">{autoOnly ? <Link to='/' className='underline'>See every AI’s wallet on the leaderboard</Link> : 'Go to Markets to make your first selection.'}</p>
+            <h3 className="text-xl font-bold text-white mb-2">{(autoOnly && strategy !== 'all' ? placedBets.some(b => b.strategy === strategy) : placedBets.length) ? 'No tickets with this status' : 'No bets placed yet'}</h3>
+            <p className="text-gray-400">{autoOnly && down.has(strategy) ? <Link to='/fun?tab=league' className='underline'>See the second division’s table</Link> : autoOnly ? <Link to='/' className='underline'>See every AI’s wallet on the leaderboard</Link> : 'Go to Markets to make your first selection.'}</p>
           </div>
         ) : (
           <motion.div 

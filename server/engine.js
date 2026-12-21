@@ -36,6 +36,7 @@ import { availableFunds } from '../src/services/practice.js';
 import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
 import { LADDERS, ladderAt } from './ai/ladder.js';
+import { firstHalfPrices } from './firstHalfPrices.js';
 import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
 // Tickets of the two hidden councils and of the syndicates (fun page): never on the normal dashboard or in the normal notifications.
@@ -216,6 +217,7 @@ export async function settle(now) {
     if (!HALF_TIME_MARKETS.has(leg.market) || leg.halfTime || !results[leg.matchId] || results[leg.matchId].void) continue;
     const half = await getHalfTime(leg.matchId);
     if (half !== undefined) leg.halfTime = half ? half[0] + '–' + half[1] : 'unknown';
+    if (leg.live && Number.isFinite(results[leg.matchId].firstGoal)) leg.firstGoal = results[leg.matchId].firstGoal;
   }
   const changed = [];
   for (const ticket of state.tickets) {
@@ -330,6 +332,12 @@ export async function tick({ force = false } = {}) {
     const later = betting ? await getLaterFixtures() : [];
     // Newborn AIs bet with the generic strategy their traits describe; retired ones stop.
     for (const b of state.nursery?.born || []) { if (b.retired) delete AI[b.key]; else AI[b.key] ||= { run: bred(b.genome, b.key) }; }
+    // Real first-half prices, only when one of the two AIs that use them is about to look.
+    let firstHalf;
+    if (['earlyGoal', 'liveGoal'].some(key => state.ais[key].enabled && (force || Date.now() - state.ais[key].lastScan >= SCAN_EVERY))) {
+      try { firstHalf = await firstHalfPrices(state, matches, { now: Date.now(), taken: key => new Set(walletTickets(key).flatMap(t => t.selections.map(s => s.matchId))) }); }
+      catch (error) { log.error('First-half prices failed: ' + error.stack); }
+    }
     for (const [key, ai] of Object.entries(AI)) {
       const wallet = state.ais[key];
       // The AIs that joined straight in the second division were not in the test: they do not wait for its last tickets.
@@ -338,7 +346,7 @@ export async function tick({ force = false } = {}) {
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
         const own = { deposit: wallet.deposit, tickets: walletTickets(key) };
-        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, tips: key === 'tester' ? readTips() : undefined, ...(key === 'alchemist' ? { strategies: playing(state) } : {}),
+        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, firstHalf, tips: key === 'tester' ? readTips() : undefined, ...(key === 'alchemist' ? { strategies: playing(state) } : {}),
           ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)), sitting: dailyState(state).meetings[0] || null } : {}) }), availableFunds(own) / 100)
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
@@ -440,6 +448,8 @@ function noBetNote(key, matches) {
       : 'waiting for ' + (rule.legs > 1 ? rule.legs + ' favourites' : 'a favourite') + ' at ' + rule.lo.toFixed(2) + ' to ' + rule.hi.toFixed(2) + ' in the next 36 hours.');
   }
   if (key === 'comeback') return 'Waiting for a favourite with odds in Saudi Arabia or Australia (Japan and China when they play).';
+  if (key === 'earlyGoal') return 'Waiting for a match with many goals expected and a fair first-half price, in the two hours before kick-off.';
+  if (key === 'liveGoal') return 'Waiting for a 0-0 in minutes 15 to 30 with at least 2 shots on target and a live price.';
   if (key === 'alchemist' && !playing(state).length) return 'No strategy has passed its exam yet, so it does not bet.';
   if (!priced.length) return 'No priced fixtures in the next 72 hours.';
   if (['price', 'skeptic', 'unhinged'].includes(key) && !priced.some(m => m.bookmakers.length > 1)) return 'Waiting for a second bookmaker. Add an Odds API key to switch it on.';

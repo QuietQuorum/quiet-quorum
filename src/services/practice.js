@@ -12,7 +12,7 @@ export function grade(ticket, results) {
     if (!r) return 'pending';
     if (r.void) return 'void';
     if (EXTRA_MARKETS.has(leg.market)) {
-      return settleExtra(leg, { home: r.homeScore, away: r.awayScore, htHome: r.htHome, htAway: r.htAway }) || 'pending';
+      return settleExtra(leg, { home: r.homeScore, away: r.awayScore, htHome: r.htHome, htAway: r.htAway, firstGoal: r.firstGoal }) || 'pending';
     }
     if (leg.market === 'handicap') {
       const difference = leg.side === 'home' ? r.homeScore - r.awayScore : r.awayScore - r.homeScore;

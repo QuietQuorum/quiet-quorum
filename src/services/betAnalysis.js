@@ -13,7 +13,7 @@ export function legOutcome(leg) {
   const [home, away] = leg.teams || String(leg.matchTitle).split(' vs ');
   if (EXTRA_MARKETS.has(leg.market)) {
     const ht = leg.halfTime === 'unknown' ? [null, null] : readScore(leg.halfTime) || [undefined, undefined];
-    const r = settleExtra(leg, { home: h, away: a, htHome: ht[0], htAway: ht[1] });
+    const r = settleExtra(leg, { home: h, away: a, htHome: ht[0], htAway: ht[1], firstGoal: leg.firstGoal });
     return r === 'won' || r === 'lost' ? r : null;
   }
   if (leg.market === 'total') return (leg.side === 'over' ? h + a > leg.line : h + a < leg.line) ? 'won' : 'lost';

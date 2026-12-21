@@ -1,4 +1,5 @@
-// Which AIs play in the second division (league.js). Their wallets and tickets show only on the fun page.
+// Which AIs play in the second division (league.js). Their wallets show only on the fun page;
+// their tickets there and in AI tickets, when one of these AIs is chosen.
 import { AIS } from './aiCatalog.js';
 
 export function secondDivision(account) {

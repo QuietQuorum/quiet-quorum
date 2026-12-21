@@ -96,7 +96,7 @@ async function notifyEach({ placed, settled }) {
         body: legs(t) + '\nFinal: ' + t.selections.map(s => s.result || '?').join(', ') });
     } else if (t.status === 'void') {
       await send({ to: '/ticket/' + t.id, title: name(t) + ' bet refunded', tags: 'leftwards_arrow_with_hook', priority: 2,
-        body: t.stake.toFixed(2) + ' RON back (match postponed or cancelled)\n' + legs(t) });
+        body: t.stake.toFixed(2) + ' RON back (' + (t.selections.some(s => s.live && s.firstGoal) ? 'the goal came too soon after the live bet' : 'match postponed or cancelled') + ')\n' + legs(t) });
     }
   }
   if (placed.length > 10 || settled.length > 15) {

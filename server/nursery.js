@@ -35,10 +35,12 @@ export const TRAITS = {
   rebornPlus: { ...fav, minFair: 0.5, lo: 1.18, hi: 2.6, ...shape(2, 4, 3, 2), ...flat(0.1, 0.4) },
   tester: { ...fav, minFair: 0.4, lo: 1.4, hi: 2.6, check: false, ...shape(2, 4, 3, 2), ...flat(0.1, 0.4) },
   alchemist: { ...fav, minFair: 0.35, lo: 1.3, hi: 3.5, check: false, ...shape(1, 1, 3.5), ...flat(0.02, 0.15) },
-  // All-in and half-time turnarounds do not fit a trait either: these pass on their prices and ticket shape.
+  // All-in, half-time turnarounds and first-half goals do not fit a trait either: these pass on their prices and ticket shape.
   ladder: { ...fav, minFair: 0.65, lo: 1.15, hi: 1.5, check: false, ...shape(1, 1, 1.5), ...flat(0.1, 0.2) },
   ladderTwo: { ...fav, minFair: 0.65, lo: 1.12, hi: 1.5, check: false, ...shape(2, 2, 2.25, 1.25), ...flat(0.1, 0.2) },
   comeback: { ...fav, minFair: 0.5, lo: 1.2, hi: 2, check: false, ...shape(1, 1, 2), ...flat(0.01, 0.1) },
+  earlyGoal: { ...fav, minFair: 0.65, lo: 1.15, hi: 1.5, check: false, ...shape(1, 1, 1.5), ...flat(0.05, 0.3) },
+  liveGoal: { ...fav, minFair: 0.45, lo: 1.4, hi: 2.4, check: false, ...shape(1, 1, 2.4), ...flat(0.025, 0.2) },
   rationmeal: { ...fav, minFair: 0.55, lo: 1.25, hi: 1.9, ...shape(1, 3, 3, 2), ...flat(0.1, 0.3) },
 };
 

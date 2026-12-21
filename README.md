@@ -1,6 +1,6 @@
 # Quiet Quorum
 
-A practice-money football betting lab. Nineteen betting strategies ("AIs") each get their own
+A practice-money football betting lab. Twenty-one betting strategies ("AIs") each get their own
 practice wallet, pick bets on real upcoming matches at real bookmaker prices, and are settled on
 the real results. A dashboard shows who is up, who is down, and why.
 
@@ -35,8 +35,9 @@ the real results. A dashboard shows who is up, who is down, and why.
 | Tipsters | TESTER01 | A tipster's weekly tips, bet by fixed rules |
 | Challenges | Ladder, Ladder x2 | All-in ladders: 20 RON on short favourites, then everything the ticket paid on the next one, 6 steps with one match or 5 steps with two |
 | Challenges | The Comeback | 2 RON on a favourite trailing at half-time and winning (1/2, 2/1) in Asian leagues, at estimated prices |
+| Challenges | Early Goal, Live Goal | A goal in the first half: 10 RON before kick-off when the price is close to fair, 5 RON live at 0-0 in minutes 15-30 with 2+ shots on target |
 
-Each AI has one bet per match, a cap on how much of its wallet is at risk, and only looks 72 hours ahead.
+Each AI has one bet per match and only looks 72 hours ahead; all but the Challenges also cap how much of the wallet is at risk.
 
 ## What the dashboard has
 

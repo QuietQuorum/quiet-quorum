@@ -52,17 +52,28 @@ function readBookmakers(game, home, away) {
 
 const leagueOf = event => event.uid?.match(/l:(\d+)/)?.[1] || 'unknown';
 
+/** Minute, score and shots of a match in its first half (Live Goal reads them); undefined otherwise. */
+function firstHalfNow(event, home, away) {
+  if (event.status?.type?.name !== 'STATUS_FIRST_HALF') return undefined;
+  const both = name => [home, away].reduce((sum, c) => sum + Number(c.statistics?.find(s => s.name === name)?.displayValue ?? NaN), 0);
+  const stat = name => { const n = both(name); return Number.isFinite(n) ? n : undefined; };
+  return { minute: parseInt(event.status.displayClock, 10), home: Number(home.score), away: Number(away.score),
+    onTarget: stat('shotsOnTarget'), shots: stat('totalShots'), corners: stat('wonCorners') };
+}
+
 function parseEvent(event, leagueId) {
   const game = event.competitions?.[0];
   const home = game?.competitors?.find(c => c.homeAway === 'home');
   const away = game?.competitors?.find(c => c.homeAway === 'away');
   if (!home?.team || !away?.team || !Number.isFinite(Date.parse(event.date))) return null;
+  const live = firstHalfNow(event, home, away);
   return { id: event.id, league: leagueOf(event), leagueId, sport_title: game.altGameNote || 'Football',
     commence_time: event.date, home_team: home.team.name, away_team: away.team.name,
     homeId: home.team.id, awayId: away.team.id,
     statusLabel: event.status?.type?.shortDetail, statusName: event.status?.type?.name,
     // An abandoned game that will be finished later: still "scheduled", but its clock already ran. Bookmakers do not offer it.
     ...(event.status?.type?.name === 'STATUS_SCHEDULED' && event.status?.clock > 0 && { resumed: true }),
+    ...(live && { live }),
     bookmakers: readBookmakers(game, home.team.name, away.team.name) };
 }
 
@@ -271,6 +282,35 @@ export async function getHalfTime(id) {
   } catch { return undefined; }
 }
 
+/* ------------------------------------------------- first-half prices --- */
+
+/**
+ * The prices of a goal / no goal before half-time in ESPN's list of special bets, or null. ESPN names every price "over":
+ * the list holds the overs of all lines first, then the unders in the same order.
+ */
+export function readFirstHalf(items) {
+  const rows = (items || []).filter(x => x.type?.name === '1st Half Total').map(x => ({ line: x.current?.target?.value, price: x.current?.over?.decimal }));
+  if (!rows.length || rows.length % 2) return null;
+  const at = list => list.find(r => r.line === 0.5)?.price, over = at(rows.slice(0, rows.length / 2)), under = at(rows.slice(rows.length / 2));
+  const margin = 1 / over + 1 / under;
+  return over > 1 && under > 1 && margin > 1 && margin < 1.25 ? { over, under } : null;
+}
+
+const CORE = 'https://sports.core.api.espn.com/v2/sports/soccer/leagues/all/events/';
+/** DraftKings' first-half price for one match, with its full-match goals line; `live`: the price during the match. Null when there is none. */
+export async function getFirstHalfPrice(id, { live = false } = {}) {
+  const event = encodeURIComponent(id);
+  const books = ((await getJson(CORE + event + '/competitions/' + event + '/odds')).items || []).filter(b => b.propBets?.$ref);
+  const isLive = b => /live/i.test(b.provider?.name || ''), main = books.find(b => !isLive(b)), book = live ? books.find(isLive) : main;
+  if (!main || !book) return null;
+  const list = new URL(book.propBets.$ref);
+  if (list.hostname !== new URL(CORE).hostname) return null;
+  list.protocol = 'https:';
+  list.searchParams.set('limit', '300');
+  const price = readFirstHalf((await getJson(list.href)).items);
+  return price && { ...price, goalsLine: { line: Number(main.overUnder), over: american(main.overOdds), under: american(main.underOdds) } };
+}
+
 /**
  * For copying a betslip: the normal feed plus fixtures up to ten days ahead
  * (tickets often hold later games, e.g. next week's Champions League).
@@ -309,6 +349,13 @@ export const feedStatus = () => ({ updatedAt: cache.at || null, error: cache.err
 
 /* ------------------------------------------------------------ results --- */
 
+/** Minute of the first goal, null for a match without goals, undefined when ESPN does not list the goals. */
+function firstGoal(game) {
+  const goals = (game.details || []).filter(d => d.scoringPlay && !d.shootout).map(d => parseInt(d.clock?.displayValue, 10)).filter(Number.isFinite);
+  if (goals.length) return Math.min(...goals);
+  return game.competitors.every(c => Number(c.score) === 0) ? null : undefined;
+}
+
 function parseResult(event) {
   const type = event.status?.type;
   if (['STATUS_CANCELED', 'STATUS_CANCELLED', 'STATUS_ABANDONED', 'STATUS_POSTPONED'].includes(type?.name)) {
@@ -328,7 +375,7 @@ function parseResult(event) {
   const homeScore = score(home), awayScore = score(away);
   if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) return null;
   return { homeTeam: home.team.name, awayTeam: away.team.name, homeId: home.team.id, awayId: away.team.id,
-    homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date),
+    homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date), firstGoal: firstGoal(game),
     winningSelection: homeScore > awayScore ? home.team.name : homeScore < awayScore ? away.team.name : 'Draw' };
 }
 

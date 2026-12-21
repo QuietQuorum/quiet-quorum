@@ -65,7 +65,7 @@ test('The Comeback backs only the favourite, only in its leagues, for 2 RON at a
 });
 
 test('the new AIs count as second division before the league starts, and follow it afterwards', () => {
-  assert.deepEqual([...secondDivision({})].sort(), ['comeback', 'ladder', 'ladderTwo']);
+  assert.deepEqual([...secondDivision({})].sort(), ['comeback', 'earlyGoal', 'ladder', 'ladderTwo', 'liveGoal']);
   assert.ok(!secondDivision({ league: { started: 'x', divisions: { ladder: 1, elo: 2 } } }).has('ladder'));
   assert.ok(secondDivision({ league: { started: 'x', divisions: { ladder: 1, elo: 2 } } }).has('elo'));
 });

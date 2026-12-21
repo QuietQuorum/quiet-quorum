@@ -139,6 +139,24 @@ Object.assign(AIS, {
     method: 'Half-time/full-time turnarounds in Asia, 2 RON each',
     description: 'Bets 2 RON that a favourite trails at half-time and still wins: 2/1 when the favourite plays at home, 1/2 when it plays away. Only in the Saudi Pro League, the A-League, Japan’s J1 League and the Chinese Super League, only when the match has odds, and only on favourites with a 50% to 80% chance to win. About 1 such bet in 30 wins, so long losing runs are normal. The feed has no half-time/full-time prices: the price (about 24) is estimated from how often this really happened in 56,000 matches, with a bookmaker-like margin, and is marked “estimated”. At these prices it should lose about 17% of what it stakes over time; it is here for fun. Never changes its rules. Started on 21 Dec 2026.',
   },
+  earlyGoal: {
+    name: 'Early Goal',
+    short: 'EAR',
+    secondDivision: true,
+    noSim: true,      // the archive has no first-half prices
+    noCouncil: true,
+    method: 'A goal in the first half, before kick-off, 10 RON each',
+    description: 'Bets 10 RON on at least one goal before half-time, one match per ticket, in the two hours before kick-off. It takes only matches where the bookmaker expects at least 2.8 goals and where chance times price is at least 0.985, so close to fair. There is no limit on the number of bets: about four or five a day fit, more on Saturdays. The prices are real (DraftKings). On 3,071 past matches, backing every one lost 4.0%; the 216 that fit this rule won 86% of the time and made 4.0%, give or take 5.6. That may be luck: ten seasons of results point to about -2%. Shots, corners and first-half goals from past games were tested too and add nothing to the bookmaker’s own goals line. Never changes its rules. Started on 21 Dec 2026.',
+  },
+  liveGoal: {
+    name: 'Live Goal',
+    short: 'LIV',
+    secondDivision: true,
+    noSim: true,      // there are no old live prices
+    noCouncil: true,
+    method: 'A goal in the first half, live at 0-0, 5 RON each',
+    description: 'Watches matches while they are played. When it is still 0-0 between minutes 15 and 30 and the teams already have at least 2 shots on target, it bets 5 RON on a goal before half-time, at DraftKings’ live price. There is no limit on the number of bets. In 1,694 matches, a 0-0 with 2 or more shots on target at minute 20 had a goal before half-time in 58% of cases, against 53% with fewer, a gap small enough to be luck. The bookmaker keeps about 9% on live prices, so it should lose 5% to 9% over time; there are no old live prices to test it on. The score and the price reach it a few minutes late, so a bet is refunded when the goal comes within 3 minutes of it. Never changes its rules. Started on 21 Dec 2026.',
+  },
 });
 
 /** Families of AIs, for the home page. Every AI belongs to exactly one. */
@@ -148,7 +166,7 @@ export const AI_GROUPS = [
   { key: 'favourites', name: 'Favourites', hint: 'Back the market’s strong favourites', ais: ['favSingles', 'favorites'] },
   { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo', 'alchemist'] },
   { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester', 'rationmeal'] },
-  { key: 'challenges', name: 'Challenges', hint: 'All-in ladders and half-time turnarounds', ais: ['ladder', 'ladderTwo', 'comeback'] },
+  { key: 'challenges', name: 'Challenges', hint: 'All-in ladders, half-time turnarounds and first-half goals', ais: ['ladder', 'ladderTwo', 'comeback', 'earlyGoal', 'liveGoal'] },
 ];
 
 /** AIs the simulator can replay on past seasons. */

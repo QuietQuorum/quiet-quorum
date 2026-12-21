@@ -13,6 +13,7 @@ const LOOKS = {
   slips: { tint: SIXTY, head: 'round' }, slipsScaled: { tint: SIXTY, head: 'round' }, reborn: { tint: SIXTY, head: 'oval' }, rebornScaled: { tint: SIXTY, head: 'oval' }, rebornPlus: { tint: SIXTY, head: 'oval' },
   alchemist: { tint: [205, 150, 235], head: 'tall' },
   ladder: { tint: DARES, head: 'oval' }, ladderTwo: { tint: DARES, head: 'oval' }, comeback: { tint: DARES, head: 'round' },
+  earlyGoal: { tint: DARES, head: 'square' }, liveGoal: { tint: DARES, head: 'diamond' },
   tester: { tint: [240, 150, 120], head: 'round' }, rationmeal: { tint: [150, 215, 170], head: 'square' },
 };
 const HEADS = ['round', 'oval', 'square', 'diamond'];
@@ -53,6 +54,9 @@ export function person(ctx, key, t, st) {
   if (badge) { ctx.fillStyle = rim(0.85); ctx.beginPath(); ctx.arc(-34, 92, 11, 0, 7); ctx.fill(); ctx.fillStyle = '#111'; ctx.font = `700 14px ${SANS}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(badge, -34, 93); }
   // The ladders: a small ladder on the chest.
   if (key === 'ladder' || key === 'ladderTwo') { ctx.strokeStyle = rim(0.7); ctx.lineWidth = 2; ctx.beginPath(); for (const x of [22, 38]) { ctx.moveTo(x, 72); ctx.lineTo(x, 116); } for (const y of [80, 90, 100, 110]) { ctx.moveTo(22, y); ctx.lineTo(38, y); } ctx.stroke(); }
+  // Early Goal: a stopwatch on the chest. Live Goal: a LIVE tag with a blinking light.
+  if (key === 'earlyGoal') { ctx.strokeStyle = rim(0.8); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(30, 96, 13, 0, 7); ctx.moveTo(30, 83); ctx.lineTo(30, 77); ctx.moveTo(30, 96); ctx.lineTo(30 + Math.sin(t) * 9, 96 - Math.cos(t) * 9); ctx.stroke(); }
+  if (key === 'liveGoal') { ctx.fillStyle = rim(0.85); rr(8, 86, 46, 17, 4); ctx.fill(); ctx.fillStyle = `rgba(200,30,40,${0.45 + 0.55 * Math.abs(Math.sin(t * 2.5))})`; ctx.beginPath(); ctx.arc(16, 94.5, 3.5, 0, 7); ctx.fill(); ctx.fillStyle = '#111'; ctx.font = `700 11px ${SANS}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('LIVE', 23, 95); }
   // Neck.
   ctx.fillStyle = '#1a1a1e'; rr(-11, 22, 22, 24, 6); ctx.fill();
   // Head (bobbing, nodding, shaking).

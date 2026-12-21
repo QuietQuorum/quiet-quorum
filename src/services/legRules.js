@@ -5,6 +5,12 @@
 export const HALF_TIME_MARKETS = new Set(['ht_total', 'ht_h2h', 'half_or_full', 'ht_ft']);
 export const EXTRA_MARKETS = new Set(['btts', 'double', 'team_total', ...HALF_TIME_MARKETS]);
 
+/**
+ * A bet placed during the first half counts only when the goal comes more than this many minutes after it. The score and the
+ * price reach the engine late, so an earlier goal could already be in: the bet is refunded, as if it had been refused.
+ */
+export const LIVE_DELAY = 3;
+
 /** "2–1" (any dash) to [2, 1], or null. */
 export function readScore(text) {
   const m = String(text || '').match(/(\d+)\D+(\d+)/);
@@ -17,6 +23,7 @@ const sideOf = (h, a) => h > a ? 'home' : h < a ? 'away' : 'draw';
  * Outcome of one extra-market leg: 'won', 'lost', 'void', or null while the
  * scores it needs are not known yet. s = { home, away, htHome?, htAway? };
  * htHome === null means the half-time score will never be available (refund).
+ * s.firstGoal is the minute of the first goal; only bets placed during the match (leg.live) need it.
  */
 export function settleExtra(leg, s) {
   const { home: h, away: a } = s;
@@ -47,6 +54,7 @@ export function settleExtra(leg, s) {
     }
     case 'ht_total':
       if (!ht) return s.htHome === null ? 'void' : null;
+      if (leg.live && s.htHome + s.htAway > 0 && !(s.firstGoal > leg.live.minute + LIVE_DELAY)) return 'void';
       return (leg.side === 'over' ? s.htHome + s.htAway > leg.line : s.htHome + s.htAway < leg.line) ? 'won' : 'lost';
     case 'ht_h2h':
       if (!ht) return s.htHome === null ? 'void' : null;
