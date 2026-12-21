@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Fingerprint, Lock } from 'lucide-react';
-import { STATIC, councilBox, currentCouncilKey, listCouncilFilms, loadCouncil, loadPublicCouncil, openCouncilFilm, openCouncilWithKey } from '../services/api';
+import { STATIC, councilBox, currentCouncilKey, listCouncilFilms, loadCouncil, openCouncilFilm, openCouncilFromDashboard, openCouncilWithKey } from '../services/api';
 import { COUNCIL_STORES, enrollPasskey, forgetPasskey, hasPasskey, passkeySkipped, passkeySupported, recallKey, rememberKey, skipPasskey, unlockWithPasskey } from '../services/vault';
 import { AIS } from '../services/aiCatalog';
 import DailyCouncil from '../components/DailyCouncil';
@@ -108,9 +108,9 @@ export default function Council() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // Online the council is public (no password); the code form shows only until the engine has published council.json.
+  // Online the dashboard's unlock opens the council too; the code form shows only when the data has no council key yet.
   React.useEffect(() => {
-    (STATIC ? loadPublicCouncil() : loadCouncil()).then(d => d && setData(d), e => setError(e.message)).finally(() => setLoading(false));
+    (STATIC ? openCouncilFromDashboard() : loadCouncil()).then(d => d && setData(d), e => setError(e.message)).finally(() => setLoading(false));
   }, []);
 
   const [params] = useSearchParams();   // a tapped notification says which tab it is about

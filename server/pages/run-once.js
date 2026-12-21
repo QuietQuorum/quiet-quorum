@@ -5,7 +5,9 @@
 // <file>                encrypted dashboard data for GitHub Pages
 import fs from 'node:fs';
 import path from 'node:path';
+import { councilKeys } from './councilKeys.js';
 import { callFilmMaker } from './filmCall.js';
+import { publicCouncil } from './publicCouncil.js';
 import { decrypt, deriveKey, encrypt, newSalt } from './vault.js';
 
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -52,34 +54,25 @@ fs.writeFileSync(stateFile, JSON.stringify(encrypt(key, salt, state)));
 
 let matches = [];
 try { matches = await getMatches({ maxAge: 15 * 60000 }); } catch { /* the page shows the feed error */ }
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, JSON.stringify(encrypt(key, salt, { generatedAt: Date.now(), state: engine.publicState(), matches, insights: engine.matchInsights(matches), inbox: inboxTopic(key) })));
-
-// The AI council is public (the owner's choice): council.json, plain, opens without any password.
-// Only the chair's last error is cut to its status code, since a provider's error text can name the account.
-// The numbers from the owner's own tickets are left out of both council files (see publicCouncil.js).
-const { publicCouncil } = await import('./publicCouncil.js');
-const council = publicCouncil({ generatedAt: Date.now(), ...engine.councilData() });
-const shortError = e => e ? String(e).match(/^\d{3}\b/)?.[0] || 'no answer' : null;
-const shown = { ...council, daily: { ...council.daily, ai: { ...council.daily.ai, lastError: shortError(council.daily.ai.lastError) } } };
-
-// The weekly films stay encrypted with the council key (COUNCIL_CODE secret, at least 12 characters): the film maker
-// reads council.enc.json with it. council.json carries the key so the page can play the films. No secret, no films.
+// The council key (COUNCIL_CODE secret, at least 12 characters) rides inside the encrypted dashboard data, so the
+// dashboard's unlock opens the council too, and nothing opens it while the dashboard is locked.
 const councilCode = process.env.COUNCIL_CODE || '';
-let filmKey = null;
-if (councilCode.length >= 12) {
-  const councilSaltFile = path.join(vaultDir, 'council-salt.txt');
-  if (!fs.existsSync(councilSaltFile)) fs.writeFileSync(councilSaltFile, newSalt());
-  const councilSalt = fs.readFileSync(councilSaltFile, 'utf8').trim(), councilKey = deriveKey(councilCode, councilSalt), councilFile = path.join(vaultDir, 'council.enc.json');
+const sealed = councilKeys(vaultDir, councilCode), base64 = key => key.toString('base64');
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+fs.writeFileSync(outFile, JSON.stringify(encrypt(key, salt, { generatedAt: Date.now(), state: engine.publicState(), matches, insights: engine.matchInsights(matches), inbox: inboxTopic(key),
+  ...(sealed && { councilKey: base64(sealed.key), oldCouncilKeys: Object.fromEntries(Object.entries(sealed.old).map(([s, k]) => [s, base64(k)])) }) })));
+
+// The AI council, encrypted with its own key (the film maker reads it with COUNCIL_CODE). Without the secret nothing
+// is published; the meetings still happen inside the encrypted state.
+if (sealed) {
+  const councilFile = path.join(vaultDir, 'council.enc.json');
   // A film due since the last pass (its data is already published): start the film maker now.
   let published = null;
-  try { published = decrypt(councilKey, JSON.parse(fs.readFileSync(councilFile, 'utf8'))); } catch { /* nothing published yet */ }
+  try { const box = JSON.parse(fs.readFileSync(councilFile, 'utf8')); published = decrypt(box.salt === sealed.salt ? sealed.key : sealed.old[box.salt], box); } catch { /* nothing published yet */ }
   const film = await callFilmMaker(published, { repo: process.env.GITHUB_REPOSITORY, token: process.env.GH_TOKEN });
   if (film) console.log('Film maker started: ' + film.week + ' (' + film.cut + ' cut)');
-  fs.writeFileSync(councilFile, JSON.stringify(encrypt(councilKey, councilSalt, council)));
-  filmKey = councilKey.toString('base64');
+  fs.writeFileSync(councilFile, JSON.stringify(encrypt(sealed.key, sealed.salt, publicCouncil({ generatedAt: Date.now(), ...engine.councilData() }))));
 }
-fs.writeFileSync(path.join(vaultDir, 'council.json'), JSON.stringify({ ...shown, ...(filmKey && { filmKey }) }));
 
 // Numbers-only status, NOT encrypted: lets anyone (including you) check the engine
 // is alive without the password. No matches, selections or amounts are included.

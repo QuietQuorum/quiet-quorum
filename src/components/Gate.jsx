@@ -1,24 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Fingerprint } from 'lucide-react';
 import { fetchBox, openStatic } from '../services/api';
 import { decrypt, deriveKey, enrollPasskey, forgetPasskey, hasPasskey, passkeySkipped, passkeySupported, recallKey, rememberKey, skipPasskey, unlockWithPasskey } from '../services/vault';
 
-/** The council page is public online: it opens without the password. */
-const onCouncil = () => /^#\/council(?:[/?]|$)/.test(window.location.hash);
-
-/**
- * Password screen for the GitHub Pages version: the data is decrypted in this browser only.
- * publicPage(leave): what shows on the council's address while locked; leave() goes back to this screen.
- */
-export default function Gate({ children, publicPage }) {
-  const [council, setCouncil] = useState(onCouncil);
-  useEffect(() => {
-    const follow = () => setCouncil(onCouncil());
-    window.addEventListener('hashchange', follow);
-    window.addEventListener('popstate', follow);
-    return () => { window.removeEventListener('hashchange', follow); window.removeEventListener('popstate', follow); };
-  }, []);
-  const leave = useCallback(() => setCouncil(false), []);
+/** Password screen for the GitHub Pages version: the data is decrypted in this browser only. */
+export default function Gate({ children }) {
   const [box, setBox] = useState(null);
   const [status, setStatus] = useState('loading'); // loading | locked | working | offer | open | missing
   const [error, setError] = useState('');
@@ -98,7 +84,6 @@ export default function Gate({ children, publicPage }) {
   function removeFingerprint() { forgetPasskey(); setSaved(false); }
 
   if (status === 'open') return children;
-  if (council && publicPage && !opened) return publicPage(leave);
   if (status === 'offer' || (status === 'working' && opened)) return <main className="gate">
     <h1>Next time, just your fingerprint.</h1>
     <p>Unlock this dashboard on this phone with your fingerprint or face instead of the password. The password is not saved; your phone keeps the secret.</p>
@@ -120,7 +105,6 @@ export default function Gate({ children, publicPage }) {
         <button type="submit" className={saved ? 'gate-secondary' : undefined} disabled={status === 'working'}>{status === 'working' ? 'Unlocking…' : 'Unlock'}</button>
       </form>
     </>}
-    {publicPage && <a className="gate-council" href="#/council">Open the AI council: no password needed</a>}
     <small>Your password never leaves this browser: decryption happens here.{saved && <> <button type="button" className="gate-link" onClick={removeFingerprint}>Remove fingerprint unlock</button></>}</small>
   </main>;
 }

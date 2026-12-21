@@ -17,10 +17,9 @@ the real results. A dashboard shows who is up, who is down, and why.
 
 - **The engine** runs 24/7 on GitHub Actions. Every 15 minutes it settles finished tickets,
   records closing prices, refits the rating models and lets every AI place its bets.
-- **The dashboard data is encrypted** (AES-256-GCM, key from PBKDF2 with 600k iterations).
+- **Everything public is encrypted** (AES-256-GCM, key from PBKDF2 with 600k iterations).
   The dashboard decrypts the data in the browser after a password or a fingerprint (passkey) unlock.
-  Readable without the password: the AI council (`council.json`, public by choice, its page opens
-  directly) and a numbers-only `status.json`.
+  The same unlock opens the AI council. Only a numbers-only `status.json` is readable without the password.
 - **Phone notifications** via ntfy: one grouped message per pass that placed or settled tickets.
 
 ## The AIs
@@ -94,4 +93,4 @@ film/              canvas films rendered headless and encoded with ffmpeg
 
 scrypt passwords with optional TOTP, login lockout, server-side hashed sessions, SameSite=Strict
 cookies, CSRF tokens and a strict CSP locally; everything published online is encrypted except the
-AI council (public) and `status.json`, and the online dashboard is view-only. Secrets live only in GitHub Actions secrets, never in the repo.
+numbers-only `status.json`, and the online dashboard is view-only. Secrets live only in GitHub Actions secrets, never in the repo.
