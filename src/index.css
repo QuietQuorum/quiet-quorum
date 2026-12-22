@@ -1507,3 +1507,18 @@ main:has(> .fun-chat) {padding-bottom:0}
 .ai-links {display:flex;gap:.6rem;flex-wrap:wrap}
 
 .idea-outcome {display:block;margin-top:.3rem;color:var(--text);font-size:.8rem}
+
+/* Top menu: five pages and a More menu. */
+.nav-more {position:relative;display:flex;align-items:center}
+.desk .nav-more > button, .nav-more > button {all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:.3rem;color:var(--text-2);padding:.4rem 0;white-space:nowrap}
+.nav-more > button:hover, .nav-more > button[aria-expanded=true] {color:var(--text)}
+.nav-more > button.is-here {color:var(--text);border-bottom:2px solid var(--accent)}
+.nav-more-menu {position:absolute;top:calc(100% + .5rem);left:-.75rem;display:grid;min-width:11rem;padding:.4rem;background:var(--raised);border:1px solid var(--line);border-radius:.6rem;box-shadow:0 12px 30px rgba(0,0,0,.35);z-index:40}
+.nav-more-menu a {padding:.55rem .75rem !important;border-radius:.4rem;border:0 !important}
+.nav-more-menu a:hover {background:var(--surface);color:var(--text)}
+.nav-more-menu a[aria-current=page] {color:var(--accent)}
+/* First / second division switch. */
+.division-tabs {display:flex;gap:.5rem;margin:2rem 0 1rem}
+.desk .division-tabs a {all:unset;cursor:pointer;padding:.45rem .9rem;border-radius:999px;border:1px solid var(--line);color:var(--text-2);font-size:.9rem}
+.desk .division-tabs a:hover {color:var(--text);border-color:var(--line-2)}
+.desk .division-tabs a[aria-current=page] {background:var(--accent);border-color:var(--accent);color:#16130c}

@@ -22,14 +22,17 @@ const active = state => Object.keys(AIS).filter(k => state.ais?.[k]);
 export const DESK = {
   win: 'Big win', longshot: 'Long shot', loss: 'Heavy loss', heartbreak: 'One leg short', hot: 'Form', cold: 'Form', up: 'Money', down: 'Money', clash: 'Head to head',
   pact: 'New syndicate', joint: 'Syndicate win', split: 'Break-up', walkout: 'Walk-out',
+  'lg-joined': 'New in the league', 'lg-promoted': 'Promotion', 'lg-relegated': 'Relegation', 'lg-retired': 'Retirement', 'lg-born': 'Newborn',
+  'lg-season': 'New season', 'lg-spared': 'Staying up', 'lg-stay': 'No swap', 'lg-tactics': 'Tactics', 'lg-nobirth': 'Nursery',
 };
-export const isGood = kind => ['win', 'longshot', 'hot', 'up', 'pact', 'joint'].includes(kind);
+export const isGood = kind => ['win', 'longshot', 'hot', 'up', 'pact', 'joint', 'lg-joined', 'lg-promoted', 'lg-born', 'lg-spared', 'lg-season'].includes(kind);
 const TOGETHER = ['pact', 'joint', 'split', 'walkout'];
 /** The filters on the front page. */
 export const SECTIONS = [
   ['all', 'Everything', () => true],
-  ['wins', 'Wins', s => isGood(s.kind) && !TOGETHER.includes(s.kind)],
-  ['losses', 'Losses', s => !isGood(s.kind) && s.kind !== 'clash' && !TOGETHER.includes(s.kind)],
+  ['wins', 'Wins', s => isGood(s.kind) && !TOGETHER.includes(s.kind) && !s.league],
+  ['losses', 'Losses', s => !isGood(s.kind) && s.kind !== 'clash' && !TOGETHER.includes(s.kind) && !s.league],
+  ['league', 'League', s => Boolean(s.league)],
   ['duels', 'Head to heads', s => s.kind === 'clash'],
   ['syndicates', 'Syndicates', s => TOGETHER.includes(s.kind)],
 ];
@@ -62,6 +65,26 @@ function jointArticle(state, item) {
     numbers: [['Pot now', ron(s.pot)], ['Started with', ron(s.start)], ['Tickets won', s.won + ' of ' + s.settled]] };
 }
 
+/** What happened in the league (server/league.js events): who joined, went up or down, retired, was born. */
+function leagueStories(state) {
+  return (state.league?.events || []).map(e => {
+    const keys = (e.keys || []).filter(k => AIS[k]), at = Date.parse(e.at), cut = e.text.search(/: |\. /);
+    return { id: 'league:' + e.at + ':' + e.kind + ':' + keys.join(','), kind: 'lg-' + e.kind, league: e.kind, at, ai: keys[0] || null, members: keys.slice(0, 3),
+      headline: cut > 0 ? e.text.slice(0, cut) : e.text.replace(/\.$/, ''), body: e.text, quotes: [] };
+  }).filter(i => Number.isFinite(i.at));
+}
+/** The article of a league story: what happened, and where each AI in it stands this season. */
+function leagueArticle(state, item) {
+  const div = k => state.league?.retired?.includes(k) ? 'retired' : (state.league?.divisions?.[k] || (AIS[k]?.secondDivision ? 2 : 1)) === 2 ? 'second division' : 'first division';
+  const season = k => { const s = state.ais?.[k]?.season || 1; return (state.tickets || []).filter(t => t.source === 'ai' && t.strategy === k && (t.season || 1) === s && decided(t)).reduce((v, t) => v + ticketProfit(t), 0); };
+  const LINES = { joined: 'New wallet, new league. Nobody here knows me yet. Good.', promoted: 'I said I would be back. I did not say it would take this long.', relegated: 'Down a floor. The stairs work both ways.',
+    retired: 'Thank you for the money. Most of it was yours.', born: 'I have my parents\' habits and none of their excuses.', spared: 'Close. Too close.', tactics: 'Same picks, new way of playing them. Watch.' };
+  return { intro: item.body, guests: item.members, tickets: [], lessons: [],
+    qa: item.ai && LINES[item.league] ? [{ q: 'Your first words?', a: LINES[item.league], who: item.ai, mood: isGood(item.kind) ? 'happy' : 'sheepish' }] : [],
+    paras: [...new Set(item.members.map(div))].map(d => { const who = item.members.filter(k => div(k) === d); return d === 'retired' ? list(who.map(name)) + (who.length > 1 ? ' have' : ' has') + ' retired; the old tickets stay on record.' : list(who.map(name)) + (who.length > 1 ? ' are' : ' is') + ' in the ' + d + ' now. This season so far: ' + who.map(k => name(k) + ' ' + signed(season(k))).join(', ') + '.'; }),
+    numbers: item.members.map(k => [name(k), div(k)]) };
+}
+
 /** Every story, newest first: the feed, with the evening's press conferences folded in. */
 export function stories(state, { now = Date.now(), days = 30, max = 120 } = {}) {
   const { items, fame } = newsFeed(state, { now, days, max: Infinity });
@@ -77,6 +100,7 @@ export function stories(state, { now = Date.now(), days = 30, max = 120 } = {}) 
     out.push({ id: p.id, kind: p.kind, at, ai: p.key, ticketId: p.ticketId, profit: p.profit, headline: p.headline, body: signed(p.profit) + ' at ' + odds(p.odds) + '.', quotes: [], press: p });
   }
   out.push(...jointStories(state).filter(i => i.at <= now && i.at >= now - days * DAY));
+  out.push(...leagueStories(state).filter(i => i.at <= now && i.at >= now - days * DAY));
   return { items: out.sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, max), fame };
 }
 
@@ -336,6 +360,7 @@ export function openStory(state, item) {
   const t = item.ticketId && state.tickets.find(x => x.id === item.ticketId);
   const good = isGood(item.kind), base = { ...item, desk: DESK[item.kind], good, guests: [item.ai], byline: item.press?.by === 'groq' ? 'groq' : 'rules' };
   if (item.syndicate) return { ...base, ...jointArticle(state, item) };
+  if (item.league) return { ...base, guests: item.members, ...leagueArticle(state, item) };
   if (item.kind === 'clash') {
     const [w, l] = item.sides;
     return { ...base, ...clashArticle(item), guests: [w.key, l.key], qa: clashInterview(item),

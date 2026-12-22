@@ -18,6 +18,16 @@ const jab = (key, who, seed) => { const list = voice(key).jab.filter(j => !j.inc
  * The awards. `seasons` = { key: wallet season to judge } (the test season); `keys` = the AIs taking part.
  * Returns [{ id, title, for, nominees: [{ keys, value }], speech, heckle }]; the first nominee wins.
  */
+/**
+ * Sealed envelopes (awards version 2 on): the nominees in a fixed shuffled order, so the first one shown is not
+ * always the winner. The test's awards night (22 Dec 2026, no version) keeps its old order.
+ */
+export const SEALED_FROM = 2;
+export function sealedOrder(a) {
+  const h = s => { let x = 2166136261; for (const c of s) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
+  return [...a.nominees].sort((x, y) => h(a.id + x.keys.join()) - h(a.id + y.keys.join()));
+}
+
 export function computeAwards({ tickets, seasons = {}, relations = {}, keys }) {
   const mine = key => tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === (seasons[key] ?? 1));
   const done = key => mine(key).filter(t => ['won', 'lost', 'void'].includes(t.status));

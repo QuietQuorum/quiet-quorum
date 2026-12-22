@@ -1,6 +1,8 @@
 // Awards night: the end-of-test ceremony as a film, from the frozen awards (state.league.awards,
 // see src/services/awards.js). Made once by the council-film workflow after the test ends.
 // AIs without a seat in the chamber (RATIONMEAL, newborns) send their speech as a note the Chair reads.
+import { SEALED_FROM, sealedOrder } from '../src/services/awards.js';
+
 const SEATED = new Set(['price', 'sharpSingles', 'skeptic', 'unhinged', 'favorites', 'favSingles', 'elo', 'poisson', 'slips', 'slipsScaled', 'reborn', 'rebornScaled', 'rebornPlus', 'tester']);
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 const SAD = new Set(['spoon', 'ouch', 'heartbreak', 'feud']);
@@ -20,6 +22,8 @@ const INTRO = {
 
 /** Build the film JSON (same shape as buildFilm in script.js) from { at, by, list } and the AI names. */
 export function buildAwardsFilm(awards, names = {}, { rehearsal = false } = {}) {
+  // From version 2 the nominees are shown in a shuffled order and without their numbers: the winner shows only at the envelope.
+  const sealed = (awards.version || 0) >= SEALED_FROM;
   const name = k => names[k] || k;
   const beats = [];
   const add = (type, o = {}) => beats.push({ type, ...o });
@@ -32,7 +36,7 @@ export function buildAwardsFilm(awards, names = {}, { rehearsal = false } = {}) 
     const win = a.nominees[0], who = win.keys.map(name).join(' and ');
     if (INTRO[a.id]) say('chair', INTRO[a.id]);
     add('chart', { kicker: 'Award ' + (i + 1) + ' of ' + list.length + ' · the nominees', headline: a.title, dur: 6.5, rows: [],
-      tiles: a.nominees.map(n => [n.keys.map(name).join(' & '), String(n.value).split(',')[0], 'plain']), foot: a.for });
+      tiles: (sealed ? sealedOrder(a) : a.nominees).map(n => [n.keys.map(name).join(' & '), sealed ? 'nominated' : String(n.value).split(',')[0], 'plain']), foot: a.for });
     say('chair', 'And the award goes to...');
     add('pick', { label: a.title.toUpperCase(), home: who, sub: a.for, line: String(win.value), dur: 4.2 });
     const sp = a.speech;

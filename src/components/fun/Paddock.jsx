@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Minus, X } from 'lucide-react';
 import { AIS } from '../../services/aiCatalog';
 import { ticketProfit } from '../../services/aiStats';
 import { legOutcome } from '../../services/betAnalysis';
-import { DESK, distinct, editions, openStory, paper, SECTIONS, stories, weekId, weight } from '../../services/newsroom';
+import { DESK, distinct, editions, isGood, openStory, paper, SECTIONS, stories, weekId, weight } from '../../services/newsroom';
 import Face from './Face';
 import Interview from './Interview';
 
@@ -17,12 +17,12 @@ const tone = v => v > 0 ? 'status-won' : v < 0 ? 'status-lost' : '';
 const when = at => new Date(at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: ZONE });
 const short = at => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: ZONE });
 const range = p => { const f = (t, o) => new Date(t).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' }); return f(p.start, { day: 'numeric', month: 'long' }) + ' to ' + f(p.end - DAY, { day: 'numeric', month: 'long', year: 'numeric' }); };
-const guestsOf = s => s.members || (s.kind === 'clash' ? s.sides.map(x => x.key) : [s.ai]);
+const guestsOf = s => s.members || (s.kind === 'clash' ? s.sides.map(x => x.key) : s.ai ? [s.ai] : []);
 
 function Teaser({ s, onOpen, size = 'row' }) {
   const guests = guestsOf(s), quote = s.press?.qa?.[0] ? { name: name(s.ai), text: s.press.qa[0].a } : s.quotes?.at(-1);
   return <button type="button" className={'nw-teaser nw-' + size} onClick={() => onOpen(s.id)}>
-    <span className="nw-faces">{guests.map(k => <Face key={k} who={k} size={size === 'lead' ? 132 : size === 'card' ? 72 : 48} mood={guests.length > 1 ? undefined : SECTIONS[1][2](s) ? 'happy' : 'sheepish'} />)}</span>
+    <span className="nw-faces">{guests.map(k => <Face key={k} who={k} size={size === 'lead' ? 132 : size === 'card' ? 72 : 48} mood={guests.length > 1 ? undefined : isGood(s.kind) ? 'happy' : 'sheepish'} />)}</span>
     <span className="nw-text"><small>{DESK[s.kind]} · {short(s.at)}</small><strong>{s.headline}</strong>
       {size !== 'row' && s.body && <span>{s.press?.intro || s.body}</span>}{size === 'lead' && quote && <q>{quote.text}</q>}</span>
     {size === 'row' && s.profit !== undefined && <span className={'nw-money ' + tone(s.profit)}>{ron(s.profit)}</span>}

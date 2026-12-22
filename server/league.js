@@ -91,7 +91,7 @@ export function leagueTick(state, { now = Date.now(), newSeason }) {
     const testRows = table(state, 1);   // everyone is still in one division here
     lg.testSeasons = Object.fromEntries(Object.keys(state.ais).map(key => [key, state.ais[key].season || 1]));
     // Awards night: frozen now, on the test season, before every wallet starts again.
-    lg.awards = { at: new Date(now).toISOString(), by: 'rules', list: computeAwards({ tickets: state.tickets, seasons: lg.testSeasons, relations: state.social?.relations || {},
+    lg.awards = { at: new Date(now).toISOString(), by: 'rules', version: 2, list: computeAwards({ tickets: state.tickets, seasons: lg.testSeasons, relations: state.social?.relations || {},
       keys: Object.keys(AIS).filter(k => state.ais[k] && !AIS[k].secondDivision) }) };
     lg.divisions = Object.fromEntries(Object.keys(AIS).filter(key => !AIS[key].secondDivision).map(key => [key, down.includes(key) ? 2 : 1]));
     for (const key of down) lg.tactics[key] = { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };

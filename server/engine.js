@@ -303,6 +303,17 @@ export async function refit() {
 
 /* --------------------------------------------------------------- tick --- */
 
+/** League news on the phone: one message per pass with the new events (joined, up, down, retired, born, new season). */
+const LOUD = new Set(['joined', 'promoted', 'relegated', 'retired', 'born', 'season', 'spared']);
+async function tellLeague(state) {
+  const lg = state.league;
+  if (!lg?.events?.length) return;
+  if (!lg.toldAt) { lg.toldAt = lg.events[0].at; return; }   // first time: no backlog
+  const fresh = lg.events.filter(e => e.at > lg.toldAt && LOUD.has(e.kind)).reverse();
+  lg.toldAt = lg.events[0].at;
+  if (fresh.length) await sendReport('League news', fresh.map(e => e.text).join('\n'), undefined, 3, '/fun?tab=paddock').catch(() => {});
+}
+
 export async function tick({ force = false } = {}) {
   if (busy) return;
   busy = true;
@@ -326,6 +337,7 @@ export async function tick({ force = false } = {}) {
     const inTest = await testTick({ state, now: Date.now(), newSeason, walletTickets });
     // After the test the league takes over (league.js): two divisions, four-week seasons.
     const betting = leagueTick(state, { now: Date.now(), newSeason }) || inTest;
+    await tellLeague(state);
     applyTopUps(state, { now: Date.now() });
     applyMyBets(state);
     const standings = await getStandings().catch(() => ({}));
