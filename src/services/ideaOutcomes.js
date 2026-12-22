@@ -5,5 +5,5 @@ export const IDEA_OUTCOMES = {
   'check that my home advantage only looks at recent seasons': { status: 'done', text: 'Checked: it already does. The goal model weighs every game by its age (half the weight every 180 days) and looks back about 13 months.' },
   'the Romanian league file from football-data.co.uk': { status: 'done', text: 'Switched on 22 Dec. The models now know Liga 1 (ESPN has none), so TESTER01 and copied tickets get model chances there instead of a fixed guess.' },
   'StatsBomb open data': { status: 'no', text: 'Not used. It holds selected old competitions, not the current seasons the AIs bet on.' },
-  'API-Football, for injuries': { status: 'done', text: 'Switched on 22 Dec with your free key: twice a day the scouts read who is out of today'\''s and tomorrow'\''s games and warn the daily council when a team misses three or more. A mild warning only, until it has a record.' },
+  'API-Football, for injuries': { status: 'done', text: 'Switched on 22 Dec with your free key: twice a day the scouts read who is out of the games of today and tomorrow and warn the daily council when a team misses three or more. A mild warning only, until it has a record.' },
 };
