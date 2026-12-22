@@ -10,21 +10,27 @@ const name = key => AIS[key]?.name || key;
 const names = keys => keys.map(name).join(' and ');
 
 export default function Awards({ account }) {
-  const frozen = account.league?.awards;
+  // Every awards night there has been: each league season (newest first), then the end of the test.
+  const nights = [...(account.league?.seasonAwards || []), ...(account.league?.awards ? [account.league.awards] : [])];
+  const [pick, setPick] = useState(0);
+  const frozen = nights[Math.min(pick, nights.length - 1)] || null;
   const rehearsal = useMemo(() => frozen ? null : computeAwards({ tickets: account.tickets, relations: account.social?.relations || {},
     seasons: Object.fromEntries(Object.entries(account.ais || {}).map(([k, v]) => [k, v.season || 1])), keys: Object.keys(AIS).filter(k => account.ais?.[k]) }), [frozen, account]);
   const list = frozen?.list || rehearsal || [];
   const sealed = (frozen?.version || 0) >= SEALED_FROM;
   // The film only changes when the awards do, not on every data refresh (that would restart the ceremony).
   const sig = JSON.stringify([frozen?.at, list]);
+  React.useEffect(() => { setAt(0); setOpen(false); setWatch(false); }, [frozen?.at]); // eslint-disable-line react-hooks/exhaustive-deps
   const [at, setAt] = useState(0), [open, setOpen] = useState(false), [all, setAll] = useState(false), [watch, setWatch] = useState(false);
-  const film = useMemo(() => watch ? buildAwardsFilm({ at: frozen?.at || new Date().toISOString(), version: frozen?.version, list }, Object.fromEntries(Object.entries(AIS).map(([k, v]) => [k, v.name])), { rehearsal: !frozen }) : null, [watch, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const film = useMemo(() => watch ? buildAwardsFilm({ at: frozen?.at || new Date().toISOString(), version: frozen?.version, list }, Object.fromEntries(Object.entries(AIS).map(([k, v]) => [k, v.name])), { rehearsal: !frozen, season: frozen?.season || null }) : null, [watch, sig]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!list.length) return <p className="muted">Not enough settled tickets for an awards night yet.</p>;
   const a = list[Math.min(at, list.length - 1)];
   const next = () => { setOpen(false); setAt(i => Math.min(i + 1, list.length - 1)); };
   return <div className="awards">
-    <section><h2>{frozen ? 'Awards night' : 'The rehearsal'}</h2>
-      <p>{frozen ? 'The end-of-test awards, frozen on ' + new Date(frozen.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) + ' on the 30-day test season.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
+    <section><h2>{frozen?.season ? 'Awards night · season ' + frozen.season : frozen ? 'Awards night' : 'The rehearsal'}</h2>
+      {nights.length > 1 && <div className="chat-rooms" role="group" aria-label="Ceremony">{nights.map((n, i) => <button key={n.at} type="button" aria-pressed={i === pick} onClick={() => setPick(i)}>{n.season ? 'Season ' + n.season : 'End of the test'}</button>)}</div>}
+      <p>{frozen?.season ? 'The awards of league season ' + frozen.season + ', both divisions, frozen on ' + new Date(frozen.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) + '.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
+        : frozen ? 'The end-of-test awards, frozen on ' + new Date(frozen.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) + ' on the 30-day test season.' + (frozen.by === 'groq' ? ' Speeches written in character by the free Groq model.' : '')
         : 'The real ceremony is on 19 December, when the test ends. Until then this is a rehearsal on the results so far: the envelopes can still change.'}
 </p>
       {film ? <CeremonyPlayer film={film} onClose={() => setWatch(false)} />

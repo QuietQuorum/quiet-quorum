@@ -23,9 +23,9 @@ export const DESK = {
   win: 'Big win', longshot: 'Long shot', loss: 'Heavy loss', heartbreak: 'One leg short', hot: 'Form', cold: 'Form', up: 'Money', down: 'Money', clash: 'Head to head',
   pact: 'New syndicate', joint: 'Syndicate win', split: 'Break-up', walkout: 'Walk-out',
   'lg-joined': 'New in the league', 'lg-promoted': 'Promotion', 'lg-relegated': 'Relegation', 'lg-retired': 'Retirement', 'lg-born': 'Newborn',
-  'lg-season': 'New season', 'lg-spared': 'Staying up', 'lg-stay': 'No swap', 'lg-tactics': 'Tactics', 'lg-nobirth': 'Nursery',
+  'lg-season': 'New season', 'lg-spared': 'Staying up', 'lg-stay': 'No swap', 'lg-tactics': 'Tactics', 'lg-nobirth': 'Nursery', 'lg-awards': 'Awards night',
 };
-export const isGood = kind => ['win', 'longshot', 'hot', 'up', 'pact', 'joint', 'lg-joined', 'lg-promoted', 'lg-born', 'lg-spared', 'lg-season'].includes(kind);
+export const isGood = kind => ['win', 'longshot', 'hot', 'up', 'pact', 'joint', 'lg-joined', 'lg-promoted', 'lg-born', 'lg-spared', 'lg-season', 'lg-awards'].includes(kind);
 const TOGETHER = ['pact', 'joint', 'split', 'walkout'];
 /** The filters on the front page. */
 export const SECTIONS = [

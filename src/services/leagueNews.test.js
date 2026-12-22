@@ -26,3 +26,13 @@ test('from version 2 the ceremony does not show the winner before the envelope',
   assert.deepEqual(sealed.map(t => t[0]), sealedOrder(a).map(n => n.keys[0]));
   assert.deepEqual(sealedOrder(a).map(n => n.keys[0]).sort(), ['elo', 'price', 'reborn', 'skeptic']);
 });
+
+test('every season gets its own film once, with its own words', async () => {
+  const { filmDue } = await import('../../film/script.js');
+  const night = { id: 'season-1', season: 1, at: '2027-01-19T12:00:00Z', version: 2, list: [{ id: 'champion', title: 'Golden Wallet', for: 'most money', nominees: [{ keys: ['skeptic'], value: '+50 RON' }] }] };
+  assert.deepEqual(filmDue({ seasonAwards: [night] }, [{ week: 'awards' }]), { week: 'season-1', cut: 'final' });
+  assert.equal(filmDue({ seasonAwards: [night] }, [{ week: 'awards' }, { week: 'season-1' }]), null);
+  const film = buildAwardsFilm(night, {}, { season: 1 });
+  assert.equal(film.kicker, 'AWARDS NIGHT · SEASON 1');
+  assert.match(film.outroLine, /Season 1 is over. Season 2 begins/);
+});

@@ -226,8 +226,9 @@ const SPEECHES = 'You write acceptance speeches for an awards night between bett
 
 /** Awards night: once the awards are frozen, Groq may rewrite the speeches in character (one call). */
 async function awardSpeeches(state, usage) {
-  const aw = state.league?.awards;
-  if (!aw || aw.by !== 'rules' || aw.tried || !usage) return;
+  // The test's awards first, then each season's (one Groq call a day at most).
+  const aw = [state.league?.awards, ...(state.league?.seasonAwards || [])].find(a => a?.list?.length && a.by === 'rules' && !a.tried);
+  if (!aw || !usage) return;
   aw.tried = true;
   const { askJson } = await import('./groq.js');
   const facts = aw.list.map(a => ({ id: a.id, award: a.title, for: a.for, winner: a.nominees[0].keys.map(name).join(' and '), value: a.nominees[0].value,

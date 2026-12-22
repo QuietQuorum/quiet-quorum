@@ -153,6 +153,12 @@ function startSeason(state, lg, now, newSeason) {
 function endSeason(state, lg, now, newSeason) {
   const one = table(state, 1), two = table(state, 2);
   const everyone = [...one, ...two], season = lg.season;
+  // Awards night for the season (owner, 22 Dec 2026): frozen now, before the wallets start again. Both divisions take part.
+  lg.seasonAwards ||= [];
+  lg.seasonAwards.unshift({ id: 'season-' + season, season, at: new Date(now).toISOString(), by: 'rules', version: 2,
+    list: computeAwards({ tickets: state.tickets, seasons: Object.fromEntries(everyone.map(r => [r.key, state.ais[r.key].season || 1])), relations: state.social?.relations || {}, keys: everyone.map(r => r.key) }) });
+  lg.seasonAwards.length = Math.min(lg.seasonAwards.length, 12);
+  event(lg, now, 'awards', 'Season ' + season + ' awards night: the envelopes are ready.', []);
   const up = two.find(r => r.settled >= LEAGUE.minSettled && r.profit > 0);
   const down = up && [...one].reverse().find(r => r.settled >= LEAGUE.minSettled);
   lg.history.unshift({ season: lg.season, from: new Date(lg.seasonStart).toISOString(), to: new Date(lg.seasonEnd).toISOString(), one, two,
@@ -240,5 +246,5 @@ export function leaguePublic(state, now = Date.now()) {
   const at = { candidates: LEAGUE.candidates, start: state.test ? state.test.end : LEAGUE.start, seasonDays: LEAGUE.seasonDays, minSettled: LEAGUE.minSettled, tactics: TACTICS };
   if (!lg?.started) return { ...at, started: null };
   return { ...at, started: lg.started, season: lg.season, seasonStart: lg.seasonStart, seasonEnd: lg.seasonEnd, divisions: lg.divisions,
-    retired: lg.retired || [], history: lg.history, tactics: lg.tactics, events: lg.events, testSeasons: lg.testSeasons, awards: lg.awards || null, now };
+    retired: lg.retired || [], history: lg.history, tactics: lg.tactics, events: lg.events, testSeasons: lg.testSeasons, awards: lg.awards || null, seasonAwards: lg.seasonAwards || [], now };
 }

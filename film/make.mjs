@@ -38,7 +38,9 @@ if (!week) { console.log('No film due.'); process.exit(0); }
 console.log('Film due for the week of ' + week + ' (' + due.cut + ' cut)');
 if (flag('check')) process.exit(0);
 
-const film = week === 'awards' ? buildAwardsFilm(data.awards, data.awards.names) : buildFilm(data, week);
+const night = week === 'awards' ? data.awards : (data.seasonAwards || []).find(a => a.id === week);
+const film = night ? buildAwardsFilm(night, night.names, { season: night.season }) : buildFilm(data, week);
+const forGood = f => f.week === 'awards' || String(f.week).startsWith('season-');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'council-film-'));
 try {
   const tl = await timeline(film);
@@ -55,7 +57,7 @@ try {
   fs.writeFileSync(path.join(dir, file), sealed);
   const heldAt = data.council?.meetings?.find(m => m.week === week)?.heldAt || null;
   manifest.films = [{ week, cut: due.cut, heldAt, file, bytes: sealed.length, seconds: Math.round(tl.duration), salt: box.salt, at: new Date().toISOString() },
-    ...manifest.films.filter(f => f.week !== week)].filter((f, i, all) => f.week === 'awards' || all.filter(x => x.week !== 'awards').indexOf(f) < KEEP);   // the awards film is kept for good
+    ...manifest.films.filter(f => f.week !== week)].filter((f, i, all) => forGood(f) || all.filter(x => !forGood(x)).indexOf(f) < KEEP);   // awards films are kept for good
   for (const f of fs.readdirSync(dir)) if (/^film-.*\.bin$/.test(f) && !manifest.films.some(x => x.file === f)) fs.rmSync(path.join(dir, f));
   fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
   console.log('Film ready: ' + file + ' (' + (sealed.length / 1e6).toFixed(1) + ' MB)');

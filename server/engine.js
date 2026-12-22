@@ -99,6 +99,8 @@ export function councilData(now = Date.now()) {
     council: state.council || null,
     // Awards night (frozen when the league starts): the film workflow makes its film once.
     awards: state.league?.awards ? { ...state.league.awards, names: Object.fromEntries(Object.entries(AIS).map(([k, v]) => [k, v.name])) } : null,
+    // One awards night per league season; each gets its film once.
+    seasonAwards: (state.league?.seasonAwards || []).slice(0, 2).map(a => ({ ...a, names: Object.fromEntries(Object.entries(AIS).map(([k, v]) => [k, v.name])) })),
     aiWeek: [...week.values()].map(r => ({ ...r, profit: Math.round(r.profit * 100) / 100 })),
     tickets: state.tickets.filter(t => t.source === 'council').map(({ selections, ...t }) => ({ ...t, selections: selections.map(({ jointModel, ...s }) => s) })) };
 }
@@ -304,7 +306,7 @@ export async function refit() {
 /* --------------------------------------------------------------- tick --- */
 
 /** League news on the phone: one message per pass with the new events (joined, up, down, retired, born, new season). */
-const LOUD = new Set(['joined', 'promoted', 'relegated', 'retired', 'born', 'season', 'spared']);
+const LOUD = new Set(['joined', 'promoted', 'relegated', 'retired', 'born', 'season', 'spared', 'awards']);
 async function tellLeague(state) {
   const lg = state.league;
   if (!lg?.events?.length) return;

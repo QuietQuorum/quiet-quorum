@@ -200,6 +200,8 @@ export function buildFilm(data, week) {
 export function filmDue(data, films = []) {
   // Awards night: one film, once, as soon as the awards are frozen.
   if (data.awards?.list?.length && !films.some(f => (typeof f === 'string' ? f : f.week) === 'awards')) return { week: 'awards', cut: 'final' };
+  // ...and one at the end of every league season (week 'season-N').
+  for (const a of (data.seasonAwards || []).slice(0, 2)) if (a.list?.length && !films.some(f => (typeof f === 'string' ? f : f.week) === a.id)) return { week: a.id, cut: 'final' };
   for (const m of (data.council?.meetings || []).slice(0, 2)) { // newest first; never dig up old weeks
     const made = films.filter(f => (typeof f === 'string' ? f : f.week) === m.week && (!f.heldAt || f.heldAt === m.heldAt) && (!f.cut || f.cut === 'final' || f.heldAt === m.heldAt)).map(f => f.cut || 'final');
     if (made.includes('final')) continue;

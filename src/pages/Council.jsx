@@ -97,7 +97,7 @@ function Film({ week, title = 'The film of the week' }) {
   };
   return <section className="council-film">
     <h2>{title}</h2>
-    <p className="muted">{week === 'awards' ? 'The end-of-test ceremony, every envelope opened by the Chair.' : film.cut === 'first' ? 'First cut, made right after the meeting. The final cut, with the results, replaces it once every bet has settled.' : 'Final cut, with the results.'}</p>
+    <p className="muted">{week === 'awards' ? 'The end-of-test ceremony, every envelope opened by the Chair.' : week.startsWith('season-') ? 'The end-of-season ceremony, both divisions, every envelope opened by the Chair.' : film.cut === 'first' ? 'First cut, made right after the meeting. The final cut, with the results, replaces it once every bet has settled.' : 'Final cut, with the results.'}</p>
     {url ? <video src={url} controls autoPlay playsInline />
       : <button type="button" onClick={play} disabled={state === 'loading'}>{state === 'loading' ? 'Decrypting…' : 'Play the film · ' + Math.round(film.seconds / 60 * 10) / 10 + ' min'}</button>}
     {state && state !== 'loading' && <p role="alert" className="status-lost">{state}</p>}
@@ -130,6 +130,7 @@ export default function Council() {
       {tab === 'messages' && <CouncilMessages daily={data.daily} rationmeal={data.rationmeal} />}
       {tab === 'post' && <PostMortem scouts={data.scouts} />}
       {tab === 'week' && <>
+        {(data.seasonAwards || []).map(a => <Film key={a.id} week={a.id} title={'Awards night · season ' + a.season} />)}
         <Film week="awards" title="Awards night" />
       <section className="council-wallet" aria-label="Council wallet">
         <div><span>Balance</span><b>{money(w.balance)}</b></div>

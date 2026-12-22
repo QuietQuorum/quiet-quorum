@@ -47,6 +47,9 @@ test('at the end of a season the best second-division AI in profit swaps with th
   assert.equal(state.league.divisions.favorites, 2, 'tester lost more, but with one ticket it cannot go down');
   assert.equal(state.league.season, 2);
   assert.equal(state.league.history[0].promoted, 'unhinged');
+  const night = state.league.seasonAwards[0];
+  assert.equal(night.id, 'season-1'); assert.equal(night.version, 2); assert.ok(night.list.length > 0, 'awards for the season');
+  assert.ok(night.list.find(x => x.id === 'champion').nominees[0].keys.includes('unhinged'), 'a second-division AI can win too');
 });
 
 test('AIs that join in the second division start there, once, and never get a tactic', () => {

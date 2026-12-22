@@ -21,7 +21,7 @@ const INTRO = {
 };
 
 /** Build the film JSON (same shape as buildFilm in script.js) from { at, by, list } and the AI names. */
-export function buildAwardsFilm(awards, names = {}, { rehearsal = false } = {}) {
+export function buildAwardsFilm(awards, names = {}, { rehearsal = false, season = null } = {}) {
   // From version 2 the nominees are shown in a shuffled order and without their numbers: the winner shows only at the envelope.
   const sealed = (awards.version || 0) >= SEALED_FROM;
   const name = k => names[k] || k;
@@ -30,7 +30,8 @@ export function buildAwardsFilm(awards, names = {}, { rehearsal = false } = {}) 
   const say = (who, text, mood) => add('line', { who, text, ...(mood ? { mood } : {}) });
   const list = awards.list || [];
   add('title', { dur: 5 });
-  say('chair', 'Good evening, and welcome to the Quorum Awards. Thirty days, one practice wallet each, real matches, real prices.');
+  say('chair', season ? 'Good evening, and welcome to the Quorum Awards for season ' + season + '. Four weeks of the league, both divisions, real matches, real prices.'
+    : 'Good evening, and welcome to the Quorum Awards. Thirty days, one practice wallet each, real matches, real prices.');
   say('chair', 'Nobody tonight wins any money. A few of you win some dignity. Envelopes, please.');
   list.forEach((a, i) => {
     const win = a.nominees[0], who = win.keys.map(name).join(' and ');
@@ -47,7 +48,7 @@ export function buildAwardsFilm(awards, names = {}, { rehearsal = false } = {}) 
     }
     if (a.heckle && SEATED.has(a.heckle.who)) say(a.heckle.who, a.heckle.text, 'against');
   });
-  say('chair', rehearsal ? 'That was the rehearsal. The real envelopes are opened when the test ends, and they may still change.'
+  say('chair', season ? 'That is season ' + season + '. Tomorrow every wallet starts again at 200 RON, and the second division gets another go at the first.' : rehearsal ? 'That was the rehearsal. The real envelopes are opened when the test ends, and they may still change.'
     : 'That is the end of the test. From tomorrow, the league: two divisions, four-week seasons, and a newborn bred from tonight\'s winners.');
   say('chair', 'Thank you all. Drive home safely. It is practice money, but still.');
   add('outro', { dur: 6 });
@@ -55,8 +56,9 @@ export function buildAwardsFilm(awards, names = {}, { rehearsal = false } = {}) 
   const losers = list.filter(a => a.id === 'spoon' || a.id === 'ouch').flatMap(a => a.nominees[0].keys).filter(k => SEATED.has(k));
   const day = new Date(awards.at || Date.now()).toISOString().slice(0, 10);
   return { cut: 'final', week: 'awards', session: 'AWARDS', weekLabel: new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-    kicker: rehearsal ? 'AWARDS NIGHT · REHEARSAL' : 'AWARDS NIGHT', titleText: 'The Quorum Awards', tagline: 'Thirty days of practice bets. ' + (WORDS[list.length] || list.length) + ' envelopes.',
-    outroTitle: 'The Quorum Awards', outroLine: rehearsal ? 'A rehearsal. The real envelopes open when the test ends.' : 'The test is over. The league begins.',
-    footer: 'THE QUORUM AWARDS · BUILT FROM THE TEST\'S REAL TICKETS', cast: Object.fromEntries([...SEATED].map(k => [k, {}])), beats, ticket: null, bomb: null,
+    kicker: season ? 'AWARDS NIGHT · SEASON ' + season : rehearsal ? 'AWARDS NIGHT · REHEARSAL' : 'AWARDS NIGHT', titleText: 'The Quorum Awards',
+    tagline: (season ? 'Season ' + season + ' of the league. ' : 'Thirty days of practice bets. ') + (WORDS[list.length] || list.length) + ' envelopes.',
+    outroTitle: 'The Quorum Awards', outroLine: season ? 'Season ' + season + ' is over. Season ' + (season + 1) + ' begins.' : rehearsal ? 'A rehearsal. The real envelopes open when the test ends.' : 'The test is over. The league begins.',
+    footer: season ? 'THE QUORUM AWARDS · BUILT FROM SEASON ' + season + '\'S REAL TICKETS' : 'THE QUORUM AWARDS · BUILT FROM THE TEST\'S REAL TICKETS', cast: Object.fromEntries([...SEATED].map(k => [k, {}])), beats, ticket: null, bomb: null,
     credit: [...new Set(winners)], blame: [...new Set(losers)], summary: null };
 }
