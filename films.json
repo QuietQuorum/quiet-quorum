@@ -1,0 +1,52 @@
+{
+  "films": [
+    {
+      "week": "2026-12-21",
+      "cut": "final",
+      "heldAt": "2026-12-22T12:06:05.369Z",
+      "file": "film-2026-12-21-final.bin",
+      "bytes": 4392002,
+      "seconds": 40,
+      "salt": "cBvWemiwRYT1T5WiXi1D8w==",
+      "at": "2026-12-22T14:06:40.036Z"
+    },
+    {
+      "week": "awards",
+      "cut": "final",
+      "heldAt": null,
+      "file": "film-awards-final.bin",
+      "bytes": 24333855,
+      "seconds": 229,
+      "salt": "cBvWemiwRYT1T5WiXi1D8w==",
+      "at": "2026-12-22T12:26:15.073Z"
+    },
+    {
+      "week": "2026-12-14",
+      "cut": "final",
+      "heldAt": "2026-12-15T15:35:39.343Z",
+      "file": "film-2026-12-14-final.bin",
+      "bytes": 5631513,
+      "seconds": 48,
+      "salt": "oEGD7QUu59C6eH7DQ3UVAA==",
+      "at": "2026-12-15T16:52:53.598Z"
+    },
+    {
+      "week": "2026-12-07",
+      "cut": "final",
+      "heldAt": "2026-12-07T12:05:24.173Z",
+      "file": "film-2026-12-07-final.bin",
+      "bytes": 17242752,
+      "seconds": 155,
+      "salt": "oEGD7QUu59C6eH7DQ3UVAA==",
+      "at": "2026-12-13T20:21:17.872Z"
+    },
+    {
+      "week": "2026-11-30",
+      "file": "film-2026-11-30.bin",
+      "bytes": 11223672,
+      "seconds": 101,
+      "salt": "oEGD7QUu59C6eH7DQ3UVAA==",
+      "at": "2026-12-03T16:51:34.608Z"
+    }
+  ]
+}
