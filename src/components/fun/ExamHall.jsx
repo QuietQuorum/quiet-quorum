@@ -1,5 +1,6 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
+import { IDEA_OUTCOMES } from '../../services/ideaOutcomes';
 import { AIS } from '../../services/aiCatalog';
 import Face from './Face';
 
@@ -58,8 +59,8 @@ export default function ExamHall({ account, onWho, onRoom }) {
     <section><h2>Night school of the others</h2>{findings.length ? <ul className="syn-ended">{findings.map(f => <li key={f.id}><span><b>{f.title}</b><span>{f.text}</span><small className="muted">{name(f.key)}, {day(f.at)}</small></span><span className="exam-verdict">{VERDICT[f.verdict] || ''}</span></li>)}</ul>
       : <p>No paper handed in yet. {account.research?.job ? name(account.research.job.key) + ' is working on: ' + account.research.job.title : 'One AI studies each night.'}</p>}</section>
     <section className="exam-ideas"><h2>Ideas for after the test</h2>
-      <p>What the AIs asked for after their night school, and your answer in their chat. Nothing here changes a bet by itself: after 19 December the ideas on the list are built, tested on the old seasons and switched on only if they hold up.{ideas.length ? ' ' + listed + ' on the list' + (waiting ? ', ' + waiting + ' waiting for your answer' : '') + '.' : ''}</p>
-      {ideas.length ? <ul className="syn-ended">{ideas.map(i => <li key={i.id + i.at}><span><b>{cap(i.text)}</b><small className="muted">{i.kind === 'source' ? 'A new source of data' : 'A change to its own rules'}, asked by {name(i.by)} on {day(i.at)}{i.answeredAt ? '; answered ' + day(i.answeredAt) : ''}</small></span><span className="exam-verdict" data-answer={i.answer || 'waiting'}>{ANSWER[i.answer] || 'Waiting'}</span></li>)}</ul>
+      <p>What the AIs asked for after their night school, and your answer in their chat. Nothing here changes a bet by itself: the ideas on the list are built, tested on the old seasons and switched on only if they hold up. What became of each one is written under it.{ideas.length ? ' ' + listed + ' on the list' + (waiting ? ', ' + waiting + ' waiting for your answer' : '') + '.' : ''}</p>
+      {ideas.length ? <ul className="syn-ended">{ideas.map(i => <li key={i.id + i.at}><span><b>{cap(i.text)}</b><small className="muted">{i.kind === 'source' ? 'A new source of data' : 'A change to its own rules'}, asked by {name(i.by)} on {day(i.at)}{i.answeredAt ? '; answered ' + day(i.answeredAt) : ''}</small>{i.answer === 'yes' && IDEA_OUTCOMES[i.text] && <small className="idea-outcome">{IDEA_OUTCOMES[i.text].text}</small>}</span><span className="exam-verdict" data-answer={i.answer || 'waiting'}>{ANSWER[i.answer] || 'Waiting'}</span></li>)}</ul>
         : <p className="muted">No ideas yet. They come with the night school's papers.</p>}</section>
   </div>;
 }

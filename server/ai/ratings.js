@@ -6,7 +6,8 @@ const sigmoid = x => 1 / (1 + Math.exp(-x));
 
 /* ---------------------------------------------------------------- Elo --- */
 
-export const ELO = { start: 1500, k: 20, home: 60 };
+// k: 10 since Dec 2026 (night school: speed 10 missed least; 14 simulated seasons: Elo expected -12.6% -> -12.0%).
+export const ELO = { start: 1500, k: 10, home: 60 };
 
 function marginMultiplier(goalDifference) {
   const gd = Math.abs(goalDifference);
@@ -80,7 +81,8 @@ export function eloProbabilities(model, homeId, awayId) {
 
 /* ---------------------------------------------------- Poisson (Dixon-Coles) --- */
 
-export const POISSON = { halfLifeDays: 180, prior: 2, rho: -0.06, minGames: 10, minLeagueGames: 100, maxGoals: 10 };
+// rho: the low-score correction used until enough games are known; fitRho() can set it again from the results (night school idea, Dec 2026). Off: refitted it moved between -0.01 and -0.07 by season and the 14 simulated seasons came out no better.
+export const POISSON = { halfLifeDays: 180, prior: 2, rho: -0.06, fitRho: false, minRhoGames: 2000, minGames: 10, minLeagueGames: 100, maxGoals: 10 };
 
 /**
  * Fit attack and defence strengths for one league with time-weighted Poisson
@@ -157,12 +159,42 @@ export function scoreMatrix(homeRate, awayRate, rho = POISSON.rho, max = POISSON
   return m.map(row => row.map(p => p / total));
 }
 
+/**
+ * The Dixon-Coles low-score correction, set from the games themselves: the rho that makes the counted 0-0, 1-0, 0-1 and 1-1
+ * results most likely, given every league's fitted scoring rates. One value for all leagues (it is small and noisy per league).
+ * The correction leaves the total at 1, so only the four low scores matter. Null when there are too few games.
+ */
+export function fitRho(byLeague, leagues) {
+  const low = [];
+  let n = 0;
+  for (const [league, games] of byLeague) {
+    const fit = leagues.get(league);
+    if (!fit) continue;
+    for (const g of games) {
+      const h = fit.teams.get(g.homeId), a = fit.teams.get(g.awayId);
+      if (!h || !a) continue;
+      n++;
+      if (g.homeScore > 1 || g.awayScore > 1) continue;
+      low.push([Math.exp(fit.mu + fit.home + h.attack + a.defence), Math.exp(fit.mu + a.attack + h.defence), g.homeScore, g.awayScore]);
+    }
+  }
+  if (n < POISSON.minRhoGames) return null;
+  const tau = (l, m, x, y, r) => x === 0 && y === 0 ? 1 - l * m * r : x === 0 ? 1 + l * r : y === 0 ? 1 + m * r : 1 - r;
+  let best = null;
+  for (let r = -0.25; r <= 0.15001; r += 0.005) {
+    let ll = 0, ok = true;
+    for (const [l, m, x, y] of low) { const t = tau(l, m, x, y, r); if (t <= 0) { ok = false; break; } ll += Math.log(t); }
+    if (ok && (!best || ll > best.ll)) best = { rho: Math.round(r * 1000) / 1000, ll };
+  }
+  return best && { rho: best.rho, games: n };
+}
+
 export function poissonPrediction(fit, homeId, awayId) {
   const h = fit?.teams.get(homeId), a = fit?.teams.get(awayId);
   if (!h || !a || h.games < POISSON.minGames || a.games < POISSON.minGames) return null;
   const homeRate = Math.exp(fit.mu + fit.home + h.attack + a.defence);
   const awayRate = Math.exp(fit.mu + a.attack + h.defence);
-  return { homeRate, awayRate, matrix: scoreMatrix(homeRate, awayRate) };
+  return { homeRate, awayRate, matrix: scoreMatrix(homeRate, awayRate, fit.rho ?? POISSON.rho) };
 }
 
 /** Probability of a market outcome under a score matrix. */
@@ -221,6 +253,8 @@ export function buildModels(results, now = Date.now()) {
     const fit = fitPoissonLeague(games, now);
     if (fit) leagues.set(league, fit);
   }
+  const rho = POISSON.fitRho ? fitRho(byLeague, leagues) : null;
+  if (rho) for (const fit of leagues.values()) fit.rho = rho.rho;
   // A team's home league is where it played most of its recent games.
   const homeLeague = new Map();
   for (const [id, counts] of leagueCount) {
@@ -240,7 +274,7 @@ export function buildModels(results, now = Date.now()) {
   return {
     fittedAt: now, results: results.length, form, records: buildRecords(sorted),
     elo: { ratings: elo.ratings, games: elo.games, curve },
-    leagues, homeLeague,
+    leagues, homeLeague, rho: rho?.rho ?? POISSON.rho,
   };
 }
 

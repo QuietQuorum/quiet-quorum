@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fixtureDay } from '../src/services/fixtureDay.js';
 import { config } from './config.js';
 import { log } from './log.js';
+import { getRomanianHistory, romanianId } from './romania.js';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
 const scoreboard = (league, day) => ESPN + league + '/scoreboard?dates=' + day + '&limit=1000';
@@ -225,7 +226,7 @@ function parseTsdb(e) {
   const finished = /^(FT|AET|PEN|AP)$/i.test(e.strStatus || '');
   const postponed = /yes/i.test(e.strPostponed || '') || /^(PST|CANC|ABD|postponed|cancelled)/i.test(e.strStatus || '');
   return { id: 'tsdb-' + e.idEvent, league: 'rou.1', sport_title: 'Romanian Liga I', commence_time: new Date(time).toISOString(),
-    home_team: e.strHomeTeam, away_team: e.strAwayTeam, homeId: 'tsdb-' + e.idHomeTeam, awayId: 'tsdb-' + e.idAwayTeam,
+    home_team: e.strHomeTeam, away_team: e.strAwayTeam, homeId: romanianId(e.strHomeTeam), awayId: romanianId(e.strAwayTeam),
     statusName: postponed ? 'STATUS_POSTPONED' : finished ? 'STATUS_FULL_TIME' : /^(NS|TBD|)$/i.test(e.strStatus || '') ? 'STATUS_SCHEDULED' : 'STATUS_IN_PROGRESS',
     bookmakers: [], tsdb: { finished, postponed, home: Number(e.intHomeScore), away: Number(e.intAwayScore) } };
 }
@@ -442,6 +443,8 @@ export async function getHistory(daysBack = config.historyDays) {
   // Remove cached days that fell out of the window.
   const keep = new Set(days.map(d => d + '.json'));
   for (const name of fs.readdirSync(dir)) if (!keep.has(name)) fs.rmSync(path.join(dir, name), { force: true });
+  // ESPN has no Romanian Liga 1: its games come from football-data.co.uk (one file, refreshed daily).
+  results.push(...await getRomanianHistory(config.dataDir, daysBack, { log }));
   return { results, fetched };
 }
 

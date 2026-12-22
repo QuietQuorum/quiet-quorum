@@ -1505,3 +1505,5 @@ main:has(> .fun-chat) {padding-bottom:0}
 .desk .lb-table th .lb-profile {all:unset;cursor:pointer;margin-left:.5rem;font-size:.72rem;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .desk .lb-table th .lb-profile:hover {color:var(--text)}
 .ai-links {display:flex;gap:.6rem;flex-wrap:wrap}
+
+.idea-outcome {display:block;margin-top:.3rem;color:var(--text);font-size:.8rem}

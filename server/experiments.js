@@ -91,7 +91,7 @@ function eloTrial({ settings, describe, change, ...rest }) {
         rows: settings.map((s, i) => [s.name + (i ? '' : ' (today)'), 'average miss ' + (acc.runs[i].loss / Math.max(1, acc.n)).toFixed(4)]), idea: v === 'clear' ? change(settings[best]) : null };
     } };
 }
-const NOW = { k: 20, home: 60 };   // ratings.js ELO
+const NOW = { k: 10, home: 60 };   // ratings.js ELO (speed 20 until Dec 2026)
 
 /** Scoring rates that fit a match's fair prices: total goals from the goals line, the split from the win chances. */
 export function ratesFrom(over, win) {
@@ -161,7 +161,7 @@ export const EXPERIMENTS = [
   eloTrial({ id: 'elo-home', key: 'elo', title: 'How many points is playing at home worth?', doing: 'replaying seasons with other home bonuses',
     settings: [{ ...NOW, name: '60 points' }, ...[30, 45, 75].map(home => ({ ...NOW, home, name: home + ' points' }))], describe: 'four sizes of home bonus', change: s => 'change my home bonus from 60 to ' + s.home + ' points' }),
   eloTrial({ id: 'elo-speed', key: 'elo', title: 'Do my ratings react too fast or too slowly?', doing: 'replaying seasons at other speeds',
-    settings: [{ ...NOW, name: 'speed 20' }, ...[10, 15, 30].map(k => ({ ...NOW, k, name: 'speed ' + k }))], describe: 'four speeds of learning', change: s => 'change the speed my ratings move at from 20 to ' + s.k }),
+    settings: [{ ...NOW, name: 'speed 10' }, ...[5, 15, 20].map(k => ({ ...NOW, k, name: 'speed ' + k }))], describe: 'four speeds of learning', change: s => 'change the speed my ratings move at from 10 to ' + s.k }),
   eloTrial({ id: 'elo-summer', key: 'elo', title: 'Should I forget a little every summer?', doing: 'replaying seasons with a summer reset',
     settings: [{ ...NOW, name: 'forget nothing' }, ...[0.15, 0.3, 0.45].map(pull => ({ ...NOW, pull, name: 'forget ' + pct(pull, 0) }))], describe: 'ratings that drift back to the average every summer', change: s => s.name + ' of every rating each summer' }),
   eloTrial({ id: 'elo-wide', key: 'elo', title: 'Should a 5-0 count for more than a 1-0?', doing: 'replaying seasons without extra points for big wins',
