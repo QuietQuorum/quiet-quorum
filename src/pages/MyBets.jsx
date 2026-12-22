@@ -80,7 +80,7 @@ const MyBets = ({ autoOnly = false }) => {
           <div className="flex flex-col items-center justify-center py-20 bg-white/5 border border-white/5 rounded-3xl">
             <Archive className="w-16 h-16 text-gray-600 mb-4" />
             <h3 className="text-xl font-bold text-white mb-2">{(autoOnly && strategy !== 'all' ? placedBets.some(b => b.strategy === strategy) : placedBets.length) ? 'No tickets with this status' : 'No bets placed yet'}</h3>
-            <p className="text-gray-400">{autoOnly && down.has(strategy) ? <Link to='/fun?tab=league' className='underline'>See the second division’s table</Link> : autoOnly ? <Link to='/' className='underline'>See every AI’s wallet on the leaderboard</Link> : 'Go to Markets to make your first selection.'}</p>
+            <p className="text-gray-400">{autoOnly && down.has(strategy) ? <Link to='/second-division' className='underline'>See the second division</Link> : autoOnly ? <Link to='/' className='underline'>See every AI’s wallet on the leaderboard</Link> : 'Go to Markets to make your first selection.'}</p>
           </div>
         ) : (
           <motion.div 

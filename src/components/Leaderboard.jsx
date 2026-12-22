@@ -104,7 +104,9 @@ function TestBanner({ test, open }) {
   </div>;
 }
 
-export default function Leaderboard() {
+/** The ranking of one division: 1 = the main leaderboard (with your bet slips), 2 = the second division of the league. */
+export default function Leaderboard({ division = 1 }) {
+  const second = division === 2;
   const { account, aiAction, error } = useBetContext();
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
@@ -115,16 +117,16 @@ export default function Leaderboard() {
 
   const rows = useMemo(() => {
     const down = secondDivision(account);
-    const out = Object.entries(AIS).filter(([key]) => !down.has(key)).map(([key, meta]) => {
+    const out = Object.entries(AIS).filter(([key]) => second ? down.has(key) : !down.has(key)).map(([key, meta]) => {
       const wallet = account.ais[key] || { season: 1, deposit: STARTING_BALANCE * 100 };
       const tickets = account.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === wallet.season);
       return { key, ...meta, wallet, tickets, stats: aiStats(tickets, wallet.deposit / 100) };
     });
     const manualSeason = account.ais.manual?.season || 1;
     const manual = account.tickets.filter(t => t.source === 'manual' && (t.season || 1) === manualSeason);
-    if (manual.length) out.push({ key: 'manual', ...MANUAL, manual: true, wallet: account.ais.manual || {}, tickets: manual, stats: aiStats(manual, 0) });
+    if (manual.length && !second) out.push({ key: 'manual', ...MANUAL, manual: true, wallet: account.ais.manual || {}, tickets: manual, stats: aiStats(manual, 0) });
     return out.sort((a, b) => b.stats.profit - a.stats.profit || b.stats.roi - a.stats.roi);
-  }, [account]);
+  }, [account, second]);
 
   async function run(key, action) {
     setBusy(key + action); setMessage('');
@@ -148,13 +150,13 @@ export default function Leaderboard() {
   const status = error ? 'Server unreachable · ' + error : account.engine?.error ||
     ('Engine checked ' + ago(account.engine?.lastTick) + ' · ' + (models.status === 'ready' ? 'models trained on ' + models.results?.toLocaleString() + ' results' : models.status === 'failed' ? 'model training failed, retrying' : 'learning team ratings…'));
 
-  return <section className="leaderboard" aria-labelledby="lb-title">
+  return <section className="leaderboard" aria-labelledby={second ? 'lb2-title' : 'lb-title'}>
     <Reveal as="div" className="trial-heading">
-      <div><h2 id="lb-title">AI leaderboard</h2><p role="status">{status}</p></div>
-      <div className="lb-total"><small>All AIs combined</small><PL value={totals.profit} size="lg" animated /><small>{totals.pending} open · {totals.reserved.toFixed(2)} RON at risk</small></div>
+      <div><h2 id={second ? 'lb2-title' : 'lb-title'}>{second ? 'Second division' : 'AI leaderboard'}</h2><p role="status">{status}</p></div>
+      <div className="lb-total"><small>{second ? 'Second division combined' : 'All AIs combined'}</small><PL value={totals.profit} size="lg" animated /><small>{totals.pending} open · {totals.reserved.toFixed(2)} RON at risk</small></div>
     </Reveal>
 
-    {account.test && <TestBanner test={account.test} open={account.tickets.filter(t => t.status === 'pending' && !secondDivision(account).has(t.strategy)).length} />}
+    {account.test && !second && !account.league?.started && <TestBanner test={account.test} open={account.tickets.filter(t => t.status === 'pending' && !secondDivision(account).has(t.strategy)).length} />}
 
     <div className="family-grid" role="group" aria-label="AI families">{families.map(f => <button type="button" key={f.key} className="family" aria-pressed={group?.key === f.key} onClick={() => choose(group?.key === f.key ? null : f.key)}>
       <span className="family-name">{f.name}<small>{f.ais.length} AIs</small></span>
@@ -174,7 +176,7 @@ export default function Leaderboard() {
       </tr></thead>
       <tbody>{shown.map(r => <tr key={r.key} className={r.wallet.enabled === false ? 'paused' : ''}>
         <td className="rank">{r.rank}</td>
-        <th scope="row"><Link to={r.manual ? '/my-bets' : '/ai-tickets?strategy=' + r.key}>{r.name}</Link><small>{r.manual ? 'Your bet slips' : r.method}{r.wallet.topUps?.length ? ' · topped up +' + r.wallet.topUps.reduce((s, t) => s + t.amount, 0) + ' RON' : ''}{r.wallet.enabled === false ? ' · paused' : ''}</small></th>
+        <th scope="row"><Link to={r.manual ? '/my-bets' : '/ai-tickets?strategy=' + r.key}>{r.name}</Link>{!r.manual && <Link className="lb-profile" to={'/fun?who=' + r.key}>Profile</Link>}<small>{r.manual ? 'Your bet slips' : r.method}{r.wallet.topUps?.length && r.wallet.deposit > STARTING_BALANCE * 100 ? ' · topped up +' + r.wallet.topUps.reduce((s, t) => s + t.amount, 0) + ' RON' : ''}{r.wallet.enabled === false ? ' · paused' : ''}</small></th>
         <td className="num"><PL value={r.stats.profit} animated /></td>
         <td className={'num pl-' + trend(r.stats.roi)}>{r.stats.settled ? percent(r.stats.roi) : '-'}</td>
         <td className="num">{r.manual ? '-' : r.stats.balance.toFixed(2)}<small>{r.stats.pending} open{r.stats.reserved ? ' · ' + r.stats.reserved.toFixed(2) : ''}</small></td>
@@ -186,7 +188,7 @@ export default function Leaderboard() {
       </tr>)}</tbody>
     </table></Reveal>
     {!group && rows.length > SHORT && <button type="button" className="link-button" aria-expanded={full} onClick={() => setFull(v => !v)}>{full ? 'Show only the top ' + SHORT : 'Show all ' + rows.length + ' accounts'}</button>}
-    <p className="trial-caption">Each AI starts every season with {STARTING_BALANCE} RON of practice money. Ranked by profit. ROI = profit ÷ amount staked on settled tickets. A positive CLV over 50+ bets is the strongest early sign an AI has a real edge, because it is far less noisy than win rate.</p>
+    <p className="trial-caption">{second ? 'Second-division bets stay out of the main leaderboard and its totals. ' : ''}Each AI starts every season with {STARTING_BALANCE} RON of practice money. Ranked by profit. ROI = profit ÷ amount staked on settled tickets. A positive CLV over 50+ bets is the strongest early sign an AI has a real edge, because it is far less noisy than win rate.</p>
 
     <Reveal as="div"><h3 className="lb-sub">Profit over time</h3>
     <ProfitChart rows={shown} /></Reveal>
@@ -217,7 +219,7 @@ export default function Leaderboard() {
           <button disabled={!!busy || wallet.enabled === false} onClick={() => run(key, 'scan')}>Scan now</button>
           <HoldButton disabled={!!busy} onConfirm={() => run(key, 'new-season')} confirmText={'Start a new season for ' + meta.name + '? Its balance goes back to ' + STARTING_BALANCE + ' RON. Old tickets stay in the history.'}>Hold for new season</HoldButton>
         </div>}
-        <Link to={'/ai-tickets?strategy=' + key}>View tickets <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" /></Link>
+        <div className="ai-links"><Link to={'/ai-tickets?strategy=' + key}>View tickets <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" /></Link><Link to={'/fun?who=' + key}>Profile <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" /></Link></div>
       </article>;
       })}</div>
     </details>)}

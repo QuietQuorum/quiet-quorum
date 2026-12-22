@@ -17,6 +17,7 @@ export default function Home() {
     </header>
     <ChairCard chair={account.chair} />
     <Leaderboard />
+    {secondDivision(account).size > 0 && <p className="trial-caption"><Link to="/second-division">See the second division ({secondDivision(account).size} AIs)</Link></p>}
     {STATIC ? <p className="trial-caption">Online view: updated about every 15 minutes by GitHub Actions. View-only; make changes in the local app.</p> : <SlipNotificationSettings />}
   </div>;
 }

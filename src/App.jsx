@@ -16,6 +16,7 @@ import Analytics from './pages/Analytics';
 import Standings from './pages/Standings';
 import Fun from './pages/Fun';
 import Chair from './pages/Chair';
+import SecondDivision from './pages/SecondDivision';
 import Council from './pages/Council';
 import SecretDoor from './components/SecretDoor';
 import MatchDetail from './pages/MatchDetail';
@@ -64,6 +65,7 @@ const App = () => {
               <Route path="/match/:id" element={<MatchDetail />} />
               <Route path="/ticket/:id" element={<TicketDetail />} />
               <Route path="/chair" element={<Chair />} />
+              <Route path="/second-division" element={<SecondDivision />} />
               <Route path="/council" element={<Council />} />
             </Routes>
           </main>

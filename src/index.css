@@ -1500,3 +1500,8 @@ main:has(> .fun-chat) {padding-bottom:0}
 /* Exam hall: ideas for after the test */
 .exam-ideas .exam-verdict[data-answer=yes] {color:var(--accent);border-color:var(--accent)}
 .exam-ideas .exam-verdict[data-answer=no] {opacity:.6}
+
+/* Second division page: profile links next to an AI's name and on its card. */
+.desk .lb-table th .lb-profile {all:unset;cursor:pointer;margin-left:.5rem;font-size:.72rem;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.desk .lb-table th .lb-profile:hover {color:var(--text)}
+.ai-links {display:flex;gap:.6rem;flex-wrap:wrap}
