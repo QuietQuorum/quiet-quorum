@@ -33,6 +33,8 @@ export const config = {
   oddsApiKey: env.ODDS_API_KEY || '',
   // Free Groq key (GROQ_API_KEY secret): the daily council's chair thinks with it. Without it the chair follows fixed rules.
   groqKey: env.GROQ_API_KEY || '',
+  // Free API-Football key (API_FOOTBALL_KEY secret): the injury scout (server/injuries.js). Without it there is no injury list.
+  apiFootballKey: env.API_FOOTBALL_KEY || '',
   groqModel: env.GROQ_MODEL || 'openai/gpt-oss-120b',
   // Free plan: 500 requests a month. Two leagues every 3 hours = 2 × 8 × 30 = 480.
   oddsApiSports: (env.ODDS_API_SPORTS || 'soccer_epl,soccer_spain_la_liga').split(',').map(s => s.trim()).filter(Boolean),

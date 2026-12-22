@@ -22,6 +22,7 @@ import { readTips } from './tips.js';
 import { councilUpdates, holdCouncil } from './council.js';
 import { dailyResults, dailyState, finalChecks, holdDaily } from './daily.js';
 import { postMortem, recordPrices, scoutLineups, scoutReport, scoutState } from './scouts.js';
+import { scoutInjuries } from './injuries.js';
 import LAB from './ai/signals.json' with { type: 'json' };
 import { backup, readJson, writeJson } from './store.js';
 import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
@@ -375,6 +376,7 @@ export async function tick({ force = false } = {}) {
       const daily = dailyState(state);
       const first = daily.meetings.slice(0, 2).flatMap(m => m.picks.filter(p => !p.final).map(p => p.matchId));
       await scoutLineups(state, matches, { now: Date.now(), first });
+      await scoutInjuries(state, { key: config.apiFootballKey, now: Date.now() });
       const ctx = { now: Date.now(), matches, models, standings, tips: readTips(), readOptions };
       const sitting = models ? await holdDaily(state, ctx) : null;
       // After the sitting the council may write to the owner (the full bet goes to his phone, his choice).

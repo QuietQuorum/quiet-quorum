@@ -11,6 +11,7 @@
 import { getResults, getSummary, isTsdb } from './feed.js';
 import { log } from './log.js';
 import LAB from './ai/signals.json' with { type: 'json' };
+import { injuriesFor, injuryFlags } from './injuries.js';
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -204,8 +205,11 @@ export function scoutReport(state, match) {
     if (mine <= SCOUT.tired && theirs - mine >= SCOUT.restGap) flags.push({ kind: 'rest', side, against: true, severity: 1,
       text: teamOf(match, side) + ' had ' + Math.round(mine) + ' days of rest, the opponent ' + Math.round(theirs) + '.' });
   }
+  flags.push(...injuryFlags(state, match));
   for (const f of flags) { const note = labNote(f.kind); if (note) f.lab = note; }
+  const hurt = { home: injuriesFor(state, match, 'home'), away: injuriesFor(state, match, 'away') };
   return { move, lineup: lineup?.home ? { home: lineup.home, away: lineup.away, at: lineup.at } : null, rest: rest || null, flags,
+    injuries: hurt.home.length || hurt.away.length ? hurt : null,
     pts: entry?.pts?.length || 0 };
 }
 

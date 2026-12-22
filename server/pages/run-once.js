@@ -92,6 +92,11 @@ status.daily = { chairReady: Boolean(config.groqKey), lastSitting: sitting?.day 
 // The night school and the rare-price watch: counts only.
 status.research = { studying: Boolean(state.research?.job), seasonsRead: state.research?.job?.done ?? null, findings: state.research?.findings?.length || 0,
   pricesWatched: Object.keys(state.rare?.watch || {}).length, alerts: state.rare?.alerts?.length || 0, ready: Boolean(state.rare) };
+// The injury scout: numbers only (no names or teams).
+const hurt = state.scouts?.injuries;
+status.injuries = { keySet: Boolean(config.apiFootballKey), lastTry: hurt?.at ? new Date(hurt.at).toISOString() : null, lastOk: hurt?.okAt ? new Date(hurt.okAt).toISOString() : null,
+  teams: Object.keys(hurt?.teams || {}).length, players: Object.values(hurt?.teams || {}).reduce((s, l) => s + l.length, 0), callsToday: hurt?.calls || 0,
+  error: hurt?.error ? hurt.error.replace(/[0-9a-f]{20,}/gi, '...') : null };
 status.alchemist = { tried: state.alchemy?.tried || 0, exams: state.alchemy?.exams.length || 0, passed: state.alchemy?.exams.filter(e => e.passed).length || 0 };
 // The weekly meeting: when it was held, numbers only.
 const week = state.council?.meetings?.[0];
