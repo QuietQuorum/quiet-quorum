@@ -145,16 +145,16 @@ test('rest: a tired team with a fresher opponent stays off the main ticket, not 
   assert.ok(run(w, { matches: extra }, [openMain])[0].selections.some(s => s.matchId === 'g0'));
 });
 
-test('scaled: same picks, 10% and 1% of the bankroll, counting money on open tickets', () => {
+test('scaled: same picks, 5% and 1% of the bankroll, counting money on open tickets', () => {
   const w = world(12);
   const scaled = (deposit, tickets = []) => reborn({ deposit, tickets }, w.matches, { now, models: w.models, readOptions, key: 'rebornScaled', stakeFor: scaledStake });
   const fixed = run(w), a = scaled(20000);
   assert.deepEqual(a.map(t => t.selections.map(s => s.matchId)), fixed.map(t => t.selections.map(s => s.matchId)));
-  assert.deepEqual(a.map(t => [t.strategy, t.tier, t.stake]), [['rebornScaled', 'main', 20], ['rebornScaled', 'bomb', 2]]);
-  assert.equal(scaled(50000)[0].stake, 50);
-  assert.deepEqual(scaled(5000).map(t => t.stake), [5, 1], 'a small wallet still bets, at least 1 RON');
+  assert.deepEqual(a.map(t => [t.strategy, t.tier, t.stake]), [['rebornScaled', 'main', 10], ['rebornScaled', 'bomb', 2]]);
+  assert.equal(scaled(50000)[0].stake, 25);
+  assert.deepEqual(scaled(5000).map(t => t.stake), [2.5, 1], 'a small wallet still bets, at least 1 RON');
   assert.equal(scaled(50).length, 0);
-  // 200 RON with a 20 RON main ticket open: the bomb is still 1% of 200.
+  // 200 RON with a 10 RON main ticket open: the bomb is still 1% of 200.
   assert.deepEqual(scaled(20000, [{ ...a[0] }]).map(t => [t.tier, t.stake]), [['bomb', 2]]);
 });
 

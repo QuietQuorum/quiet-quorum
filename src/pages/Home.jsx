@@ -6,14 +6,14 @@ import Leaderboard from '../components/Leaderboard';
 import SlipNotificationSettings from '../components/SlipNotificationSettings';
 import { STATIC } from '../services/api';
 import { useBetContext } from '../context/BetContext';
-import { secondDivision } from '../services/division';
+import { retired, secondDivision } from '../services/division';
 import { ArrowUpRight } from 'lucide-react';
 
 export default function Home() {
   const { account } = useBetContext();
   return <div className="desk">
     <header><h1>Quiet<br/><em>Quorum.</em></h1>
-      <div><p>{Object.keys(AIS).length - secondDivision(account).size} betting AIs run around the clock on practice money. Track who is up and who is down.</p><Link to="/bets">Today’s fixtures <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" /></Link></div>
+      <div><p>{Object.keys(AIS).length - secondDivision(account).size - retired(account).size} betting AIs run around the clock on practice money. Track who is up and who is down.</p><Link to="/bets">Today’s fixtures <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" /></Link></div>
     </header>
     <ChairCard chair={account.chair} />
     <Leaderboard />

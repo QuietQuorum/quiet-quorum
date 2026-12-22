@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useBetContext } from '../context/BetContext';
 import { AI_GROUPS, AIS, MANUAL, STARTING_BALANCE } from '../services/aiCatalog';
-import { secondDivision } from '../services/division';
+import { retired, secondDivision } from '../services/division';
 import { aiStats, dailyProfit } from '../services/aiStats';
 import { STATIC } from '../services/api';
 import { testDay } from '../services/fixtureDay';
@@ -116,8 +116,8 @@ export default function Leaderboard({ division = 1 }) {
   const choose = key => { setFull(false); setParams(key ? { group: key } : {}, { replace: true }); };
 
   const rows = useMemo(() => {
-    const down = secondDivision(account);
-    const out = Object.entries(AIS).filter(([key]) => second ? down.has(key) : !down.has(key)).map(([key, meta]) => {
+    const down = secondDivision(account), gone = retired(account);
+    const out = Object.entries(AIS).filter(([key]) => !gone.has(key) && (second ? down.has(key) : !down.has(key))).map(([key, meta]) => {
       const wallet = account.ais[key] || { season: 1, deposit: STARTING_BALANCE * 100 };
       const tickets = account.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === wallet.season);
       return { key, ...meta, wallet, tickets, stats: aiStats(tickets, wallet.deposit / 100) };

@@ -16,6 +16,11 @@ export const LEAGUE = {
   // The six the review council voted to retire. Each drops unless it finished the test in profit.
   candidates: ['slips', 'slipsScaled', 'elo', 'poisson', 'rebornPlus', 'unhinged'],
   minSettled: 5,                               // fewer settled tickets in a season: cannot go up or down
+  // The owner's decisions after the test (22 Dec 2026), each applied once: a move to a division, or retirement for good.
+  decisions: [
+    { id: '2026-12-22-favorites', key: 'favorites', to: 2, text: 'Favorites goes down to the second division: the same favourites as Favorites singles, but tied together, lost five times faster over 14 seasons.' },
+    { id: '2026-12-22-slips', key: 'slips', retire: true, text: '60 / 10 slips retires for good. A 60 RON stake on a 200 RON wallet went broke in every one of 14 seasons; 60 / 10 scaled carries the rules on.' },
+  ],
 };
 
 // Ways a second-division AI can play its own picks. Rotated after a losing week.
@@ -33,6 +38,8 @@ export function leagueState(state) {
   return state.league;
 }
 // AIs marked `secondDivision` in the catalog join there and keep their own rules: no tactics for them.
+/** AIs retired for good: they place no more bets and leave the tables (their old tickets stay in the history). */
+export const retiredKeys = state => new Set(state.league?.retired || []);
 export const divisionOf = (state, key) => state.league?.divisions?.[key] || (AIS[key]?.secondDivision ? 2 : 1);
 export const inSecond = (state, key) => divisionOf(state, key) === 2;
 
@@ -42,7 +49,7 @@ const settledIn = (tickets, key, from, to) => tickets.filter(t => t.source === '
 
 /** Table rows for one division over the AIs' current wallet season: profit, staked, settled, ROI. */
 export function table(state, division) {
-  const retired = new Set((state.nursery?.born || []).filter(b => b.retired).map(b => b.key));
+  const retired = new Set([...(state.nursery?.born || []).filter(b => b.retired).map(b => b.key), ...retiredKeys(state)]);
   return Object.keys(AIS).filter(key => state.ais?.[key] && key !== 'manual' && !retired.has(key) && divisionOf(state, key) === division).map(key => {
     const season = state.ais[key].season || 1;
     const all = state.tickets.filter(t => t.source === 'ai' && t.strategy === key && (t.season || 1) === season);
@@ -97,9 +104,31 @@ export function leagueTick(state, { now = Date.now(), newSeason }) {
     return true;
   }
   joining(state, lg, now);
+  decide(state, lg, now);
   if (now >= lg.seasonEnd) endSeason(state, lg, now, newSeason);
   rotateTactics(state, lg, now);
   return true;
+}
+
+/** The owner's decisions (LEAGUE.decisions), once each, while the league runs. */
+function decide(state, lg, now) {
+  lg.decided ||= []; lg.retired ||= [];
+  for (const d of LEAGUE.decisions) {
+    if (lg.decided.includes(d.id) || !state.ais[d.key]) continue;
+    lg.decided.push(d.id);
+    if (d.retire) {
+      if (!lg.retired.includes(d.key)) lg.retired.push(d.key);
+      state.ais[d.key].enabled = false;
+      state.ais[d.key].note = 'Retired for good on ' + new Date(now).toISOString().slice(0, 10) + '. Open tickets still settle.';
+      delete lg.tactics[d.key];
+      event(lg, now, 'retired', d.text, [d.key]);
+    } else {
+      lg.divisions[d.key] = d.to;
+      if (d.to === 2 && !AIS[d.key].secondDivision) lg.tactics[d.key] ||= { name: 'base', since: new Date(now).toISOString(), tried: ['base'], history: [] };
+      if (d.to === 1) delete lg.tactics[d.key];
+      event(lg, now, d.to === 2 ? 'relegated' : 'promoted', d.text, [d.key]);
+    }
+  }
 }
 
 /** New AIs that start in the second division: once each, also when the league is already running. */
@@ -211,5 +240,5 @@ export function leaguePublic(state, now = Date.now()) {
   const at = { candidates: LEAGUE.candidates, start: state.test ? state.test.end : LEAGUE.start, seasonDays: LEAGUE.seasonDays, minSettled: LEAGUE.minSettled, tactics: TACTICS };
   if (!lg?.started) return { ...at, started: null };
   return { ...at, started: lg.started, season: lg.season, seasonStart: lg.seasonStart, seasonEnd: lg.seasonEnd, divisions: lg.divisions,
-    history: lg.history, tactics: lg.tactics, events: lg.events, testSeasons: lg.testSeasons, awards: lg.awards || null, now };
+    retired: lg.retired || [], history: lg.history, tactics: lg.tactics, events: lg.events, testSeasons: lg.testSeasons, awards: lg.awards || null, now };
 }

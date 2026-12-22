@@ -62,8 +62,8 @@ Object.assign(AIS, {
   rebornScaled: {
     name: '60/10 REBORN scaled',
     short: 'RBRN%',
-    method: 'REBORN picks, 10% / 1% stakes',
-    description: 'The same rules and picks as 60/10 REBORN, but the stake grows and shrinks with the wallet: 10% of the bankroll on the main ticket and 1% on the bomb (minimum 1 RON). Starting from 200 RON that is 20 RON and 2 RON. It cannot empty the wallet in a few bets; it does not change the chance of winning. Started on 30 Nov 2026.',
+    method: 'REBORN picks, 5% / 1% stakes',
+    description: 'The same rules and picks as 60/10 REBORN, but the stake grows and shrinks with the wallet: 5% of the bankroll on the main ticket (10% until 22 Dec 2026) and 1% on the bomb (minimum 1 RON). Starting from 200 RON that is 10 RON and 2 RON. It cannot empty the wallet in a few bets; it does not change the chance of winning. Started on 30 Nov 2026.',
   },
   rebornPlus: {
     name: '60/10 REBORN+',

@@ -141,3 +141,17 @@ test('chats: rooms before and after the drop, rule-based lines, Groq lines clean
   assert.equal((await socialTick(state, { now: Date.parse('2026-12-22T19:00:00Z') })).length, 0, 'once a day');
   assert.equal(socialState(state).chats.length, made.length);
 });
+
+test('the owner\'s decisions apply once: Favorites goes down, 60 / 10 slips retires', () => {
+  const { state, newSeason } = world();
+  leagueTick(state, { now: NOW, newSeason });
+  leagueTick(state, { now: NOW + 60000, newSeason });
+  assert.equal(state.league.divisions.favorites, 2);
+  assert.equal(state.league.tactics.favorites.name, 'base');
+  assert.ok(state.league.retired.includes('slips'));
+  assert.equal(state.ais.slips.enabled, false);
+  assert.ok(!table(state, 2).some(r => r.key === 'slips') && !table(state, 1).some(r => r.key === 'slips'), 'out of both tables');
+  const told = state.league.events.filter(e => e.keys.includes('slips') && e.kind === 'retired').length;
+  leagueTick(state, { now: NOW + 120000, newSeason });
+  assert.equal(state.league.events.filter(e => e.keys.includes('slips') && e.kind === 'retired').length, told, 'said once');
+});

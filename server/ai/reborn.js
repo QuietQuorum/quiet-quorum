@@ -281,8 +281,10 @@ function bestBomb(pool, caps) {
   return pool.slice(0, pool.length >= rule.bigFrom ? rule.maxLegs : rule.smallMax);
 }
 
-/** Stake for 60/10 REBORN scaled: 10% of the bankroll on the main ticket, 1% on the bomb, at least 1 RON (in cents). */
-export const scaledStake = (tier, bankroll) => Math.max(100, Math.floor(bankroll * (tier === 'main' ? 0.10 : 0.01)));
+/** Shares of the bankroll for 60/10 REBORN scaled. Main 10% until 22 Dec 2026, then 5% (owner, after the test: smaller falls). */
+export const SCALED = { main: 0.05, bomb: 0.01 };
+/** Stake for 60/10 REBORN scaled: a share of the bankroll, at least 1 RON (in cents). */
+export const scaledStake = (tier, bankroll) => Math.max(100, Math.floor(bankroll * (tier === 'main' ? SCALED.main : SCALED.bomb)));
 
 /**
  * The legs a pick puts on a ticket: one, or for a Bet Builder the pick and over 1.5
