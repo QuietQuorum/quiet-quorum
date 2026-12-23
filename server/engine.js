@@ -38,6 +38,7 @@ import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
 import { LADDERS, ladderAt } from './ai/ladder.js';
 import { firstHalfPrices } from './firstHalfPrices.js';
+import { correctExtended, correctionReport } from './corrections.js';
 import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
 // Tickets of the two hidden councils and of the syndicates (fun page): never on the normal dashboard or in the normal notifications.
@@ -219,7 +220,8 @@ export async function settle(now) {
   for (const ticket of open) for (const leg of ticket.selections) {
     if (!HALF_TIME_MARKETS.has(leg.market) || leg.halfTime || !results[leg.matchId] || results[leg.matchId].void) continue;
     const half = await getHalfTime(leg.matchId);
-    if (half !== undefined) leg.halfTime = half ? half[0] + '–' + half[1] : 'unknown';
+    // The page can lag behind the final score: "unknown" (a refund) only after a few hours.
+    if (half || (half === null && now - Date.parse(leg.matchDate || ticket.matchDate) > 6 * 3600000)) leg.halfTime = half ? half[0] + '–' + half[1] : 'unknown';
     if (leg.live && Number.isFinite(results[leg.matchId].firstGoal)) leg.firstGoal = results[leg.matchId].firstGoal;
   }
   const changed = [];
@@ -316,6 +318,16 @@ async function tellLeague(state) {
   if (fresh.length) await sendReport('League news', fresh.map(e => e.text).join('\n'), undefined, 3, '/fun?tab=paddock').catch(() => {});
 }
 
+const ticketOwner = t => t.source === 'manual' ? 'You' : t.source === 'syndicate' ? 'Syndicate' : ['council', 'daily'].includes(t.source) ? 'The council' : AIS[t.strategy]?.name || t.strategy;
+/** Runs until its work is done, once: tickets refunded by mistake after extra time or penalties (corrections.js). */
+async function correctRefunds(now) {
+  const done = await correctExtended(state, { now, results: getResults, halfTime: getHalfTime });
+  if (!done) return;
+  log.info('Old refunds checked: ' + done.tickets.length + ' tickets and ' + done.picks + ' council picks corrected');
+  const report = correctionReport(done, ticketOwner);
+  if (report) await sendReport(report.title, report.body, undefined, 3, '/ai-tickets').catch(() => {});
+}
+
 export async function tick({ force = false } = {}) {
   if (busy) return;
   busy = true;
@@ -325,6 +337,7 @@ export async function tick({ force = false } = {}) {
     if (!fitting && now - lastFit > REFIT_EVERY) refit();
     settled.push(...await settle(now));
     if (settled.length) log.info('Settled ' + settled.length + ' tickets');
+    try { await correctRefunds(now); } catch (error) { log.error('Correcting old refunds failed: ' + error.stack); }
     try { councilUpdates(state, now); } catch (error) { log.error('Council updates failed: ' + error.stack); }
     let matches;
     try {

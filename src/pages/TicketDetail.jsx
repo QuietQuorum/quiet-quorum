@@ -94,6 +94,7 @@ export default function TicketDetail() {
       <div><small>Result</small><strong className={settled ? (profit >= 0 ? 'pl-up' : 'pl-down') : ''}>{settled ? ron(profit) : t.status === 'void' ? '±0.00 RON' : 'open'}</strong></div>
       <div><small title="Closing line value">CLV</small><strong className={cls(clv)}>{clv === null ? '-' : signed(clv)}</strong></div>
     </Reveal>
+    {t.corrected && <p className="lede">Corrected on {when(t.corrected)}: a match here went to extra time or penalties and was first refunded by mistake. It now counts with its score after 90 minutes.</p>}
     {explanation ? <Reveal><h2>Why this ticket</h2><div className="ticket-why">{explanation.split('\n\n').map((block, i) => block.startsWith('- ')
       ? <ul key={i}>{block.split('\n').map((line, j) => <li key={j}>{line.slice(2)}</li>)}</ul> : <p key={i}>{block}</p>)}</div></Reveal>
       : t.rationale && <p className="lede">Why: {t.rationale}</p>}

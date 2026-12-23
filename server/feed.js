@@ -282,13 +282,18 @@ export async function getTsdbResults(days) {
  */
 export async function getHalfTime(id) {
   if (isTsdb(id)) return null;
-  try {
-    const data = await getJson(ESPN + 'all/summary?event=' + encodeURIComponent(id));
-    const teams = data.header?.competitions?.[0]?.competitors || [];
-    const half = side => Number(teams.find(c => c.homeAway === side)?.linescores?.[0]?.displayValue);
-    const h = half('home'), a = half('away');
-    return Number.isFinite(h) && Number.isFinite(a) ? [h, a] : null;
-  } catch { return undefined; }
+  try { const p = await getPeriods(id); return p ? [p.home[0], p.away[0]] : null; } catch { return undefined; }
+}
+
+/**
+ * Goals per period from the match page, without the shoot-out: { home: [1, 1, 0, 0], away: [0, 2, 0, 0] }. ESPN writes zeros
+ * where it does not know them, so they must add up to the final score; otherwise null. Throws when the download failed.
+ */
+async function getPeriods(id) {
+  const teams = (await getJson(ESPN + 'all/summary?event=' + encodeURIComponent(id))).header?.competitions?.[0]?.competitors || [];
+  const of = side => { const t = teams.find(c => c.homeAway === side), goals = (t?.linescores || []).slice(0, 4).map(l => Number(l.displayValue)); return goals.length && goals.reduce((x, y) => x + y, 0) === Number(t.score) ? goals : null; };
+  const home = of('home'), away = of('away');
+  return home && away ? { home, away } : null;
 }
 
 /* ------------------------------------------------- first-half prices --- */
@@ -379,14 +384,6 @@ function ninetyMinutes(game, home, away) {
   const inTime = goals.filter((g, i) => minutes[i] <= 90);
   return [of(home, inTime), of(away, inTime)];
 }
-/** The same from the match page, which has the goals of each period: { home: [1, 1, 0, 0], away: [0, 2, 0, 0] }, or undefined. */
-async function getPeriods(id) {
-  try {
-    const teams = (await getJson(ESPN + 'all/summary?event=' + encodeURIComponent(id))).header?.competitions?.[0]?.competitors || [];
-    return Object.fromEntries(['home', 'away'].map(side => [side, (teams.find(c => c.homeAway === side)?.linescores || []).map(l => Number(l.displayValue))]));
-  } catch { return undefined; }
-}
-
 function parseResult(event, periods) {
   const type = event.status?.type;
   if (['STATUS_CANCELED', 'STATUS_CANCELLED', 'STATUS_ABANDONED', 'STATUS_POSTPONED'].includes(type?.name)) {
@@ -401,7 +398,7 @@ function parseResult(event, periods) {
   const [homeScore, awayScore] = !beyondNinety(event.status) ? [final(home), final(away)] : ninetyMinutes(game, home, away) || [halves('home'), halves('away')];
   if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) return null;
   return { homeTeam: home.team.name, awayTeam: away.team.name, homeId: home.team.id, awayId: away.team.id,
-    homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date), firstGoal: firstGoal(game),
+    homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date), firstGoal: firstGoal(game), ...(beyondNinety(event.status) && { extended: true }),
     winningSelection: homeScore > awayScore ? home.team.name : homeScore < awayScore ? away.team.name : 'Draw' };
 }
 
@@ -419,7 +416,7 @@ export async function getResults(days, wanted = new Set()) {
       const data = await getJson(scoreboard('all', day));
       for (const event of data.events || []) {
         let r = parseResult(event);
-        if (!r && !results[event.id] && event.status?.type?.completed && wanted.has(event.id)) r = parseResult(event, await getPeriods(event.id));
+        if (!r && !results[event.id] && event.status?.type?.completed && wanted.has(event.id)) r = parseResult(event, await getPeriods(event.id).catch(() => null));
         if (r) results[event.id] = r;
       }
       checked.add(day);

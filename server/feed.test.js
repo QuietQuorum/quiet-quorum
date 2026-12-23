@@ -60,17 +60,20 @@ test('a match decided in extra time or on penalties settles on its 90 minutes', 
     competitions: [{ details, competitors: [{ homeAway: 'home', score: home, team: { id: '340', name: 'Notts County' } }, { homeAway: 'away', score: away, team: { id: '346', name: 'Blackpool' } }] }] });
   const aet = { period: 4, type: { name: 'STATUS_FINAL_AET', state: 'post', completed: true, detail: 'AET', shortDetail: 'AET' } };
   const events = [event('real', '2', '2', [goal('340', "32'"), goal('346', "50'"), goal('346', "79'"), goal('340', "90'+4'"), goal('340', "94'", so), goal('346', "94'", so), goal('346', "97'", so)]),
-    event('late', '2', '1', [goal('340', "10'"), goal('346', "88'"), goal('340', "105'+1'")], aet), event('nolist', '3', '2', [], aet), event('other', '3', '2', [], aet)];
-  const periods = { header: { competitions: [{ competitors: [['home', [1, 1, 0, 1]], ['away', [0, 2, 0, 0]]].map(([homeAway, l]) => ({ homeAway, linescores: l.map(n => ({ displayValue: String(n) })) })) }] } };
+    event('late', '2', '1', [goal('340', "10'"), goal('346', "88'"), goal('340', "105'+1'")], aet), event('nolist', '3', '2', [], aet), event('other', '3', '2', [], aet), event('zeros', '1', '1', [])];
+  const page = (home, away) => ({ header: { competitions: [{ competitors: [['home', ...home], ['away', ...away]].map(([homeAway, score, l]) => ({ homeAway, score, linescores: l.map(n => ({ displayValue: String(n) })) })) }] } });
+  const pages = { real: page(['2', [1, 1, 0, 0, 2]], ['2', [0, 2, 0, 0, 3]]), nolist: page(['3', [1, 1, 0, 1]], ['2', [0, 2, 0, 0]]), zeros: page(['1', [0, 0, 0, 0, 5]], ['1', [0, 0, 0, 0, 4]]) };
   const real = globalThis.fetch, asked = []; t.after(() => { globalThis.fetch = real; });
-  globalThis.fetch = async url => { asked.push(String(url)); return new Response(JSON.stringify(String(url).includes('summary') ? periods : { events })); };
-  const { results } = await getResults(['20261222'], new Set(['real', 'late', 'nolist']));
+  globalThis.fetch = async url => { asked.push(String(url)); return new Response(JSON.stringify(String(url).includes('summary') ? pages[String(url).split('event=')[1]] : { events })); };
+  const { results } = await getResults(['20261222'], new Set(['real', 'late', 'nolist', 'zeros']));
   const score = id => results[id] && [results[id].homeScore, results[id].awayScore, results[id].winningSelection];
   assert.deepEqual(score('real'), [2, 2, 'Draw'], 'penalties do not count');
   assert.deepEqual(score('late'), [1, 1, 'Draw'], 'a goal in extra time does not count');
   assert.deepEqual(score('nolist'), [2, 2, 'Draw'], 'without a list of goals, the match page tells');
   assert.equal(score('other'), undefined, 'nobody has a bet on it: not asked');
-  assert.equal(asked.filter(u => u.includes('summary')).length, 1);
+  // ESPN writes 0-0 for every period when it does not know them (Cannes 1-1 Le Puy): better no result than a wrong one.
+  assert.equal(score('zeros'), undefined); assert.equal(await getHalfTime('zeros'), null);
+  assert.equal(asked.filter(u => u.includes('summary')).length, 3);
   // The ticket from the screenshot: goal before half-time, bet at 0-0 in minute 22, first goal in minute 32.
   const [htHome, htAway] = await getHalfTime('real'), leg = { matchId: 'real', market: 'ht_total', side: 'over', line: 0.5, price: 1.72, live: { minute: 22 } };
   assert.equal(results.real.firstGoal, 32);
