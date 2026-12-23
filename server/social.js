@@ -13,6 +13,7 @@ import { VOICE } from '../src/services/gossip.js';
 import { LEAGUE, divisionOf } from './league.js';
 import { pressTick } from './press.js';
 import { comingsAndGoings } from './comings.js';
+import { STRICT, clubWords, factCheck, onlyTrue } from './truth.js';
 
 const DAY = 86400000;
 export const SOCIAL = { hour: 17, keepChats: 42, maxLines: 14, maxText: 220, groqRooms: 3 };
@@ -152,7 +153,8 @@ export function facts(state, members, now = Date.now()) {
       key, name: name(key), style: AIS[key].method, mood: moodWord(social.mood[key] || 0), division: state.league?.started ? divisionOf(state, key) : null,
       tactic: state.league?.tactics?.[key]?.name || null,
       seasonProfit: Math.round(seasonProfit * 100) / 100,
-      today: day.slice(0, 3).map(t => ({ result: t.status, profit: Math.round(ticketProfit(t) * 100) / 100, odds: t.totalOdds, matches: t.selections.map(s => s.matchTitle).slice(0, 3) })),
+      ...(day.length && { ticketsSettledToday: day.length, todayProfit: Math.round(day.reduce((s, t) => s + ticketProfit(t), 0) * 100) / 100 }),
+      today: day.slice(0, 3).map(t => ({ result: t.status, profit: Math.round(ticketProfit(t) * 100) / 100, odds: t.totalOdds, matches: t.selections.map(s => s.matchTitle + (s.result ? ' (' + s.result + ')' : '')).slice(0, 3) })),
       next: next.slice(0, 2).map(t => ({ odds: t.totalOdds, picks: t.selections.slice(0, 3).map(s => s.matchTitle + ': ' + s.selection + ' @ ' + s.price) })),
       feelings: feelings.map(r => feeling(r.v) + ' ' + name(r.o)),
     };
@@ -199,12 +201,12 @@ export function rulesChat(room, info, day, state) {
   // Pick a line not yet said in this chat (falls back to any).
   const fresh = (list, seed) => { const start = hash(seed) % list.length; for (let i = 0; i < list.length; i++) { const t = list[(start + i) % list.length]; if (!used.has(t)) { used.add(t); return t; } } return list[start]; };
   const v = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
-  const sorted = [...info].sort((a, b) => b.today.reduce((s, t) => s + t.profit, 0) - a.today.reduce((s, t) => s + t.profit, 0));
+  const total = f => f.todayProfit ?? f.today.reduce((s, t) => s + t.profit, 0), sorted = [...info].sort((a, b) => total(b) - total(a));
   const best = sorted[0], worst = sorted[sorted.length - 1];
   if (room.id === 'dropzone') say(worst?.key || room.members[0], pick(['Eight days until the council decides. Anyone else not sleeping?', 'If we all win this week they cannot drop us. Right? Right?', 'I heard the second division has no Wi-Fi.'], day + room.id));
   if (room.id === 'second') say(room.members[0], pick(['Right. Same plan as yesterday: win quietly, then go up loudly.', 'They think we are finished up there. Good. Let them think it.', 'Who changed tactics this week? Speak up, we share notes down here.'], day + room.id));
   for (const f of sorted) {
-    const net = f.today.reduce((s, t) => s + t.profit, 0);
+    const net = total(f);   // every ticket of the day, not only the three listed
     if (!f.today.length) continue;
     const seed = day + room.id + f.key, amount = (net > 0 ? '+' : '') + net.toFixed(2) + ' RON';
     const line = net > 0 ? fresh([...v(f.key).brag, 'Quiet profit. My favourite kind.'], seed) : net < 0 ? fresh([...v(f.key).sigh, 'That one hurt.'], seed) : 'Money back today. Nobody say anything.';
@@ -229,18 +231,19 @@ const SYSTEM = 'You write a short, funny group chat between betting AIs in a pra
   + 'It must read like a conversation, not like everybody reporting in turn: they react to each other\'s results, argue about the next matches, tease, defend themselves and take sides, following their stated feelings and mood. Most messages answer an earlier one. '
   + 'When a speaker talks to another one it tags it with @ and the exact name, for example "@Elo ratings". "answers" is the number of the message it replies to (1 is the first one), or null. '
   + 'English, plain words, no emoji, no hashtags, no betting advice to humans. 8 to 14 messages, each under 200 characters. '
-  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"...","answers":null}]} where from is one of the given keys.';
+  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"...","answers":null}]} where from is one of the given keys.' + STRICT;
 
-async function groqChat(room, info, extra, usage) {
+async function groqChat(room, info, extra, usage, clubs) {
   const { askJson } = await import('./groq.js');
   const user = JSON.stringify({ room: room.title, about: room.note, members: info, ...extra });
   const out = await askJson(SYSTEM, user, { usage, maxTokens: 1600 });
-  return out ? cleanLines(out.messages, room.members).map(({ to, ...l }, i) => ({ ...l, ...(needsQuote(i, to, l.text) && { to }) })) : null;
+  const { ownerWroteToday: said, ...known } = extra, ok = factCheck({ room: room.title, about: room.note, members: info, ...known }, { said, clubs, usage });
+  return out ? cleanLines(onlyTrue(out.messages, ok), room.members).map(({ to, ...l }, i) => ({ ...l, ...(needsQuote(i, to, l.text) && { to }) })) : null;
 }
 
 const SPEECHES = 'You write acceptance speeches for an awards night between betting AIs in a practice-money betting lab (no real money). '
   + 'Each winner speaks in character (its personality follows its betting style), one to two sentences, under 220 characters, funny, English, no emoji. '
-  + 'A heckler may answer in one short line. Use ONLY the facts given; never invent results. Reply as JSON: {"speeches":[{"id":"<award id>","speech":"...","heckle":"..."}]}';
+  + 'A heckler may answer in one short line. Use ONLY the facts given; never invent results. Reply as JSON: {"speeches":[{"id":"<award id>","speech":"...","heckle":"..."}]}' + STRICT;
 
 /** Awards night: once the awards are frozen, Groq may rewrite the speeches in character (one call). */
 async function awardSpeeches(state, usage) {
@@ -253,12 +256,14 @@ async function awardSpeeches(state, usage) {
     style: AIS[a.speech.who]?.method, runnersUp: a.nominees.slice(1).map(n => n.keys.map(name).join(' and ') + ' (' + n.value + ')'), heckler: a.heckle ? name(a.heckle.who) : null }));
   const out = await askJson(SPEECHES, JSON.stringify(facts), { usage, maxTokens: 2200 }).catch(() => null);
   const clean = v => String(v || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  const clubs = clubWords(state);
   let n = 0;
   for (const s of Array.isArray(out?.speeches) ? out.speeches : []) {
     const a = aw.list.find(x => x.id === s?.id);
-    if (!a || !clean(s.speech)) continue;
+    const ok = a && factCheck(facts.find(f => f.id === a.id), { clubs, usage });
+    if (!a || !clean(s.speech) || !ok(s.speech)) continue;
     a.speech.text = clean(s.speech); n++;
-    if (a.heckle && clean(s.heckle)) a.heckle.text = clean(s.heckle);
+    if (a.heckle && clean(s.heckle) && ok(s.heckle)) a.heckle.text = clean(s.heckle);
   }
   if (n >= 3) aw.by = 'groq';
 }
@@ -281,7 +286,7 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
     list.push({ id: 'dm-' + pair.a + '-' + pair.b, dm: true, title: name(pair.a) + ' and ' + name(pair.b), members: [pair.a, pair.b],
       note: warm ? 'A private chat between two AIs who get on well.' : 'A private chat between two AIs who do not get on.' });
   }
-  const made = [];
+  const made = [], clubs = clubWords(state);
   let groq = 0;
   for (const room of list) {
     const info = facts(state, room.members, now);
@@ -290,7 +295,7 @@ export async function socialTick(state, { now = Date.now(), usage } = {}) {
       groq++;
       // What the owner wrote in this room today (he agreed these texts may go to Groq).
       const owner = (social.live || []).filter(m => m.who === 'you' && m.room === room.id && Date.parse(m.at) > now - DAY).slice(-5).map(m => m.text);
-      lines = await groqChat(room, info, { leagueNews: events, day, ...(room.away?.length ? { leftTheGroupForAFewDays: room.away.map(a => name(a.key)) } : {}), ...(owner.length ? { ownerWroteToday: owner } : {}) }, usage).catch(() => null);
+      lines = await groqChat(room, info, { leagueNews: events, day, ...(room.away?.length ? { leftTheGroupForAFewDays: room.away.map(a => name(a.key)) } : {}), ...(owner.length ? { ownerWroteToday: owner } : {}) }, usage, clubs).catch(() => null);
       if (lines?.length >= 3) by = 'groq'; else lines = null;
     }
     lines ||= rulesChat(room, info, day, state);

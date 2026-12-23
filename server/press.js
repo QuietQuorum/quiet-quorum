@@ -6,6 +6,7 @@ import { settledAt, ticketProfit } from '../src/services/aiStats.js';
 import { legOutcome } from '../src/services/betAnalysis.js';
 import { VOICE } from '../src/services/gossip.js';
 import { TRAITS } from './nursery.js';
+import { STRICT, clubWords, factCheck } from './truth.js';
 
 const DAY = 86400000;
 export const PRESS = { bigWin: 25, longOdds: 5, bigLoss: 30, keep: 30, groq: 2 };
@@ -79,9 +80,12 @@ const SYSTEM = 'You write a short, funny post-match press conference with a bett
   + 'The AI has a personality that follows from its betting style. Use ONLY the facts given: results, profits, matches, picks and odds must match exactly; never invent scores or matches. '
   + 'Also write the news story around it: a headline, a one-sentence intro and two short paragraphs in the dry tone of a good sports reporter. '
   + 'Then five questions from the press (the reporter follows up on the answers and is not afraid to be awkward), five answers in character. English, plain words, no emoji, no betting advice to humans. Each answer under 200 characters, each paragraph under 420. '
-  + 'Reply as JSON: {"headline":"...","intro":"...","article":["...","..."],"qa":[{"q":"...","a":"..."}]}';
+  + 'Reply as JSON: {"headline":"...","intro":"...","article":["...","..."],"qa":[{"q":"...","a":"..."}]}' + STRICT;
 
-function clean(out) {
+/** Only what stands in the facts: a made-up question, answer, paragraph or intro is left out, a made-up headline loses the whole story. */
+function clean(raw, ok) {
+  const out = raw && { headline: ok(raw.headline) ? raw.headline : '', intro: ok(raw.intro) ? raw.intro : '', article: (Array.isArray(raw.article) ? raw.article : []).filter(ok),
+    qa: (Array.isArray(raw.qa) ? raw.qa : []).filter(x => x && ok(x.q) && ok(x.a)) };
   const text = v => String(v || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, 220);
   const qa = (Array.isArray(out?.qa) ? out.qa : []).map(x => ({ q: text(x?.q), a: text(x?.a) })).filter(x => x.q && x.a).slice(0, 6);
   const long = v => String(v || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, 480);
@@ -114,7 +118,7 @@ export async function pressTick(state, { now = Date.now(), usage, rel = () => 0,
         const facts = { ai: name(key), style: AIS[key]?.method, story: x.kind, result: x.t.status, odds: x.t.totalOdds, stake: x.t.stake, profit: Math.round(ticketProfit(x.t) * 100) / 100,
           legs: x.t.selections.map(s => ({ match: s.matchTitle, pick: s.selection, price: s.price, score: s.result, leg: legOutcome(s) })),
           rival: r ? { name: name(r), feeling: ctx.relation } : null, division: ctx.division };
-        conf = clean(await askJson(SYSTEM, JSON.stringify(facts), { usage, maxTokens: 1500 }));
+        conf = clean(await askJson(SYSTEM, JSON.stringify(facts), { usage, maxTokens: 1500 }), factCheck(facts, { clubs: clubWords(state), usage }));
         if (conf) by = 'groq';
       } catch { conf = null; }
     }

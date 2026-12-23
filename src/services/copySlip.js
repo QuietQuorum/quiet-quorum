@@ -2,14 +2,14 @@
 // fixtures in our feed. Pure functions: used by the server (which decides) and
 // by tests. Nothing here talks to the bookmakers.
 
-const STOP = new Set(['fc', 'afc', 'cf', 'sc', 'ac', 'ssc', 'ss', 'us', 'the', 'club', 'de', 'cd', 'ud', 'rc', 'sv', 'tsv', 'vfl', 'vfb', 'bsc', 'calcio', 'football', 'cp', 'as', 'sk', 'fk', 'nk']);
+export const STOP = new Set(['fc', 'afc', 'cf', 'sc', 'ac', 'ssc', 'ss', 'us', 'the', 'club', 'de', 'cd', 'ud', 'rc', 'sv', 'tsv', 'vfl', 'vfb', 'bsc', 'calcio', 'football', 'cp', 'as', 'sk', 'fk', 'nk']);
 // Words many clubs share: never enough on their own to recognise a team.
-const GENERIC = new Set(['united', 'city', 'town', 'real', 'sporting', 'athletic', 'atletico', 'borussia', 'olympique', 'racing', 'deportivo',
+export const GENERIC = new Set(['united', 'city', 'town', 'real', 'sporting', 'athletic', 'atletico', 'borussia', 'olympique', 'racing', 'deportivo',
   'inter', 'internacional', 'independiente', 'universidad', 'union', 'dynamo', 'dinamo', 'rovers', 'wanderers', 'albion', 'county',
   'saint', 'san', 'santa', 'nacional', 'stade', 'stadium', 'young', 'boys', 'jong', 'u17', 'u19', 'u21', 'u23', 'women', 'west', 'north', 'south']);
 
 // Romanian bookmaker spellings and short names for ESPN team names.
-const ALIASES = {
+export const ALIASES = {
   'bayern munich': ['bayern munchen', 'bayern'], 'fc cologne': ['koln', 'fc koln', '1 fc koln'], 'internazionale': ['inter', 'inter milano', 'inter milan'],
   'ac milan': ['milan'], 'as roma': ['roma'], 'ssc napoli': ['napoli'], 'manchester united': ['man utd', 'man united', 'manchester utd', 'man u'],
   'manchester city': ['man city'], 'paris saint germain': ['psg', 'paris sg', 'paris saint germain'], 'tottenham hotspur': ['tottenham', 'spurs'],

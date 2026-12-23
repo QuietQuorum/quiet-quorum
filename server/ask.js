@@ -343,9 +343,3 @@ export function comingMatches(matches, now, most = 8) {
     .filter(x => x.o.every(Boolean)).slice(0, most).map(({ m, o }) => ({ match: m.home_team + ' vs ' + m.away_team, competition: m.sport_title, kickoffRomanianTime: when(m.commence_time), pricesHomeDrawAway: o.map(p => p.toFixed(2)).join(' / ') }));
 }
 
-/** True when every percentage and every decimal number in a line also stands in the facts (Groq must not make up numbers). */
-export function truthful(line, factsText) {
-  const known = new Set((factsText.match(/\d+(?:[.,]\d+)?/g) || []).map(num));
-  return (line.match(/\d+(?:[.,]\d+)?\s?%|\d+[.,]\d+/g) || []).every(t => known.has(num(t.replace(/\s?%/, ''))));
-}
-

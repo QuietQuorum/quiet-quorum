@@ -10,6 +10,7 @@ import { availableFunds } from '../src/services/practice.js';
 import { predict } from './ai/ratings.js';
 import { rebornForm, rebornMatchAllowed, rebornTable } from './ai/reborn.js';
 import { findFixture } from './ai/tester.js';
+import { STRICT, factCheck } from './truth.js';
 // groq.js reads the server config (Node only); loaded when needed so the browser can import this file (the conclave uses weights).
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -394,7 +395,7 @@ Each AI has already voted on the week's matches with its own fixed rules (its re
 1. Write the discussion of the meeting: 6 to 12 lines. The AIs named in the votes speak in character, answer each other and argue about the picks that matter most; you (the Chair) steer and sum up. Use ONLY the facts given. Never invent injuries, news, players, quotes, history or numbers.
 2. As the chair you may STRIKE carried picks that you judge too weak: the council chance barely above (or below) the chance the price needs, strong voices against, poor recent form for the backed team, or a price that only looks good because one AI is very optimistic. Strike only with a clear reason; striking nothing is fine, and so is striking everything: on a weak week no bet at all is the right call. Bookmaker prices are usually right. A pick with a "caution" field is a European cup game backed by fewer AIs than usual: judge it more strictly than the others.
 The best six that are not struck become the council's best bets, and its one weekly ticket is built from them.
-Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Chair>","text":"..."}],"strike":[{"n":<number of the pick>,"reason":"one sentence"}],"summary":"two or three sentences: the chair's view of the week"}`;
+Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Chair>","text":"..."}],"strike":[{"n":<number of the pick>,"reason":"one sentence"}],"summary":"two or three sentences: the chair's view of the week"}` + STRICT;
 
 function formLine(records, id, now) {
   const games = (records?.get(id)?.last || []).filter(g => now - g.date <= 100 * DAY);
@@ -424,17 +425,19 @@ async function chairReview(carried, rejected, ctx) {
   if (!ctx.usage) return null;
   const { askJson, groqReady } = await import('./groq.js');
   if (!groqReady()) return null;
-  const facts = JSON.stringify({ carried: carried.map((c, i) => pickFacts(c, ctx, i + 1)), closeCallsThatFailed: rejected.map(c => pickFacts(c, ctx)) });
-  const answer = await askJson(WEEKLY, facts, { usage: ctx.usage, maxTokens: 2000 });
+  const known = { carried: carried.map((c, i) => pickFacts(c, ctx, i + 1)), closeCallsThatFailed: rejected.map(c => pickFacts(c, ctx)) };
+  const answer = await askJson(WEEKLY, JSON.stringify(known), { usage: ctx.usage, maxTokens: 2000 });
   if (!answer || !Array.isArray(answer.debate)) return null;
   const allowed = new Set(['Chair', ...[...carried, ...rejected].flatMap(c => c.opinions.filter(o => o.vote !== 0).map(o => AIS[o.key].name))]);
   const debate = answer.debate.filter(l => l && allowed.has(l.who) && typeof l.text === 'string').slice(0, 14).map(l => ({ who: l.who, text: l.text.slice(0, 400) }));
   if (debate.length < 3) return null;
+  // What the chair decides stands; words with something made up in them are left out.
+  const ok = factCheck(known, { usage: ctx.usage }), summary = String(answer.summary || '').slice(0, 600);
   const seen = new Set();
   const strike = (Array.isArray(answer.strike) ? answer.strike : [])
     .filter(s => s && Number.isInteger(s.n) && s.n >= 1 && s.n <= carried.length && !seen.has(s.n) && seen.add(s.n))
-    .map(s => ({ n: s.n, reason: String(s.reason || 'Too weak.').slice(0, 300) }));
-  return { debate, strike, summary: String(answer.summary || '').slice(0, 600) };
+    .map(s => ({ n: s.n, reason: s.reason && ok(s.reason) ? String(s.reason).slice(0, 300) : 'Too weak.' }));
+  return { debate: debate.filter(l => ok(l.text)), strike, summary: ok(summary) ? summary : '' };
 }
 
 /** The chair's session, after the votes: the discussion, what it struck and its view of the week. */

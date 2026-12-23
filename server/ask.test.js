@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { asksEveryone, checkFacts, checkPicks, comingMatches, panel, readPicks, sayViews, truthful } from './ask.js';
+import { asksEveryone, checkFacts, checkPicks, comingMatches, panel, readPicks, sayViews } from './ask.js';
+import { factCheck } from './truth.js';
 import { chatTick, ownerAction, takeFresh } from './chatroom.js';
 import { answersTopic, inboxTopic, listenInbox, openMessage, postAnswers, processInbox, sealAnswer, sealMessage } from './inbox.js';
 import { config } from './config.js';
@@ -89,7 +90,9 @@ test('those with a bet or an opinion write; everyone writes when everyone is ask
 test('Groq gets the numbers and may not invent any', () => {
   const c = check(), facts = JSON.stringify(checkFacts(c, ['skeptic', 'favorites']));
   assert.match(facts, /"status":"in play, 1-0 \(28'\)"/); assert.match(facts, /"ownersPrice":"1\.87","chanceThePriceNeeds":"53%"/); assert.ok(!/NaN|undefined/.test(facts));
-  assert.ok(truthful('At 1.87 you need 53%.', facts)); assert.ok(!truthful('It wins 91% of the time.', facts)); assert.ok(truthful('Three reasons, 2 of them bad.', facts));
+  const { problem } = factCheck(JSON.parse(facts), { said: [ASKED, 'Inter won 5-0, right?'] });
+  for (const t of ['At 1.87 you need 53%.', 'Braga lead 1-0 after 28 minutes.', 'Sporting at 1.19 is too short for me.']) assert.equal(problem(t), null, t);
+  for (const [t, why] of [['It wins 91% of the time.', /91/], ['Braga lead 2-0.', /2-0/], ['Yes, Inter won 5-0.', /5-0/], ['Inter at 1.19 is a gift.', /1\.19/], ['Estoril at 1.19, what a price.', /1\.19/], ['Benfica at 1.87 for me.', /Benfica|other/]]) assert.match(String(problem(t)), why, t);
   assert.deepEqual(comingMatches(MATCHES, NOW).map(m => m.match).slice(0, 2), ['Internazionale vs Lazio', 'Sporting CP vs Estoril']);
 });
 
@@ -210,7 +213,7 @@ test('Early Goal answers first, with its own numbers, also in a room it is not i
   assert.match(vote((await askHalf('inter lazio gol in prima repriza?', MATCHES, {})).check, 'i', 'earlyGoal').why, /no goals line/);
   assert.equal((await askHalf('inter lazio gol in prima repriza?', MATCHES, { i: EG })).check.legs[0].price, 1.36, 'without a price: the one of today');
   assert.deepEqual((await askHalf('inter lazio gol in prima repriza @ 1.40', MATCHES, { i: EG }, 'you-elo')).lines.map(x => x.who), ['elo']);
-  const facts = JSON.stringify(checkFacts(check, ['earlyGoal', 'elo'])); assert.match(facts, /"goalsExpectedInTheWholeMatch":"3\.1"/); assert.ok(lines.every(x => truthful(x.text, facts) || !['earlyGoal', 'elo'].includes(x.who)));
+  const facts = JSON.stringify(checkFacts(check, ['earlyGoal', 'elo'])); assert.match(facts, /"goalsExpectedInTheWholeMatch":"3\.1"/); const { problem } = factCheck(JSON.parse(facts)); for (const x of lines) if (['earlyGoal', 'elo'].includes(x.who)) assert.equal(problem(x.text), null, x.text);
 });
 
 test('during the match Live Goal takes over, and afterwards the half-time score answers', async () => {

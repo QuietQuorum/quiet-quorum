@@ -106,7 +106,7 @@ test('the Groq chair can strike a carried pick, and its discussion joins the min
   globalThis.fetch = async (url, init) => {
     asked = JSON.parse(JSON.parse(init.body).messages[1].content);
     const who = asked.carried[0].votes[0].ai;
-    const content = JSON.stringify({ debate: [{ who: 'Chair', text: 'Let us begin.' }, { who, text: 'I stand by it.' }, { who: 'Somebody Else', text: 'ignored' }, { who: 'Chair', text: 'Noted.' }],
+    const content = JSON.stringify({ debate: [{ who: 'Chair', text: 'Let us begin.' }, { who, text: 'I stand by it.' }, { who: 'Somebody Else', text: 'ignored' }, { who: 'Chair', text: 'Noted.' }, { who: 'Chair', text: 'Juventus won 9-0 at 4.44.' }],
       strike: [{ n: 1, reason: 'Too short a price.' }, { n: 99, reason: 'no such pick' }], summary: 'A quiet week.' });
     return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { total_tokens: 900 } }), { status: 200 });
   };
@@ -126,6 +126,7 @@ test('the Groq chair can strike a carried pick, and its discussion joins the min
     assert.ok(!state.tickets.some(t => t.selections.some(s => s.matchTitle === first)));
     assert.ok(meeting.transcript.some(l => l.text === 'I stand by it.'));
     assert.ok(!meeting.transcript.some(l => l.who === 'Somebody Else'));
+    assert.ok(!meeting.transcript.some(l => /Juventus|9-0|4\.44/.test(l.text)), 'nothing made up in the minutes');
     assert.ok(meeting.transcript.some(l => /^Struck: .*Too short a price\.$/.test(l.text)));
     assert.equal(meeting.chairSummary, 'A quiet week.');
     assert.equal(usage.calls, 1);

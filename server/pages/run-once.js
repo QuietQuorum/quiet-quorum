@@ -107,6 +107,8 @@ status.weekly = week ? { week: week.week, version: week.version || 1, heldAt: we
 status.syndicates = { active: (state.social?.syndicates?.list || []).filter(s => s.status === 'active').length, tickets: state.tickets.filter(t => t.source === 'syndicate').length };
 // Conversations between the AIs today (talk.js), and how many of them Groq wrote.
 if (state.social?.talk) { const { day, count, byGroq } = state.social.talk; status.talks = { day, count, byGroq }; }
+// What Groq wrote today and how much of it was thrown out as made up (truth.js).
+if (state.daily?.ai?.texts) { const { day, calls, texts, dropped = 0, names = 0 } = state.daily.ai; status.groqTexts = { day, calls, texts, dropped, names }; }
 // Old refunds put right (corrections.js), as counts only.
 if (state.corrections?.extended) { const { done, tries, tickets, won, lost, picks } = state.corrections.extended; status.corrected = { done: Boolean(done), tries, tickets, won, lost, picks }; }
 fs.writeFileSync(path.join(vaultDir, 'status.json'), JSON.stringify(status, null, 1));

@@ -75,3 +75,28 @@ test('the daily council meets once a day, then bets only after the final check',
   if (lfc && lfc.verdict !== 'skip') { assert.equal(lfc.final.decision, 'skip'); assert.match(lfc.final.reason, /moved \d+ points against/); }
   assert.ok(DAILY.single.share === 0.05 && DAILY.days === 2);
 });
+
+test('the Groq chair decides, but what it makes up is not shown', async t => {
+  const { config } = await import('./config.js'), { GROQ } = await import('./groq.js'), saved = { key: config.groqKey, gap: GROQ.gap, fetch: globalThis.fetch };
+  t.after(() => { config.groqKey = saved.key; GROQ.gap = saved.gap; globalThis.fetch = saved.fetch; });
+  config.groqKey = 'test'; GROQ.gap = 0;
+  let lie = true; const asked = [];
+  globalThis.fetch = async (url, init) => {
+    const f = JSON.parse(JSON.parse(init.body).messages[1].content), who = f.votes?.[0].ai; asked.push(f);
+    const content = JSON.stringify(f.morning ? { decision: 'skip', reason: 'Juventus lost 9-0 last week.' } : lie ? { debate: [{ who, text: 'It is 97% safe.' }, { who, text: 'They won 9-0 last time.' }], verdict: 'skip', reason: 'The price fell to 4.44.', watch: 'Juventus.' }
+      : { debate: [{ who, text: 'I back ' + f.match.split(' vs ')[0] + ' at ' + f.price + '.' }, { who, text: 'It needs ' + f.chanceThePriceNeeds + '.' }, { who, text: 'It is 97% safe.' }], verdict: 'wait', reason: 'The council says ' + f.councilChance + '.', watch: 'The line-ups.' });
+    return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { total_tokens: 1 } }));
+  };
+  const matches = [match('a', 'Arsenal', 'Burnley', 3, [1.33, 6, 11]), match('b', 'Liverpool', 'Luton', 6, [1.4, 5.5, 9]), match('c', 'Chelsea', 'Fulham', 8, [1.55, 4.6, 6.2])];
+  const ctx = { now: NOW, matches, models, standings: {}, tips: null, readOptions }, lying = fresh(), honest = fresh();
+  for (const p of (await holdDaily(lying, ctx)).picks) {
+    assert.equal(p.verdict, 'skip', 'the decision stays'); assert.ok(p.debate.length >= 2);
+    assert.ok(!/97%|9-0|4\.44|Juventus/.test(JSON.stringify([p.debate, p.reason, p.watch])), JSON.stringify(p.debate)); assert.equal(p.reason, 'The chair is not convinced.');
+  }
+  lie = false;
+  const picks = (await holdDaily(honest, ctx)).picks;
+  for (const p of picks) { assert.equal(p.debate.length, 2, 'the two true lines'); assert.match(p.reason, /^The council says \d+%/); }
+  await finalChecks(honest, { ...ctx, now: NOW + 3 * HOUR - 15 * MIN });
+  const final = dailyState(honest).meetings[0].picks.find(p => p.matchId === 'a').final;
+  assert.ok(asked.some(f => f.morning)); assert.deepEqual([final.decision, final.reason], ['skip', 'The chair is no longer convinced.']);
+});

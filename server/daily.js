@@ -19,6 +19,7 @@ import { getResults } from './feed.js';
 import { askJson, groqReady } from './groq.js';
 import { log } from './log.js';
 import { scoutReport, scoutState } from './scouts.js';
+import { STRICT, factCheck } from './truth.js';
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -64,11 +65,11 @@ Then decide as the chair:
 - "wait": it depends on the line-ups or the price at the final check (say exactly what to watch),
 - "skip": do not bet.
 Be sceptical. There is no need to bet every day: on a day of weak matches, skipping everything is the right call. Bookmaker prices are usually right. A bet needs the council chance clearly above the chance the price needs, and warnings against the pick count against it. A price move is real information: the latest price has usually got it right. A pick with a "caution" field is a European cup game backed by fewer AIs than usual: judge it more strictly than the others.
-Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Scout>","text":"..."}],"verdict":"back|wait|skip","reason":"one or two sentences","watch":"what would make you drop it at the final check"}`;
+Reply with JSON only: {"debate":[{"who":"<an AI name from the votes, or Scout>","text":"..."}],"verdict":"back|wait|skip","reason":"one or two sentences","watch":"what would make you drop it at the final check"}` + STRICT;
 
 const FINAL = `You chair a council of betting AIs (practice money only). At the meeting this morning the council shortlisted a pick. It is now shortly before kick-off and the scouts have checked the line-ups and the price again.
 Decide: "back" (place the bet now) or "skip". Use only the facts given; never invent anything. Be sceptical: a weakened team or a price moving against the pick are good reasons to skip; nothing new is a reason to keep the morning's view.
-Reply with JSON only: {"decision":"back|skip","reason":"one or two sentences"}`;
+Reply with JSON only: {"decision":"back|skip","reason":"one or two sentences"}` + STRICT;
 
 function formLine(models, id, now) {
   const games = (models?.records?.get(id)?.last || []).filter(g => now - g.date <= 100 * DAY);
@@ -107,12 +108,15 @@ function rulesDebate(p) {
 }
 
 async function chairDebate(p, match, ctx, usage) {
-  const answer = await askJson(SYSTEM, facts(p, match, ctx), { usage });
+  const known = facts(p, match, ctx), answer = await askJson(SYSTEM, known, { usage }), ok = factCheck(JSON.parse(known), { usage });
   const allowed = new Set([...p.opinions.map(o => name(o.key)), 'Scout', 'Chair']);
   if (!answer || !VERDICTS.includes(answer.verdict) || !Array.isArray(answer.debate)) return null;
   const debate = answer.debate.filter(l => l && allowed.has(l.who) && typeof l.text === 'string').slice(0, 8).map(l => ({ who: l.who, text: l.text.slice(0, 400) }));
   if (debate.length < 2) return null;
-  return { debate, verdict: answer.verdict, reason: String(answer.reason || '').slice(0, 400), watch: String(answer.watch || '').slice(0, 300), by: 'groq' };
+  // The verdict stands; words with something made up in them are left out, or said by the rules.
+  const real = debate.filter(l => ok(l.text)), plain = rulesDebate(p), told = (text, most) => text && ok(text) ? String(text).slice(0, most) : null;
+  return { debate: real.length >= 2 ? real : plain.debate, verdict: answer.verdict, by: 'groq',
+    reason: told(answer.reason, 400) || { back: 'The chair backs it.', wait: 'The final check decides, once the line-ups are known.', skip: 'The chair is not convinced.' }[answer.verdict], watch: told(answer.watch, 300) || plain.watch };
 }
 
 /* ---------------------------------------------------------- meeting --- */
@@ -242,13 +246,17 @@ export async function finalChecks(state, ctx) {
     else if (value <= DAILY.minValue) { decision = 'skip'; reason = 'At ' + quote.price.toFixed(2) + ' the value is gone (' + r2(1 + value) + ' back per RON).'; }
     else if (quote.price < DAILY.minPrice || quote.price > DAILY.maxPrice) { decision = 'skip'; reason = 'The price left the council’s range.'; }
     else if (groqReady() && (p.verdict === 'wait' || bad.length)) {
-      const answer = await askJson(FINAL, JSON.stringify({
+      const known = {
         pick: p.selection + ' to win (' + p.title + ')', morning: { verdict: p.verdict, reason: p.reason, watch: p.watch, price: p.price, councilChance: pct(p.chance) },
         now: { price: quote.price, chanceThePriceNeeds: pct(1 / quote.price), councilChance: pct(chance), marketMoveSinceMeeting: (shift >= 0 ? '+' : '') + Math.round(shift * 1000) / 10 + ' points' },
         lineups: report.lineup ? { [match.home_team]: report.lineup.home, [match.away_team]: report.lineup.away } : 'not published yet',
         newWarnings: fresh.map(f => f.text),
-      }), { usage: d.ai, maxTokens: 700 });
-      if (answer && ['back', 'skip'].includes(answer.decision)) { decision = answer.decision; reason = String(answer.reason || '').slice(0, 400); by = 'groq'; }
+      };
+      const answer = await askJson(FINAL, JSON.stringify(known), { usage: d.ai, maxTokens: 700 });
+      if (answer && ['back', 'skip'].includes(answer.decision)) {
+        decision = answer.decision; by = 'groq';
+        reason = answer.reason && factCheck(known, { usage: d.ai })(answer.reason) ? String(answer.reason).slice(0, 400) : decision === 'back' ? 'The chair keeps the morning’s view.' : 'The chair is no longer convinced.';
+      }
     }
     if (!decision) {
       decision = bad.length ? 'skip' : 'back';

@@ -11,6 +11,7 @@ import { AIS, RESEARCHERS } from '../src/services/aiCatalog.js';
 import { config } from './config.js';
 import { EXPERIMENTS, readSeason } from './experiments.js';
 import { log } from './log.js';
+import { clubWords, factCheck } from './truth.js';
 
 const DAY = 86400000, MINUTE = 60000;
 export const RESEARCH = { hour: 18, gap: 10 * MINUTE, rest: 6 * DAY, again: 90 * DAY, keep: 60 };
@@ -49,14 +50,14 @@ const OPENER = { poisson: 'Boss, I was up late with the goals again.', elo: 'I p
   skeptic: 'I did not believe something, so I checked it.', price: 'I went through the old price lists.', favSingles: 'One question, one answer. My style.' };
 
 /** One opening line in character from Groq. Never a number and never the result, so it cannot get either wrong. */
-async function opening(finding, usage) {
+async function opening(finding, usage, clubs) {
   if (!usage) return null;
   const { askJson } = await import('./groq.js');
   const out = await askJson('You write ONE opening line for a private message from a betting AI to its owner, just before it reports an experiment it ran on past football seasons. '
     + 'In character (its personality follows its betting style), warm and dry, under 120 characters, English, no emoji. You do not know the result: do not hint at one, do not use any digit, do not give betting advice. Reply as JSON: {"line":"..."}',
   JSON.stringify({ ai: AIS[finding.key].name, style: AIS[finding.key].method, question: finding.title }), { usage, maxTokens: 400 });
   const line = String(out?.line || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim();
-  return line.length >= 8 && line.length <= 160 && !/\d/.test(line) ? line : null;
+  return line.length >= 8 && line.length <= 160 && !/\d/.test(line) && factCheck({ question: finding.title }, { clubs, usage })(line) ? line : null;
 }
 
 /** What goes with a finding: a change it supports, or else a data source nobody has asked for yet. */
@@ -96,7 +97,7 @@ export async function researchTick(state, social, { now = Date.now(), usage, dir
   const finding = { id, key: exp.key, at: new Date(now).toISOString(), title: exp.title, text: result.text, rows: result.rows, verdict: result.verdict, seasons };
   const idea = ideaFor(r, exp, result);
   r.findings.unshift(finding); r.findings.length = Math.min(r.findings.length, RESEARCH.keep);
-  const hello = await opening(finding, usage).catch(() => null), room = 'you-' + exp.key;
+  const hello = await opening(finding, usage, clubWords(state)).catch(() => null), room = 'you-' + exp.key;
   social.live.push({ id, room, who: exp.key, at: finding.at, by: hello ? 'groq' : 'rules', text: (hello || OPENER[exp.key]) + ' ' + result.text, lab: { title: exp.title, rows: result.rows, seasons } });
   if (idea) {
     r.ideas.unshift({ id: idea.id, kind: idea.kind, text: idea.text, by: exp.key, at: finding.at, message: id + ':idea', answer: null });

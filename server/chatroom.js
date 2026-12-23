@@ -16,11 +16,12 @@ import { recordLine, sentRecord } from './messages.js';
 import { rareOf } from './rare.js';
 import { decide, researchOf } from './research.js';
 import { alchemyFacts, labRoom } from './alchemist.js';
-import { ASK, asksEveryone, checkFacts, checkPicks, comingMatches, panel, readPicks, sayViews, truthful } from './ask.js';
+import { ASK, asksEveryone, checkFacts, checkPicks, comingMatches, panel, readPicks, sayViews } from './ask.js';
 import { slimCheck } from '../src/services/chatView.js';
 import { retiredKeys } from './league.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
 import { lastTalkers, talkTick } from './talk.js';
+import { STRICT, clubWords, factCheck, onlyTrue } from './truth.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 export const CHAT = { maxText: 600, keep: 500, groqPerPass: 4, groqPerDay: 40, answerWithin: DAY, maxPerDay: 100, cards: 20 };
@@ -168,7 +169,7 @@ const SYSTEM = 'You write how betting AIs answer their owner in a chat app. They
   + 'The AIs may say what they themselves backed and why, but never tell the owner to bet real money, never call any bet safe or certain, and if the owner sounds worried about real gambling losses, answer kindly, drop the jokes and suggest a break. '
   + 'No emoji, no hashtags. Short messages, each under 240 characters, at most one per speaker; only the listed speakers talk, and a later speaker may react to an earlier one. When a speaker talks to another AI it tags it with @ and its exact name, for example "@Elo ratings". '
   + 'If the owner asks about a match that is not in the facts, ask which match is meant instead of saying there is no data. '
-  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"..."}],"reaction":"like|love|laugh|fire|dislike|none"} where reaction is how the first speaker reacts to the owner\'s message.';
+  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"..."}],"reaction":"like|love|laugh|fire|dislike|none"} where reaction is how the first speaker reacts to the owner\'s message.' + STRICT;
 
 const MATCHES = 'The owner asked about the matches in "asked". "views" holds each speaker\'s own vote and reason, worked out by its own rules: a speaker keeps its vote and never invents another reason. '
   + 'EVERY listed speaker sends exactly one message, about the one or two matches where it has most to say, with the number that matters. Do not all talk about the same match; speakers may disagree with each other by name. '
@@ -181,20 +182,22 @@ async function groqAnswer(state, room, asked, speakers, usage, now, { check, ear
   const history = social.live.filter(m => m.room === room && m.text && !m.event && !asked.includes(m) && Date.parse(m.at) <= now).slice(-10).map(m => ({ from: m.who === 'you' ? 'owner' : name(m.who), text: m.text }));
   const info = facts(state, speakers, now).map(f => ({ ...f, bets: dossier(state, f.key, now) }));
   const quoted = m => { const q = m.reply && textOf(social, m.reply); return q ? { replyingTo: (q.who === 'you' ? 'owner' : name(q.who)) + ': ' + q.text } : {}; };
-  const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history, ...(room === COUNCIL_ROOM ? { recordOfBetsSentToTheOwner: sentRecord(state) || 'no result yet' } : {}),
-    ...(check ? checkFacts(check, speakers) : { ...(coming?.length && { nextMatches: coming }), ...(earlier && { matchesTheOwnerAskedAboutEarlier: checkFacts(earlier, speakers) }) }),
+  const known = { chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, ...(room === COUNCIL_ROOM ? { recordOfBetsSentToTheOwner: sentRecord(state) || 'no result yet' } : {}),
+    ...(check ? checkFacts(check, speakers) : { ...(coming?.length && { nextMatches: coming }), ...(earlier && { matchesTheOwnerAskedAboutEarlier: checkFacts(earlier, speakers) }) }) };
+  const user = JSON.stringify({ ...known, earlier: history,
     ownerWrote: asked.map(m => ({ text: m.text, ...quoted(m) })) });
   const out = await askJson(check ? SYSTEM + ' ' + MATCHES : SYSTEM, user, { usage, maxTokens: 900 + 110 * speakers.length });
-  let lines = out ? cleanLines(out.messages, speakers, { maxText: ASK.maxText, tags: [...new Set([...membersOf(state, room), ...speakers])] }).slice(0, Math.max(4, speakers.length)) : [];
-  if (check && lines.length) lines = sober(lines, check, speakers, user);
-  else if (earlier || coming) lines = lines.filter(l => truthful(l.text, user));
+  // Checked against the facts only: not against what an AI said earlier, and a score the owner mentions is not a result.
+  const ok = factCheck(known, { said: [...history.filter(m => m.from === 'owner'), ...asked].map(m => m.text), clubs: clubWords(state), usage });
+  let lines = out ? cleanLines(onlyTrue(out.messages, ok), speakers, { maxText: ASK.maxText, tags: [...new Set([...membersOf(state, room), ...speakers])] }).slice(0, Math.max(4, speakers.length)) : [];
+  if (check && lines.length) lines = sober(lines, check, speakers);
   return lines.length ? { lines, reaction: REACTIONS.includes(out.reaction) ? out.reaction : null } : null;
 }
 
-/** Everybody's own view, once each: a line with a number that is not in the facts, or a missing one, is written by the rules. */
-function sober(lines, check, speakers, factsText) {
+/** Everybody's own view, once each: a missing one (or one with something made up) is written by the rules. */
+function sober(lines, check, speakers) {
   const said = new Map();
-  for (const l of lines) if (!said.has(l.who) && truthful(l.text, factsText)) said.set(l.who, l.text);
+  for (const l of lines) if (!said.has(l.who)) said.set(l.who, l.text);
   return viewLines(check, speakers, said);
 }
 /** One line per speaker, each about a match the ones before it left out when it can choose. */

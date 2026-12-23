@@ -19,7 +19,7 @@ export async function askJson(system, user, { usage, maxTokens = 1400 } = {}) {
   if (!config.groqKey) return null;
   const day = new Date().toISOString().slice(0, 10);
   if (usage) {
-    if (usage.day !== day) { usage.day = day; usage.calls = 0; usage.tokens = 0; }
+    if (usage.day !== day) Object.assign(usage, { day, calls: 0, tokens: 0, texts: 0, dropped: 0, names: 0 });
     if (usage.calls >= GROQ.perDay) return null;
     usage.calls++;
   }

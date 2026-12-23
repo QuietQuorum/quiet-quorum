@@ -25,6 +25,8 @@ the real results. A dashboard shows who is up, who is down, and why.
 - **The chats answer you** within a minute or two: between two passes the engine listens for messages. Ask about
   matches ("Inter @ 1.87, Braga 1.46?") and every AI in the room votes by its own rules; three or four of them
   write, or all of them if you ask "everyone", with a card of the numbers under the answer (`server/ask.js`).
+- **Nothing made up**: every text the chat model writes (chats, answers, press, councils) is checked by code against the facts it was
+  given (`server/truth.js`). A score, price, chance or club that is not there, or stands at the wrong match, is thrown out and the rules write instead.
 - **Phone notifications** via ntfy: one grouped message per pass that placed or settled tickets.
 
 ## The AIs
