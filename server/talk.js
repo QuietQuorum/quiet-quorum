@@ -185,7 +185,7 @@ const SYSTEM = 'You write a short group-chat exchange between betting AIs in a p
   + 'The first two speakers in "speakers" are the ones it is about and each of them writes at least twice when there are 5 or more messages. At most once somebody may ask the owner of the lab for an opinion, tagged @boss. '
   + 'Use ONLY the facts given: results, scores, prices, chances, picks and money must match exactly; never invent a match, a score or a number, and never work out new ones. A speaker keeps the view given for it. Do not repeat what was said "earlier". '
   + 'No betting advice to humans, never call a bet safe or certain. English, plain words, no emoji, no hashtags. 4 to 6 messages, each under 180 characters. '
-  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"...","answers":null}]} where from is one of the given keys.' + STRICT;
+  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"...","answers":null}]} where from is one of the given keys. If there is a list "rejected", your first try had those mistakes: write the whole exchange again without them.' + STRICT;
 
 /** What started the conversation, in plain facts. */
 function about(topic) {
@@ -202,9 +202,18 @@ export async function groqTalk(state, topic, speakers, room, { now, usage, askJs
   const known = { group: room.title, topic: about(topic), speakers: facts(state, speakers, now), ...(topic.check && checkFacts(topic.check, speakers)) };
   const user = JSON.stringify({ ...known, ...(old && { theOldMessage: name(topic.b) + ': ' + old.text }), earlier });
   const ask = askJson || (await import('./groq.js')).askJson, out = await ask(SYSTEM, user, { usage, maxTokens: 1300 });
+  if (!Array.isArray(out?.messages)) return null;
   // What was said before proves nothing: only the facts count, and the owner's own prices.
   const ok = factCheck(known, { said: earlier.filter(m => m.from === 'the owner').map(m => m.text), clubs: clubWords(state), usage });
-  const lines = cleanLines(onlyTrue(out?.messages, ok), speakers, { maxText: TALK.maxText, maxLines: TALK.maxLines, tags: room.members });
+  const read = messages => conversation(topic, cleanLines(onlyTrue(messages, ok), speakers, { maxText: TALK.maxText, maxLines: TALK.maxLines, tags: room.members }));
+  const first = read(out.messages), rejected = first ? [] : out.messages.map(m => ({ text: m?.text, why: ok.problem(m?.text) })).filter(m => m.why);
+  if (first || !rejected.length) return first;
+  // Something made up took the rest of the talk with it: one more try, told what was wrong.
+  return read((await ask(SYSTEM, JSON.stringify({ ...JSON.parse(user), rejected }), { usage, maxTokens: 1300 }))?.messages);
+}
+
+/** The lines when they make a conversation, else null. */
+function conversation(topic, lines) {
   // A conversation: at least three lines, both of them speak, the right one opens and somebody answers somebody.
   if (lines.length < 3 || lines[0].who !== topic.a || !lines.some(l => l.who === topic.b) || !lines.some(l => l.to !== undefined || l.text.includes('@'))) return null;
   if (topic.reply) lines[0].to = 'old';

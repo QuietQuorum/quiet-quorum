@@ -20,7 +20,7 @@ const ok = factCheck(FACTS, { said: ['Inter @ 1.95, was it 4-0?'], clubs: clubWo
 
 test('what stands in the facts may be said, in many ways', () => {
   for (const t of ['@The Skeptic, Inter won 2-0 and paid 1.87.', '+8.70 RON, thank you.', 'I lost 5.00 RON.', 'Porto at 1.60, the bookmaker says 58%.', 'Kick-off is at 21:30.', 'Porto won 3-1, then lost 0-1.', 'Even @60 / 10 slips would take that.', 'WHO DOUBTED ME? Everyone.',
-    "Inter's win was mine.", 'Two of you laughed.', 'Inter 2-nil.', '@Elo ratings Nobody asked you.', 'Nice. NEVER again.', 'Ajax at 1.45? Utrecht at 6.00 is braver.', 'Real Madrid and Barcelona to draw at 3.75.', 'You got 1.95 on Inter, boss.', 'Merry Christmas, @boss.', '- And you call that a plan?', 'Inter a castigat cu 2 la 0.', 'Inter at 1.87, Porto at 1.60.'])
+    "Inter's win was mine.", 'Two of you laughed.', 'Inter 2-nil.', '@Elo ratings Nobody asked you.', 'Nice. NEVER again.', 'Ajax at 1.45? Utrecht at 6.00 is braver.', 'Real Madrid and Barcelona to draw at 3.75.', 'You got 1.95 on Inter, boss.', 'Merry Christmas, @boss.', 'I said it on Boxing Day — And I was right.', 'See you on New Year\'s Eve.', '- And you call that a plan?', 'Inter a castigat cu 2 la 0.', 'Inter at 1.87, Porto at 1.60.'])
     assert.equal(ok.problem(t), null, t);
 });
 
@@ -96,6 +96,14 @@ test('conversations between AIs: what was said earlier proves nothing', async ()
   let asked; const lines = await talkTick(s, { matches: [], models: null, standings: {}, tips: null }, { now: NOW - HOUR / 2, usage, askJson: async (system, user) => { asked = JSON.parse(user); const [a, b] = asked.speakers.map(x => x.key);
     return { messages: [{ from: a, text: 'Inter, 2-0. Easy.' }, { from: b, text: '@Elo ratings, as I said, 9-0.' }, { from: b, text: '@Elo ratings, enjoy it while it lasts.' }, { from: a, text: 'I will. 1.87 times.' }] }; } });
   assert.match(JSON.stringify(asked.earlier), /9-0/); assert.deepEqual(lines.map(l => [l.by, l.text]), [['groq', 'Inter, 2-0. Easy.'], ['groq', '@Elo ratings, enjoy it while it lasts.'], ['groq', 'I will. 1.87 times.']]);
+});
+
+test('a conversation spoiled by something made up is written once more, and only once', async () => {
+  const run = async again => { const s = world([bet('elo', 'i', 'won', 1.87, '2–0')]), asked = [], lines = await talkTick(s, { matches: [], models: null, standings: {}, tips: null }, { now: NOW - HOUR / 2, usage: { day: '2026-12-23', calls: 0 }, askJson: async (system, user) => { const f = JSON.parse(user), [a, b] = f.speakers.map(x => x.key), open = asked.length ? again : 'Inter, 9-0. Easy.'; asked.push(f);
+    return { messages: [{ from: a, text: open }, { from: b, text: '@Elo ratings, enjoy it while it lasts.', answers: 1 }, { from: a, text: 'I will.', answers: 2 }] }; } }); return { asked, lines }; };
+  const good = await run('Inter, 2-0. Easy.'); assert.deepEqual(good.lines.map(l => [l.by, l.text])[0], ['groq', 'Inter, 2-0. Easy.']); assert.equal(good.asked.length, 2);
+  assert.deepEqual(good.asked[1].rejected, [{ text: 'Inter, 9-0. Easy.', why: 'score 9-0 is not in the facts' }]); assert.equal(good.asked[0].rejected, undefined);
+  const bad = await run('Inter, 8-0 then.'); assert.equal(bad.asked.length, 2); assert.ok(bad.lines.length >= 3 && bad.lines.every(l => l.by === 'rules' && !/8-0|9-0/.test(l.text)));
 });
 
 test('the plain chat counts every ticket of the day', () => {

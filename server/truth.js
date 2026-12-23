@@ -11,7 +11,7 @@ import { ALIASES, GENERIC, STOP, norm, plain } from '../src/services/copySlip.js
 const list = text => new Set(text.split(' '));
 // Capitalised words that are not clubs or people.
 const WORDS = list('i ron ok vs v ht ft var tv ai ais elo poisson pinnacle draftkings groq chair council scout scouts boss owner skeptic english romanian romania european europe asian '
-  + 'home away draw over under goal goals god excel internet monday mondays tuesday wednesday thursday friday saturday saturdays sunday sundays january february march april may june july august september october november december christmas santa '
+  + 'home away draw over under goal goals god excel internet monday mondays tuesday wednesday thursday friday saturday saturdays sunday sundays january february march april may june july august september october november december christmas santa claus grinch eve new year boxing day premier league champions cup sir mr mrs dr professor captain king queen sherlock einstein pm am ps vip dm '
   + 'luni marti miercuri joi vineri sambata duminica ianuarie februarie martie aprilie mai iunie iulie septembrie octombrie noiembrie decembrie craciun');
 // Clubs that are also words: as the first word of a sentence they say nothing.
 const PLAIN = list('nice reading hearts derby forest palace wolves rapid star stars villa orient como lens final royal first second order and red bull man bet hove hotspur ham');
@@ -124,7 +124,7 @@ export function factCheck(facts, { said = [], clubs = clubWords(), usage } = {})
     for (const m of clean.matchAll(/(?<![\p{L}\p{N}'])\p{Lu}[\p{L}\p{N}]*/gu)) {
       const word = plain(m[0]).replace(/[^a-z0-9]/g, ''), one = word.endsWith('s') ? word.slice(0, -1) : word;
       if (!word || known.has(word) || known.has(one) || WORDS.has(word)) continue;
-      const opens = /(^|[.!?:;"“”(§…-]|§,)\s*$/.test(clean.slice(0, m.index)), loud = m[0].length > 1 && m[0] === m[0].toUpperCase();
+      const opens = /(^|[.!?:;"“”(§…–—-]|§,)\s*$/.test(clean.slice(0, m.index)), loud = m[0].length > 1 && m[0] === m[0].toUpperCase();
       if (opens || loud || shouting ? clubs.has(word) || clubs.has(one) : true) return m[0];
     }
     return null;
