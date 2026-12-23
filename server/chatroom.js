@@ -1,6 +1,7 @@
 // The owner in the AIs' chats (fun page, 12 Dec 2026): messages to the rooms or to one AI in private,
 // answers in character, reactions and polls. Everything here is for fun; nothing changes a bet.
 // - The owner's messages arrive from the local app or through the encrypted online inbox (inbox.js).
+// - A question about matches ("Braga @ 1.46, Inter @ 1.87?") gets everyone's vote and the numbers as a card (ask.js).
 // - Groq answers in character (the owner agreed that the text of these messages goes to Groq);
 //   without a key, or over the limits, plain rules answer from the same facts.
 // - Polls: one each evening, voted by the AIs from their real bets and feelings, checked against real results.
@@ -9,14 +10,18 @@ import { settledAt, ticketProfit } from '../src/services/aiStats.js';
 import { GROUP_PICTURES, picturesFor } from '../src/services/groupPictures.js';
 import { VOICE } from '../src/services/gossip.js';
 import { COUNCIL_ROOM, councilReason, councilRoom, councilSpeakers, postCouncil } from './councilRoom.js';
+import { log } from './log.js';
 import { recordLine, sentRecord } from './messages.js';
 import { rareOf } from './rare.js';
 import { decide, researchOf } from './research.js';
 import { alchemyFacts, labRoom } from './alchemist.js';
+import { ASK, asksEveryone, checkFacts, checkPicks, comingMatches, panel, readPicks, sayViews, truthful } from './ask.js';
+import { slimCheck } from '../src/services/chatView.js';
+import { retiredKeys } from './league.js';
 import { cleanLines, facts, relation, rooms, socialState } from './social.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
-export const CHAT = { maxText: 600, keep: 500, groqPerPass: 4, groqPerDay: 30, answerWithin: DAY, maxPerDay: 100 };
+export const CHAT = { maxText: 600, keep: 500, groqPerPass: 4, groqPerDay: 40, answerWithin: DAY, maxPerDay: 100, cards: 20 };
 export const REACTIONS = ['like', 'love', 'laugh', 'fire', 'dislike'];
 const name = key => key === 'chair' ? 'The Chair' : AIS[key]?.name || key;
 /** Every room the owner may write in: the council's first, then the evening-chat rooms. */
@@ -108,6 +113,7 @@ function trim(social) {
     social.live = social.live.slice(-CHAT.keep);
   }
   for (const id of Object.keys(social.reacts)) if (!textOf(social, id)) delete social.reacts[id];
+  for (const m of social.live.filter(x => x.check && !x.slim).slice(0, -CHAT.cards)) { m.check = slimCheck(m.check); m.slim = true; }
 }
 
 /* ------------------------------------------------------------- answers --- */
@@ -124,16 +130,22 @@ export function mentioned(text, members) {
   return found;
 }
 
-/** Who answers the owner in a room: those named, then the one replied to, then one or two who feel like talking. */
-export function responders(state, room, asked) {
-  const social = chatState(state), members = membersOf(state, room);
-  if (members.length <= 1) return members;
-  const text = asked.map(m => m.text).join(' ');
-  const out = mentioned(text, members);
+/** The AIs the owner is talking to: those named, then the one replied to. */
+function addressed(state, room, asked) {
+  const social = chatState(state), members = membersOf(state, room), out = mentioned(asked.map(m => m.text).join(' '), members);
   for (const m of asked) { const to = m.reply && textOf(social, m.reply)?.who; if (to && members.includes(to) && !out.includes(to)) out.push(to); }
+  return out;
+}
+
+/** Who answers the owner in a room: those named or replied to, everyone if everyone is asked, else three who feel like talking. */
+export function responders(state, room, asked) {
+  const members = membersOf(state, room);
+  if (members.length <= 1) return members;
+  if (asksEveryone(asked.map(m => m.text).join(' '))) return members.slice(0, ASK.everyone);
+  const out = addressed(state, room, asked);
   if (out.length) return out.slice(0, 3);
   const seed = asked[0].id, spoke = room === COUNCIL_ROOM ? councilSpeakers(state).filter(k => members.includes(k)) : [];
-  return [...(spoke.length ? spoke : members)].sort((a, b) => hash(seed + a) - hash(seed + b)).slice(0, 2);
+  return [...(spoke.length ? spoke : members)].sort((a, b) => hash(seed + a) - hash(seed + b)).slice(0, 3);
 }
 
 /** What one AI knows about its own bets, for a question like "why did you back that?". */
@@ -148,22 +160,51 @@ function dossier(state, key, now) {
 
 const SYSTEM = 'You write how betting AIs answer their owner in a chat app. They live in a practice-money betting lab (no real money is ever bet). '
   + 'Each AI has a personality that follows from its betting style, its mood and its feelings about the others. Answer what the owner actually wrote, directly and with humour. '
-  + 'Reply in the language of the owner\'s last message. Use ONLY the facts given for results, profits, matches, picks and odds; if something is not in the facts, the AI says it does not know. '
+  + 'Reply in the language of the owner\'s last message. Use ONLY the facts given for results, profits, matches, picks and odds; never make anything up: when a fact is missing, the AI says briefly what it is missing and answers with what it does have. '
   + 'The AIs may say what they themselves backed and why, but never tell the owner to bet real money, never call any bet safe or certain, and if the owner sounds worried about real gambling losses, answer kindly, drop the jokes and suggest a break. '
-  + 'No emoji, no hashtags. One to three short messages in total, each under 260 characters; only the listed speakers talk, and a second speaker may react to the first. '
+  + 'No emoji, no hashtags. Short messages, each under 240 characters, at most one per speaker; only the listed speakers talk, and a later speaker may react to an earlier one. '
+  + 'If the owner asks about a match that is not in the facts, ask which match is meant instead of saying there is no data. '
   + 'Reply as JSON: {"messages":[{"from":"<key>","text":"..."}],"reaction":"like|love|laugh|fire|dislike|none"} where reaction is how the first speaker reacts to the owner\'s message.';
 
-async function groqAnswer(state, room, asked, speakers, usage, now) {
+const MATCHES = 'The owner asked about the matches in "asked". "views" holds each speaker\'s own vote and reason, worked out by its own rules: a speaker keeps its vote and never invents another reason. '
+  + 'EVERY listed speaker sends exactly one message, about the one or two matches where it has most to say, with the number that matters. Do not all talk about the same match; speakers may disagree with each other by name. '
+  + 'A speaker with a bet on a match says so. Copy numbers exactly and never work out new ones. The app shows a table with every number under the messages, so do not list them all. '
+  + 'If a match has started or finished, somebody says so. If "notFound" has names, the last message asks which match is meant. Never say that you have no data or cannot comment. ';
+
+async function groqAnswer(state, room, asked, speakers, usage, now, { check, earlier, coming } = {}) {
   const { askJson } = await import('./groq.js');
   const social = chatState(state);
   const history = social.live.filter(m => m.room === room && m.text && !m.event && !asked.includes(m)).slice(-10).map(m => ({ from: m.who === 'you' ? 'owner' : name(m.who), text: m.text }));
   const info = facts(state, speakers, now).map(f => ({ ...f, bets: dossier(state, f.key, now) }));
   const quoted = m => { const q = m.reply && textOf(social, m.reply); return q ? { replyingTo: (q.who === 'you' ? 'owner' : name(q.who)) + ': ' + q.text } : {}; };
   const user = JSON.stringify({ chat: privateWith(room) ? 'private chat with the owner' : openRooms(state).find(r => r.id === room)?.title, speakers: info, earlier: history, ...(room === COUNCIL_ROOM ? { recordOfBetsSentToTheOwner: sentRecord(state) || 'no result yet' } : {}),
+    ...(check ? checkFacts(check, speakers) : { ...(coming?.length && { nextMatches: coming }), ...(earlier && { matchesTheOwnerAskedAboutEarlier: checkFacts(earlier, speakers) }) }),
     ownerWrote: asked.map(m => ({ text: m.text, ...quoted(m) })) });
-  const out = await askJson(SYSTEM, user, { usage, maxTokens: 900 });
-  const lines = out ? cleanLines(out.messages, speakers).slice(0, 4) : [];
+  const out = await askJson(check ? SYSTEM + ' ' + MATCHES : SYSTEM, user, { usage, maxTokens: 900 + 110 * speakers.length });
+  let lines = out ? cleanLines(out.messages, speakers, { maxText: ASK.maxText }).slice(0, Math.max(4, speakers.length)) : [];
+  if (check && lines.length) lines = sober(lines, check, speakers, user);
+  else if (earlier || coming) lines = lines.filter(l => truthful(l.text, user));
   return lines.length ? { lines, reaction: REACTIONS.includes(out.reaction) ? out.reaction : null } : null;
+}
+
+/** Everybody's own view, once each: a line with a number that is not in the facts, or a missing one, is written by the rules. */
+function sober(lines, check, speakers, factsText) {
+  const said = new Map();
+  for (const l of lines) if (!said.has(l.who) && truthful(l.text, factsText)) said.set(l.who, l.text);
+  return viewLines(check, speakers, said);
+}
+/** One line per speaker, each about a match the ones before it left out when it can choose. */
+function viewLines(check, speakers, said = new Map()) {
+  const covered = [], out = [];
+  for (const who of speakers) {
+    const text = said.get(who) || sayViews(who, check, covered);
+    check.legs.forEach((l, i) => { if (text.includes(l.team) && !covered.includes(i)) covered.push(i); });
+    if (!out.some(l => l.text === text)) out.push({ who, text });
+  }
+  // Something in the message fits no match: the last one asks, if nobody did.
+  const last = out.at(-1), lost = check.unknown.filter(u => !out.some(l => l.text.toLowerCase().includes(u)));
+  if (last && check.legs.length && lost.length) last.text += ' And which match is "' + lost.join('" or "') + '"? I cannot find it.';
+  return out;
 }
 
 /** An answer from the plain rules: what was asked is guessed from a few words, the numbers are real. */
@@ -201,27 +242,52 @@ export function rulesAnswer(state, room, asked, speakers, now = Date.now()) {
   return { lines, reaction: has('thanks', 'bravo', 'good job', 'well done', 'love') ? 'love' : null };
 }
 
-/** Answer the owner's waiting messages, one answer per room. */
-async function answerOwner(state, { now, usage }) {
+/** The matches the owner's messages are about, with everyone's vote, or null when they are about something else. */
+async function lookUp(state, room, asked, ctx, now) {
+  const text = asked.map(m => m.text).join('\n'), members = membersOf(state, room).filter(k => !retiredKeys(state).has(k));
+  let found = readPicks(text, ctx.matches, now);
+  // A name we do not know: maybe it plays next week.
+  if (found.unknown.length || !found.picks.length) {
+    const later = typeof ctx.later === 'function' ? (found.unknown.length ? await ctx.later() : []) : ctx.later || [];
+    if (later.length) { const ids = new Set(ctx.matches.map(m => m.id)); found = readPicks(text, [...ctx.matches, ...later.filter(m => !ids.has(m.id))], now); }
+  }
+  return found.picks.length || found.unknown.length ? checkPicks(state, members, found, { ...ctx, now }) : null;
+}
+
+let fresh = [];
+/** The answers written since the last call, with the messages they answer: the online engine sends them to the page at once (inbox.js). */
+export function takeFresh() { const out = fresh; fresh = []; return out; }
+/** True when a message of the owner still waits for an answer. */
+export const chatWaiting = (state, now = Date.now()) => chatState(state).live.some(m => m.who === 'you' && !m.seen && Date.parse(m.at) > now - CHAT.answerWithin);
+
+/** Answer the owner's waiting messages, one answer per room. `ask` = { matches, later, models, standings, tips }, what the engine knows about the coming matches. */
+async function answerOwner(state, { now, usage, ask }) {
   const social = chatState(state), day = new Date(now).toISOString().slice(0, 10);
   const waiting = social.live.filter(m => m.who === 'you' && !m.seen && Date.parse(m.at) > now - CHAT.answerWithin);
   let groq = 0, made = 0;
   if (social.answers?.day !== day) social.answers = { day, calls: 0 };
   for (const room of [...new Set(waiting.map(m => m.room))]) {
-    const asked = waiting.filter(m => m.room === room), speakers = responders(state, room, asked);
+    const asked = waiting.filter(m => m.room === room), members = membersOf(state, room).filter(k => !retiredKeys(state).has(k));
     for (const m of asked) m.seen = new Date(now).toISOString();
+    const check = ask && members.length ? await lookUp(state, room, asked, ask, now).catch(error => { log.warn('Chat: the matches could not be read: ' + error.message); return null; }) : null;
+    const speakers = check && members.length > 1 ? panel(state, check, members, { named: addressed(state, room, asked), everyone: asksEveryone(asked.map(m => m.text).join(' ')) }) : responders(state, room, asked);
     if (!speakers.length) continue;
+    // A question after a card ("why Inter?") may use the same numbers; anything else sees the next matches.
+    const earlier = check ? null : social.live.filter(m => m.room === room && m.check && Date.parse(m.at) > now - DAY / 2).at(-1)?.check;
+    const coming = check || !ask ? null : comingMatches(ask.matches, now);
     let answer = null, by = 'rules';
     if (usage && groq < CHAT.groqPerPass && social.answers.calls < CHAT.groqPerDay) {
       groq++; social.answers.calls++;
-      answer = await groqAnswer(state, room, asked, speakers, usage, now).catch(() => null);
+      answer = await groqAnswer(state, room, asked, speakers, usage, now, { check, earlier, coming }).catch(() => null);
       if (answer) by = 'groq';
     }
-    answer ||= rulesAnswer(state, room, asked, speakers, now);
-    const last = asked[asked.length - 1];
-    answer.lines.forEach((l, i) => social.live.push({ id: 'a:' + last.id.slice(4) + ':' + i, room, who: l.who, at: new Date(Math.max(now, Date.now()) + i * 1000).toISOString(), text: l.text, by,
-      reply: i === 0 && !privateWith(room) ? last.id : undefined }));
+    answer ||= check ? { lines: viewLines(check, speakers), reaction: null } : rulesAnswer(state, room, asked, speakers, now);
+    const last = asked[asked.length - 1], card = check?.legs.length ? answer.lines.length - 1 : -1;
+    const written = answer.lines.map((l, i) => ({ id: 'a:' + last.id.slice(4) + ':' + i, room, who: l.who, at: new Date(Math.max(now, Date.now()) + i * 1000).toISOString(), text: l.text, by,
+      reply: i === 0 && !privateWith(room) ? last.id : undefined, ...(i === card && { check }) }));
+    social.live.push(...written);
     if (answer.reaction) react(social, last.id, speakers[0], answer.reaction);
+    fresh.push({ messages: [...asked, ...written], reacts: social.reacts[last.id] ? { [last.id]: social.reacts[last.id] } : {} });
     made += answer.lines.length;
   }
   return made;
@@ -344,7 +410,7 @@ export function choosePictures(state, now = Date.now()) {
 }
 
 /** Every engine pass: polls, reactions to a new evening chat, answers to the owner. */
-export async function chatTick(state, { now = Date.now(), usage } = {}) {
+export async function chatTick(state, { now = Date.now(), usage, ask } = {}) {
   const social = chatState(state), day = new Date(now).toISOString().slice(0, 10);
   settlePolls(state, now);
   postCouncil(state, social);
@@ -354,7 +420,7 @@ export async function chatTick(state, { now = Date.now(), usage } = {}) {
     reactToChats(state, social.chats.filter(c => c.day === day));
     makePoll(state, now);
   }
-  const answered = await answerOwner(state, { now, usage });
+  const answered = await answerOwner(state, { now, usage, ask });
   trim(social);
   return answered;
 }

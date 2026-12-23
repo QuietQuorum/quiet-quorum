@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -33,4 +36,18 @@ test('extra books reach only the price-comparison AIs, and 90-minute-old quotes 
   assert.ok(sharp.length >= 1 && sharp.every(t => t.selections.length === 1 && t.selections[0].bookmaker === 'DraftKings'));
   const fav = AI.favorites.run({ deposit: 20000, tickets: [] }, two, { now, models: null });
   assert.ok(fav.every(t => t.selections.every(s => s.bookmaker === 'DraftKings')), 'Favorites never uses the extra books');
+});
+
+test('a match in play or finished carries its score, one to come does not; the list passes to the next process', async () => {
+  const { keepMatches, parseEvent, recallMatches, getMatches } = await import('./feed.js');
+  const event = (state, name) => ({ id: '1', date: '2026-12-22T19:15Z', uid: 's:600~l:700~e:1', status: { displayClock: "63'", period: 2, type: { state, name } }, competitions: [{ competitors: [
+    { homeAway: 'home', score: '1', team: { id: '1', displayName: 'Braga' } }, { homeAway: 'away', score: '2', team: { id: '2', displayName: 'Lazio' } }] }] });
+  assert.deepEqual(parseEvent(event('in', 'STATUS_SECOND_HALF')).score, { home: 1, away: 2, clock: "63'", done: false });
+  assert.equal(parseEvent(event('post', 'STATUS_FULL_TIME')).score.done, true);
+  assert.equal(parseEvent(event('pre', 'STATUS_SCHEDULED')).score, undefined);
+  const file = path.join(os.tmpdir(), 'qq-matches-' + process.pid + '.json'), real = globalThis.fetch;
+  fs.writeFileSync(file, JSON.stringify({ at: Date.now() - 60000, matches: [{ id: 'kept' }] }));
+  globalThis.fetch = async () => { throw new Error('no request expected'); };
+  try { recallMatches(file); assert.deepEqual((await getMatches({ maxAge: 5 * 60000 })).map(m => m.id), ['kept']); keepMatches(file); assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).matches.length, 1); }
+  finally { globalThis.fetch = real; fs.rmSync(file, { force: true }); }
 });

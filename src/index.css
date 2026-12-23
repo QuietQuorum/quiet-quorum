@@ -1345,6 +1345,25 @@ details.chair-ticket[open] > summary svg {transform:rotate(180deg)}
 .tg-tip dt {color:var(--tg-dim);font-size:.78rem}
 .tg-tip dd {margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .tg-lab {margin:.4rem 0 .1rem;font-size:.86rem}
+/* The card under an answer about matches: numbers and votes. */
+.desk .tg .tg-check {margin:.45rem 0 .15rem;padding-top:.1rem;border-top:1px solid rgba(255,255,255,.09)}
+.desk .tg .tg-check > p {max-width:none}
+.desk .tg .tg-check > p + p {border-top:0;padding-top:.2rem}
+.tg-check li + li {border-top:1px solid rgba(255,255,255,.09)}
+.tg-check li {row-gap:.35rem;padding:.6rem 0}
+.tg-check .tg-nums, .tg-check .tg-votes {grid-column:1 / -1}
+.tg-check .tg-nums {margin:0;padding:0;border:0}
+.tg-check .good {color:#8fd6a0}
+.tg-check .low {color:#f0a39c}
+.desk .tg .tg-check .tg-votes {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .9rem;padding:0;border:0;max-width:none}
+.tg-side {display:inline-flex;flex-wrap:wrap;align-items:center;gap:.2rem}
+.tg-side b {font-weight:600;font-size:.8rem;margin-right:.25rem}
+.tg-check .yes b, .tg-lab em.yes {color:#8fd6a0}
+.tg-check .no b, .tg-lab em.no {color:#f0a39c}
+.tg-lab em {font-style:normal;margin-left:.5rem}
+.desk .tg .tg-lab h4 {margin:.6rem 0 .1rem;font:600 .86rem/1.4 var(--font-sans);color:var(--tg-text)}
+.tg-total {padding:.6rem 0;border-top:1px solid rgba(255,255,255,.09)}
+.tg-total .tg-bet-top {border:0;justify-content:space-between}
 .tg-lab summary {cursor:pointer;color:var(--tg-blue);padding:.25rem 0;width:fit-content}
 .tg-lab dl {margin:.2rem 0 .5rem}
 .tg-lab dl > div {padding:.35rem 0;border-top:1px solid rgba(255,255,255,.07)}

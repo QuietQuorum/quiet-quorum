@@ -55,7 +55,8 @@ test('names are found in a message, the longest first', () => {
   assert.deepEqual(mentioned('what does the skeptic think of RATIONMEAL', all).sort(), ['rationmeal', 'skeptic']);
   assert.deepEqual(mentioned('nobody in particular', all), []);
   const s = world();
-  assert.equal(responders(s, 'lounge', [{ id: 'you:x', text: 'good evening' }]).length, 2);
+  assert.equal(responders(s, 'lounge', [{ id: 'you:x', text: 'good evening' }]).length, 3);
+  assert.ok(responders(s, 'lounge', [{ id: 'you:x', text: 'good evening everyone' }]).length > 8, 'everyone is asked, everyone answers');
 });
 
 test('reactions: one each, changed or taken back', () => {

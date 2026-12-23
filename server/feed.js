@@ -62,12 +62,12 @@ function firstHalfNow(event, home, away) {
     onTarget: stat('shotsOnTarget'), shots: stat('totalShots'), corners: stat('wonCorners') };
 }
 
-function parseEvent(event, leagueId) {
+export function parseEvent(event, leagueId) {
   const game = event.competitions?.[0];
   const home = game?.competitors?.find(c => c.homeAway === 'home');
   const away = game?.competitors?.find(c => c.homeAway === 'away');
   if (!home?.team || !away?.team || !Number.isFinite(Date.parse(event.date))) return null;
-  const live = firstHalfNow(event, home, away);
+  const live = firstHalfNow(event, home, away), stage = event.status?.type?.state;
   return { id: event.id, league: leagueOf(event), leagueId, sport_title: game.altGameNote || 'Football',
     commence_time: event.date, home_team: home.team.name, away_team: away.team.name,
     homeId: home.team.id, awayId: away.team.id,
@@ -75,6 +75,8 @@ function parseEvent(event, leagueId) {
     // An abandoned game that will be finished later: still "scheduled", but its clock already ran. Bookmakers do not offer it.
     ...(event.status?.type?.name === 'STATUS_SCHEDULED' && event.status?.clock > 0 && { resumed: true }),
     ...(live && { live }),
+    // The score of a match in play or finished (the chats mention it when the owner asks about one).
+    ...(['in', 'post'].includes(stage) && home.score !== undefined && { score: { home: Number(home.score), away: Number(away.score), clock: event.status.displayClock, done: stage === 'post' } }),
     bookmakers: readBookmakers(game, home.team.name, away.team.name) };
 }
 
@@ -191,6 +193,12 @@ export function mergeQuotes(fixtures, quotes) {
 
 let cache = { at: 0, matches: [], error: null };
 let pending = null;
+
+/** The match list, handed from one engine process to the next (online each pass and each chat answer is its own process). */
+export function keepMatches(file) { if (cache.at) fs.writeFileSync(file, JSON.stringify({ at: cache.at, matches: cache.matches })); }
+export function recallMatches(file) {
+  try { const kept = JSON.parse(fs.readFileSync(file, 'utf8')); if (kept.at > cache.at && kept.at <= Date.now() && Array.isArray(kept.matches)) cache = { at: kept.at, matches: kept.matches, error: null }; } catch { /* nothing kept yet */ }
+}
 
 export function getMatches({ force = false, maxAge = 60000 } = {}) {
   if (pending) return pending;

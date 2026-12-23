@@ -161,14 +161,14 @@ export function facts(state, members, now = Date.now()) {
 
 const EMOJI = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u{FE0F}/gu;
 /** Keep only well-formed lines from members, short and without emoji. */
-export function cleanLines(raw, members) {
+export function cleanLines(raw, members, { maxText = SOCIAL.maxText, maxLines = SOCIAL.maxLines } = {}) {
   const list = Array.isArray(raw) ? raw : [];
   const byName = Object.fromEntries(members.map(k => [name(k).toLowerCase(), k]));
   return list.map(m => {
     const who = members.includes(m?.from) ? m.from : byName[String(m?.from || '').toLowerCase()];
-    const text = String(m?.text || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, SOCIAL.maxText);
+    const text = String(m?.text || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, maxText);
     return who && text ? { who, text } : null;
-  }).filter(Boolean).slice(0, SOCIAL.maxLines);
+  }).filter(Boolean).slice(0, maxLines);
 }
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }

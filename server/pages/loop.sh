@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside GitHub Actions: one engine pass every 15 minutes for about 5h20m,
-# then starts the next run of this workflow, so the AIs never stop.
+# then starts the next run of this workflow, so the AIs never stop. Between two passes
+# chat-watch.js answers the owner's chat messages within a minute or so.
 # Needs: DASHBOARD_PASSWORD, GH_TOKEN, GITHUB_REPOSITORY (set by Actions).
 set -u
 
@@ -9,6 +10,13 @@ LIMIT=${LOOP_SECONDS:-$((5 * 3600 + 20 * 60))}    # jobs may run 6 h at most
 REMOTE=${REMOTE_URL:-"https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"}  # REMOTE_URL: tests only
 
 BOT=(-c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com")
+
+# Save state + dashboard data as a single commit that replaces the last one.
+save() {
+  ( cd vault && rm -rf .git && git init -q -b data && git add -A &&
+    git "${BOT[@]}" commit -q -m "Engine state $(date -u +%Y-%m-%dT%H:%MZ)" &&
+    git push -q -f "$REMOTE" data ) || echo "::warning::Saving the state failed; it will be retried next pass."
+}
 
 while :; do
   started=$SECONDS
@@ -25,17 +33,19 @@ while :; do
   if git fetch -q --depth=1 "$REMOTE" data 2>/dev/null; then git archive FETCH_HEAD | tar -x -C vault; fi
 
   if node server/pages/run-once.js --vault vault --out vault/data.enc.json; then
-    # Save state + dashboard data as a single commit that replaces the last one.
-    ( cd vault && git init -q -b data && git add -A &&
-      git "${BOT[@]}" commit -q -m "Engine state $(date -u +%Y-%m-%dT%H:%MZ)" &&
-      git push -q -f "$REMOTE" data ) || echo "::warning::Saving the state failed; it will be retried next pass."
+    save
   else
     echo "::warning::Engine pass failed; retrying next pass."
   fi
 
   (( SECONDS >= LIMIT )) && break
-  wait=$(( ROUND - (SECONDS - started) )); (( wait < 60 )) && wait=60
-  sleep "$wait"
+  next=$(( started + ROUND )); (( next < SECONDS + 60 )) && next=$(( SECONDS + 60 ))
+  # Until then: answer chat messages as they come in. Exit code 0 = something new to save, anything else = just wait.
+  while (( next - SECONDS > 45 )) && [ -f vault/state.enc.json ]; do
+    node server/pages/chat-watch.js --vault vault --for "$(( next - SECONDS - 20 ))" || break
+    save
+  done
+  left=$(( next - SECONDS )); (( left > 0 )) && sleep "$left"
 done
 
 # Hand over to a fresh run (allowed for workflow_dispatch with the job token).

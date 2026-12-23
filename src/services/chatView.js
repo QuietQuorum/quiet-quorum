@@ -14,6 +14,28 @@ export const privateWith = room => String(room || '').startsWith('you-') ? room.
 /** An evening chat is written in one go; on the page its lines arrive over the minutes before it was saved. */
 const lineTime = (chat, i) => Date.parse(chat.at) - (chat.lines.length - i) * 47000;
 
+/** An old card keeps its numbers and votes, not every reason (the engine's state would grow without end). */
+export const slimCheck = check => ({ ...check, legs: check.legs.map(({ scouts: _scouts, form: _form, votes, ...l }) => ({ ...l, votes: votes?.map(({ key, vote, bet }) => ({ key, vote, ...(bet && { bet }) })) })) });
+
+/**
+ * The published chats plus the answers that arrived since (online the published data is up to 20 minutes old).
+ * `answers` = [{ messages, reacts }]; what is already published wins, only the "read" mark is added.
+ */
+export function withAnswers(social, answers) {
+  if (!social || !answers?.length) return social;
+  const live = new Map((social.live || []).map(m => [m.id, m])), reacts = { ...social.reacts };
+  for (const a of answers) {
+    for (const m of a.messages || []) if (m?.id && m.room) live.set(m.id, { ...m, ...live.get(m.id) });
+    for (const [id, r] of Object.entries(a.reacts || {})) reacts[id] ||= r;
+  }
+  return { ...social, live: [...live.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), reacts };
+}
+/** True while something this device sent in the last hours has no answer yet. */
+export function awaiting(social, now = Date.now()) {
+  const live = new Map((social?.live || []).map(m => [m.id, m]));
+  return load(KEYS.out, []).some(m => !m.failed && m.at > now - DAY / 8 && !live.get('you:' + m.id)?.seen);
+}
+
 /** All messages of all rooms: Map room -> [{ id, who, at, text, ... }], oldest first. */
 export function timelines(social, now = Date.now()) {
   const rooms = new Map(), put = (room, m) => { if (!rooms.has(room)) rooms.set(room, []); rooms.get(room).push(m); };

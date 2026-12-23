@@ -26,14 +26,22 @@ export async function sealMessage(key, value) {
   return JSON.stringify({ v: 1, iv: b64(iv), data: b64(data) });
 }
 
+/** Opens a message sealed the same way by the engine (postAnswers in server/inbox.js). */
+export async function openMessage(key, text) {
+  const box = JSON.parse(text);
+  const zipped = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(box.iv) }, key, bytes(box.data));
+  return JSON.parse(await new Response(new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+
 /**
  * The engine's private ntfy inbox for this key: "abm-" + the first 32 hex
  * characters of HMAC-SHA256(key, "copy-inbox"). Same as inboxTopic in server/inbox.js.
+ * With "chat-answers" it is the topic where the engine leaves its chat answers (answersTopic there).
  */
-export async function inboxTopic(key) {
+export async function inboxTopic(key, purpose = 'copy-inbox') {
   const raw = await crypto.subtle.exportKey('raw', key);
   const mac = await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', mac, new TextEncoder().encode('copy-inbox')));
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', mac, new TextEncoder().encode(purpose)));
   return 'abm-' + [...sig].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 

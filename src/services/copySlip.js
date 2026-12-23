@@ -11,12 +11,12 @@ const GENERIC = new Set(['united', 'city', 'town', 'real', 'sporting', 'athletic
 // Romanian bookmaker spellings and short names for ESPN team names.
 const ALIASES = {
   'bayern munich': ['bayern munchen', 'bayern'], 'fc cologne': ['koln', 'fc koln', '1 fc koln'], 'internazionale': ['inter', 'inter milano', 'inter milan'],
-  'ac milan': ['milan'], 'as roma': ['roma'], 'ssc napoli': ['napoli'], 'manchester united': ['man utd', 'man united', 'manchester utd'],
+  'ac milan': ['milan'], 'as roma': ['roma'], 'ssc napoli': ['napoli'], 'manchester united': ['man utd', 'man united', 'manchester utd', 'man u'],
   'manchester city': ['man city'], 'paris saint germain': ['psg', 'paris sg', 'paris saint germain'], 'tottenham hotspur': ['tottenham', 'spurs'],
   'wolverhampton wanderers': ['wolves', 'wolverhampton'], 'brighton and hove albion': ['brighton'], 'newcastle united': ['newcastle'],
   'west ham united': ['west ham'], 'nottingham forest': ['nottingham', 'nottm forest'], 'atletico madrid': ['atl madrid', 'atletico madrid'],
   'athletic club': ['athletic bilbao', 'ath bilbao', 'bilbao'], 'borussia monchengladbach': ['gladbach', 'monchengladbach', 'm gladbach'],
-  'borussia dortmund': ['dortmund'], 'bayer leverkusen': ['leverkusen'], 'rb leipzig': ['leipzig'], 'eintracht frankfurt': ['frankfurt'],
+  'borussia dortmund': ['dortmund', 'bvb'], 'bayer leverkusen': ['leverkusen'], 'rb leipzig': ['leipzig'], 'eintracht frankfurt': ['frankfurt'],
   'sporting cp': ['sporting lisabona', 'sporting lisbon'], 'fc porto': ['porto'], 'red star belgrade': ['steaua rosie', 'crvena zvezda'],
   'fcsb': ['steaua', 'fcsb'], 'universitatea craiova': ['u craiova', 'univ craiova', 'universitatea craiova'], 'rapid bucuresti': ['rapid'],
   'cfr cluj': ['cfr', 'cfr cluj'], 'real betis': ['betis'], 'celta vigo': ['celta'], 'olympique lyonnais': ['lyon'], 'olympique marseille': ['marseille'],
@@ -25,21 +25,24 @@ const ALIASES = {
   'aek athens': ['aek atena'], 'olympiacos': ['olympiakos', 'olympiacos pireu'], 'fc copenhagen': ['fc copenhaga', 'copenhaga'],
   'shakhtar donetsk': ['sahtior donetk', 'sahtior', 'shakhtar'], 'dynamo kyiv': ['dinamo kiev', 'dynamo kiev'],
   'slavia prague': ['slavia praga'], 'sparta prague': ['sparta praga'], 'legia warsaw': ['legia varsovia'],
-  'benfica': ['benfica lisabona'], 'red bull salzburg': ['salzburg', 'rb salzburg'], 'union st gilloise': ['union saint gilloise'],
+  'barcelona': ['barca', 'fc barcelona'], 'juventus': ['juve'], 'benfica': ['benfica lisabona'], 'red bull salzburg': ['salzburg', 'rb salzburg'], 'union st gilloise': ['union saint gilloise'],
 };
 
-const plain = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/æ/g, 'ae');
+export const plain = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/ø/g, 'o').replace(/æ/g, 'ae');
 /** Words only: punctuation, dots and commas become spaces. */
 export const norm = s => plain(s).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 
-function teamKeys(name) {
+/** The ways a club's name may be written: whole names (strong) and single distinctive words (weak). */
+export function teamKeys(name) {
   const full = norm(name);
   const words = full.split(' ');
   const core = words.filter(w => !STOP.has(w)).join(' ');
   const strong = new Set([full, core, ...(ALIASES[full] || []), ...(ALIASES[core] || [])].filter(k => k && k.length >= 3));
   // A single distinctive word (e.g. "Magdeburg") is a weaker hint.
   const weak = words.filter(w => w.length >= 5 && !STOP.has(w) && !GENERIC.has(w) && !/^\d+$/.test(w));
-  return { strong: [...strong].sort((a, b) => b.length - a.length), weak };
+  // Shorter ones ("Ayr", "Hull") only mean a club in the right place: the chat reader checks that (server/ask.js).
+  const short = words.filter(w => w.length >= 3 && w.length < 5 && !STOP.has(w) && !GENERIC.has(w) && !/^\d+$/.test(w));
+  return { strong: [...strong].sort((a, b) => b.length - a.length), weak, short };
 }
 
 const hasWord = (text, key) => (' ' + text + ' ').includes(' ' + key + ' ');

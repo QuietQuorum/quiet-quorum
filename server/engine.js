@@ -27,7 +27,7 @@ import LAB from './ai/signals.json' with { type: 'json' };
 import { backup, readJson, writeJson } from './store.js';
 import { applyTactic, inSecond, leaguePublic, leagueTick } from './league.js';
 import { socialPublic, socialTick } from './social.js';
-import { chatPublic, chatState, chatTick, ownerAction } from './chatroom.js';
+import { chatPublic, chatState, chatTick, chatWaiting, ownerAction } from './chatroom.js';
 import { syndicatesPublic, syndicateTick } from './syndicates.js';
 import { alchemistTick, alchemyPublic, playing } from './alchemist.js';
 import { seasonGames } from './ai/alchemist.js';
@@ -427,7 +427,7 @@ export async function tick({ force = false } = {}) {
     // The Alchemist: new strategies on old seasons at night, a strict exam once a week (alchemist.js).
     try { const lab = alchemistTick(state, chatState(state), { now: Date.now() }); councilNews.push(...lab.news); } catch (error) { log.error('Alchemist failed: ' + error.stack); }
     // The chats the owner writes in: answers, reactions, polls.
-    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai }); } catch (error) { log.error('Chat failed: ' + error.stack); }
+    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai, ask: { matches, later: later.length ? later : getLaterFixtures, models, standings, tips: readTips() } }); } catch (error) { log.error('Chat failed: ' + error.stack); }
     // You against the AIs: the weekly prediction game (game.js). No money involved.
     try {
       const opened = openWeek(state, [...matches, ...(betting ? later : await getLaterFixtures().catch(() => []))], { now: Date.now(), models });
@@ -503,10 +503,18 @@ export function chatAction(action) {
 }
 
 let answering = Promise.resolve();
-/** Local app: answer right away instead of waiting for the next pass (one at a time). */
+/** Answer right away instead of waiting for the next pass (one at a time): the local app, and online the watch between two passes (pages/chat-watch.js). */
 export function answerChats() {
   return (answering = answering.then(async () => {
-    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai }); save(); }
+    try {
+      let ask;
+      if (chatWaiting(state)) {
+        if (!models) await refit();
+        const [matches, standings] = await Promise.all([getMatches({ maxAge: 5 * MINUTE }).catch(() => []), getStandings().catch(() => ({}))]);
+        ask = { matches, later: getLaterFixtures, models, standings, tips: readTips() };
+      }
+      await chatTick(state, { now: Date.now(), usage: dailyState(state).ai, ask }); save();
+    }
     catch (error) { log.error('Chat failed: ' + error.stack); }
   }));
 }

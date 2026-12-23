@@ -39,21 +39,24 @@ if (fs.existsSync(stateFile)) {
 
 // The engine reads DATA_DIR when it is imported, so import it only now.
 const engine = await import('../engine.js');
-const { getMatches } = await import('../feed.js');
+const { getMatches, keepMatches } = await import('../feed.js');
 // Tickets copied on the online dashboard wait in an encrypted ntfy inbox.
-const { inboxTopic, processInbox } = await import('../inbox.js');
+const { inboxTopic, postAnswers, processInbox } = await import('../inbox.js');
+const { takeFresh } = await import('../chatroom.js');
 const { sendReport } = await import('../notify.js');
 await processInbox({ key, state: engine.state, place: engine.placeCopy, game: engine.submitGame, chat: engine.chatAction,
   notify: ({ title, body }) => sendReport(title, body, undefined, 3, '/my-bets') });
 await engine.refit();
 await engine.tick({ force: true });
 engine.flush();
+await postAnswers(key, takeFresh());
 
 const state = JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
 fs.writeFileSync(stateFile, JSON.stringify(encrypt(key, salt, state)));
 
 let matches = [];
 try { matches = await getMatches({ maxAge: 15 * 60000 }); } catch { /* the page shows the feed error */ }
+keepMatches(path.join(dataDir, 'matches.json'));   // for the chat answers until the next pass (chat-watch.js)
 // The council key (COUNCIL_CODE secret, at least 12 characters) rides inside the encrypted dashboard data, so the
 // dashboard's unlock opens the council too, and nothing opens it while the dashboard is locked.
 const councilCode = process.env.COUNCIL_CODE || '';

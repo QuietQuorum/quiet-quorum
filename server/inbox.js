@@ -10,11 +10,74 @@ import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { log } from './log.js';
 import { INBOX_SERVERS } from '../src/services/inboxServers.js';
+import { slimCheck } from '../src/services/chatView.js';
 
 const MAX_AGE = 24 * 3600 * 1000;
 
 /** The private ntfy topic for this dashboard key. */
 export const inboxTopic = key => 'abm-' + crypto.createHmac('sha256', key).update('copy-inbox').digest('hex').slice(0, 32);
+
+/** Where the engine leaves its chat answers for the page: GitHub serves the dashboard data up to 5 minutes late, this arrives at once. */
+export const answersTopic = key => 'abm-' + crypto.createHmac('sha256', key).update('chat-answers').digest('hex').slice(0, 32);
+
+// ntfy keeps messages up to 4096 characters.
+const LIMIT = 4000;
+/** One answer as sealed messages that fit: whole, else without the reasons on the card (they come with the next dashboard data), else line by line. */
+export function sealAnswer(key, { messages, reacts }) {
+  const seal = (list, r = {}) => sealMessage(key, { messages: list, reacts: r });
+  const whole = seal(messages, reacts);
+  if (whole.length <= LIMIT) return [whole];
+  const slim = messages.map(m => m.check ? { ...m, check: slimCheck(m.check) } : m), short = seal(slim, reacts);
+  return short.length <= LIMIT ? [short] : slim.map((m, i) => seal([m], i ? {} : reacts)).filter(s => s.length <= LIMIT);
+}
+
+/** Send new chat answers (chatroom.js takeFresh) to the page, encrypted, through every message server. True when one took them all. */
+export async function postAnswers(key, answers, { servers = INBOX_SERVERS, post, retryAfter = 6000 } = {}) {
+  if (!answers.length) return false;
+  const send = post || (async (server, body) => { const r = await fetch(server + '/' + answersTopic(key), { method: 'POST', body, signal: AbortSignal.timeout(15000) }); if (!r.ok) throw new Error('HTTP ' + r.status); });
+  const sealed = answers.flatMap(a => sealAnswer(key, a));
+  const done = await Promise.all(servers.map(async server => {
+    // "Too many requests" passes after a few seconds: one more try.
+    const deliver = s => send(server, s).catch(async error => { if (!/429/.test(error.message)) throw error; await new Promise(r => setTimeout(r, retryAfter)); await send(server, s); });
+    try { for (const s of sealed) await deliver(s); return true; } catch (error) { log.warn('Chat answers: ' + server + ' did not take them: ' + error.message); return false; }
+  }));
+  return done.some(Boolean);
+}
+
+const seenKey = (server, id) => server === 'https://ntfy.sh' ? id : server + '|' + id;
+const sinceTime = (inbox, server, now = Date.now()) => inbox?.sinceBy?.[server] ?? Math.floor((now - MAX_AGE) / 1000);
+
+/**
+ * Listens to the inbox for at most `ms`: one open connection per message server instead of asking again and again.
+ * Gives { server: [ntfy lines] } soon after the first new message (what else comes in `settle` ms goes with it), or null
+ * when the time is up. processInbox takes the lines as its `fetchLines`.
+ */
+export async function listenInbox({ key, inbox, ms, servers = INBOX_SERVERS, open = fetch, settle = 3000, again = 15000 }) {
+  const stop = new AbortController(), lines = Object.fromEntries(servers.map(s => [s, []])), ended = new Promise(resolve => stop.signal.addEventListener('abort', resolve));
+  let timer = setTimeout(() => stop.abort(), ms), heard = false;
+  const take = (server, line) => {
+    let event; try { event = JSON.parse(line); } catch { return; }
+    if (event.event !== 'message' || inbox?.seen?.includes(seenKey(server, event.id))) return;
+    lines[server].push(line);
+    if (!heard) { heard = true; clearTimeout(timer); timer = setTimeout(() => stop.abort(), settle); }
+  };
+  const listen = async server => {
+    while (!stop.signal.aborted) {
+      try {
+        const response = await open(server + '/' + inboxTopic(key) + '/json?since=' + sinceTime(inbox, server), { signal: stop.signal });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        let text = ''; const decoder = new TextDecoder();
+        for await (const chunk of response.body) { const parts = (text + decoder.decode(chunk, { stream: true })).split('\n'); text = parts.pop(); for (const line of parts) take(server, line); }
+      } catch { /* refused, broken or time is up */ }
+      if (heard) return;
+      await Promise.race([ended, new Promise(resolve => setTimeout(resolve, again))]);
+    }
+  };
+  for (const server of servers) listen(server);
+  await ended;
+  clearTimeout(timer);
+  return heard ? lines : null;
+}
 
 /** Decrypt one message from the page: { v: 1, iv, data } with gzip-compressed JSON inside. */
 export function openMessage(key, text) {
@@ -48,9 +111,12 @@ export async function processInbox({ key, state, place, game, chat, notify, serv
   state.inbox.sinceBy ||= { 'https://ntfy.sh': state.inbox.since };
   state.inbox.requests ||= [];
   state.copyLog ||= [];
-  const sinceOf = server => state.inbox.sinceBy[server] ?? Math.floor((now - MAX_AGE) / 1000);
+  const sinceOf = server => sinceTime(state.inbox, server, now);
+  const ask = server => fetch(server + '/' + topic + '/json?poll=1&since=' + sinceOf(server), { signal: AbortSignal.timeout(15000) });
   const read = fetchLines || (async server => {
-    const res = await fetch(server + '/' + topic + '/json?poll=1&since=' + sinceOf(server), { signal: AbortSignal.timeout(15000) });
+    let res = await ask(server);
+    // "Too many requests" passes after a few seconds: one more try.
+    if (res.status === 429) { await new Promise(resolve => setTimeout(resolve, 6000)); res = await ask(server); }
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return (await res.text()).split('\n').filter(Boolean);
   });
@@ -66,7 +132,7 @@ export async function processInbox({ key, state, place, game, chat, notify, serv
   if (!reached) return [];
   const done = [];
   for (const { server, event } of events.sort((a, b) => (a.event.time || 0) - (b.event.time || 0))) {
-    const seenId = server === 'https://ntfy.sh' ? event.id : server + '|' + event.id;
+    const seenId = seenKey(server, event.id);
     if (state.inbox.seen.includes(seenId)) continue;
     state.inbox.seen = [...state.inbox.seen, seenId].slice(-300);
     state.inbox.sinceBy[server] = Math.max(sinceOf(server), Number(event.time) || 0);
