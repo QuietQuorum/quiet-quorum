@@ -365,7 +365,29 @@ function firstGoal(game) {
   return game.competitors.every(c => Number(c.score) === 0) ? null : undefined;
 }
 
-function parseResult(event) {
+// Bets settle on 90 minutes, so extra time and penalties are left out.
+const beyondNinety = ({ period, type }) => period > 2 || /extra|penalt|AET|pens/i.test(type?.detail + ' ' + type?.shortDetail);
+/**
+ * The score after 90 minutes of a game that went on longer, counted from its goals. The goals (without the shoot-out) must
+ * add up to the final score, otherwise the list is incomplete and nothing is returned: [home, away] or null.
+ */
+function ninetyMinutes(game, home, away) {
+  const goals = (game.details || []).filter(d => d.scoringPlay && !d.shootout), of = (c, list) => list.filter(g => g.team?.id === c.team.id).length;
+  if (![home, away].every(c => /^\d+$/.test(String(c.score)) && of(c, goals) === Number(c.score))) return null;
+  const minutes = goals.map(g => parseInt(g.clock?.displayValue, 10));   // "90'+4'" is 90, extra time starts at 91
+  if (!minutes.every(Number.isFinite)) return null;
+  const inTime = goals.filter((g, i) => minutes[i] <= 90);
+  return [of(home, inTime), of(away, inTime)];
+}
+/** The same from the match page, which has the goals of each period: { home: [1, 1, 0, 0], away: [0, 2, 0, 0] }, or undefined. */
+async function getPeriods(id) {
+  try {
+    const teams = (await getJson(ESPN + 'all/summary?event=' + encodeURIComponent(id))).header?.competitions?.[0]?.competitors || [];
+    return Object.fromEntries(['home', 'away'].map(side => [side, (teams.find(c => c.homeAway === side)?.linescores || []).map(l => Number(l.displayValue))]));
+  } catch { return undefined; }
+}
+
+function parseResult(event, periods) {
   const type = event.status?.type;
   if (['STATUS_CANCELED', 'STATUS_CANCELLED', 'STATUS_ABANDONED', 'STATUS_POSTPONED'].includes(type?.name)) {
     return type.name === 'STATUS_POSTPONED' ? null : { void: true };
@@ -374,14 +396,9 @@ function parseResult(event) {
   const game = event.competitions?.[0];
   const home = game?.competitors?.find(c => c.homeAway === 'home');
   const away = game?.competitors?.find(c => c.homeAway === 'away');
-  // Bets settle on 90 minutes; drop extra time when the game went beyond it.
-  const extended = event.status.period > 2 || /extra|penalt|AET/i.test(type.detail + ' ' + type.shortDetail);
-  const score = c => {
-    if (!extended) return /^\d+$/.test(String(c?.score)) ? Number(c.score) : NaN;
-    const halves = c?.linescores?.slice(0, 2);
-    return halves?.length === 2 ? halves.reduce((n, h) => n + Number(h.value), 0) : NaN;
-  };
-  const homeScore = score(home), awayScore = score(away);
+  if (!home?.team || !away?.team) return null;
+  const final = c => /^\d+$/.test(String(c.score)) ? Number(c.score) : NaN, halves = side => periods?.[side]?.length > 1 ? periods[side][0] + periods[side][1] : NaN;
+  const [homeScore, awayScore] = !beyondNinety(event.status) ? [final(home), final(away)] : ninetyMinutes(game, home, away) || [halves('home'), halves('away')];
   if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) return null;
   return { homeTeam: home.team.name, awayTeam: away.team.name, homeId: home.team.id, awayId: away.team.id,
     homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date), firstGoal: firstGoal(game),
@@ -391,16 +408,18 @@ function parseResult(event) {
 /**
  * Final results keyed by event id for the given YYYYMMDD days, plus the set
  * of days that downloaded successfully (a missing game only means something
- * when its day was actually checked).
+ * when its day was actually checked). `wanted` = ids with an open bet: when the list does not tell their score after 90
+ * minutes, the match page is asked.
  */
-export async function getResults(days) {
+export async function getResults(days, wanted = new Set()) {
   const results = {};
   const checked = new Set();
   await Promise.all(days.map(async day => {
     try {
       const data = await getJson(scoreboard('all', day));
       for (const event of data.events || []) {
-        const r = parseResult(event);
+        let r = parseResult(event);
+        if (!r && !results[event.id] && event.status?.type?.completed && wanted.has(event.id)) r = parseResult(event, await getPeriods(event.id));
         if (r) results[event.id] = r;
       }
       checked.add(day);
@@ -435,7 +454,7 @@ export async function getHistory(daysBack = config.historyDays) {
       }
       try {
         const data = await getJson(scoreboard('all', day));
-        const games = (data.events || []).map(parseResult).filter(r => r && !r.void)
+        const games = (data.events || []).map(e => parseResult(e)).filter(r => r && !r.void)
           .map(r => ({ date: r.date, league: r.league, homeId: r.homeId, awayId: r.awayId, homeScore: r.homeScore, awayScore: r.awayScore }));
         fs.writeFileSync(file, JSON.stringify(games));
         results.push(...games);

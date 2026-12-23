@@ -206,7 +206,7 @@ export async function settle(now) {
     for (const delta of [-1, 0, 1]) days.add(ymd(start + delta * DAY));
   }
   if (!days.size) return [];
-  const { results, checked } = await getResults([...days]);
+  const { results, checked } = await getResults([...days], new Set(open.flatMap(t => t.selections.map(leg => leg.matchId))));
   // Romanian Liga 1 legs from copied tickets settle on TheSportsDB scores.
   const tsdbDays = new Set();
   for (const ticket of open) for (const leg of ticket.selections) {

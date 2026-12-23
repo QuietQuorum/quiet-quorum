@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.ODDS_API_KEY = '';
-const { mergeQuotes } = await import('./feed.js');
+const { getHalfTime, getResults, mergeQuotes } = await import('./feed.js');
+const { grade } = await import('../src/services/practice.js');
 const { AI, readOptions } = await import('./ai/strategies.js');
 
 const now = Date.parse('2026-11-20T12:00Z');
@@ -50,4 +51,28 @@ test('a match in play or finished carries its score, one to come does not; the l
   globalThis.fetch = async () => { throw new Error('no request expected'); };
   try { recallMatches(file); assert.deepEqual((await getMatches({ maxAge: 5 * 60000 })).map(m => m.id), ['kept']); keepMatches(file); assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).matches.length, 1); }
   finally { globalThis.fetch = real; fs.rmSync(file, { force: true }); }
+});
+
+test('a match decided in extra time or on penalties settles on its 90 minutes', async t => {
+  // Notts County 2-2 Blackpool, 2-3 on penalties (22 Dec 2026), as ESPN lists it: no score per half, only the goals.
+  const goal = (team, minute, extra) => ({ scoringPlay: true, team: { id: team }, clock: { displayValue: minute }, ...extra }), so = { shootout: true };
+  const event = (id, home, away, details, status = { period: 5, type: { name: 'STATUS_FINAL_PEN', state: 'post', completed: true, detail: 'FT-Pens', shortDetail: 'FT-Pens' } }) => ({ id, uid: 's:600~l:18481~e:' + id, date: '2026-12-22T19:00Z', status,
+    competitions: [{ details, competitors: [{ homeAway: 'home', score: home, team: { id: '340', name: 'Notts County' } }, { homeAway: 'away', score: away, team: { id: '346', name: 'Blackpool' } }] }] });
+  const aet = { period: 4, type: { name: 'STATUS_FINAL_AET', state: 'post', completed: true, detail: 'AET', shortDetail: 'AET' } };
+  const events = [event('real', '2', '2', [goal('340', "32'"), goal('346', "50'"), goal('346', "79'"), goal('340', "90'+4'"), goal('340', "94'", so), goal('346', "94'", so), goal('346', "97'", so)]),
+    event('late', '2', '1', [goal('340', "10'"), goal('346', "88'"), goal('340', "105'+1'")], aet), event('nolist', '3', '2', [], aet), event('other', '3', '2', [], aet)];
+  const periods = { header: { competitions: [{ competitors: [['home', [1, 1, 0, 1]], ['away', [0, 2, 0, 0]]].map(([homeAway, l]) => ({ homeAway, linescores: l.map(n => ({ displayValue: String(n) })) })) }] } };
+  const real = globalThis.fetch, asked = []; t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = async url => { asked.push(String(url)); return new Response(JSON.stringify(String(url).includes('summary') ? periods : { events })); };
+  const { results } = await getResults(['20261222'], new Set(['real', 'late', 'nolist']));
+  const score = id => results[id] && [results[id].homeScore, results[id].awayScore, results[id].winningSelection];
+  assert.deepEqual(score('real'), [2, 2, 'Draw'], 'penalties do not count');
+  assert.deepEqual(score('late'), [1, 1, 'Draw'], 'a goal in extra time does not count');
+  assert.deepEqual(score('nolist'), [2, 2, 'Draw'], 'without a list of goals, the match page tells');
+  assert.equal(score('other'), undefined, 'nobody has a bet on it: not asked');
+  assert.equal(asked.filter(u => u.includes('summary')).length, 1);
+  // The ticket from the screenshot: goal before half-time, bet at 0-0 in minute 22, first goal in minute 32.
+  const [htHome, htAway] = await getHalfTime('real'), leg = { matchId: 'real', market: 'ht_total', side: 'over', line: 0.5, price: 1.72, live: { minute: 22 } };
+  assert.equal(results.real.firstGoal, 32);
+  assert.equal(grade({ stake: 5, selections: [leg] }, { real: { ...results.real, htHome, htAway } }), 'won');
 });
