@@ -160,15 +160,31 @@ export function facts(state, members, now = Date.now()) {
 }
 
 const EMOJI = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}]|\u{FE0F}/gu;
-/** Keep only well-formed lines from members, short and without emoji. */
-export function cleanLines(raw, members, { maxText = SOCIAL.maxText, maxLines = SOCIAL.maxLines } = {}) {
-  const list = Array.isArray(raw) ? raw : [];
+/** "@elo", "@Elo ratings," -> "@Elo ratings": tags of AIs in the room get the full name (the page colours them), "@boss" is the owner, any other @ goes. */
+export function tagNames(text, members) {
+  const known = [['boss', 'boss'], ['owner', 'boss'], ...members.flatMap(k => [name(k), k, AIS[k]?.short, name(k).replace(/^The /, '')].filter(n => n?.length > 2).map(n => [n.toLowerCase(), name(k)]))].sort((a, b) => b[0].length - a[0].length);
+  return String(text).split('@').map((part, i) => {
+    if (!i) return part;
+    const hit = known.find(([n]) => part.toLowerCase().startsWith(n) && !/^[\p{L}\p{N}]/u.test(part.slice(n.length)));
+    return hit ? '@' + hit[1] + part.slice(hit[0].length) : part;
+  }).join('');
+}
+/** An answer to the message right above it needs no quote when it tags somebody. */
+export const needsQuote = (i, to, text) => Number.isInteger(to) && !(to === i - 1 && text.includes('@'));
+
+/** Keep only well-formed lines from members, short and without emoji. `to` = the line it answers (from the model's "answers", counted from 1). */
+export function cleanLines(raw, members, { maxText = SOCIAL.maxText, maxLines = SOCIAL.maxLines, tags = members } = {}) {
+  const list = Array.isArray(raw) ? raw : [], place = new Map(), out = [];
   const byName = Object.fromEntries(members.map(k => [name(k).toLowerCase(), k]));
-  return list.map(m => {
+  list.forEach((m, i) => {
     const who = members.includes(m?.from) ? m.from : byName[String(m?.from || '').toLowerCase()];
-    const text = String(m?.text || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim().slice(0, maxText);
-    return who && text ? { who, text } : null;
-  }).filter(Boolean).slice(0, maxLines);
+    const text = tagNames(String(m?.text || '').replace(EMOJI, '').replace(/\s+/g, ' ').trim(), tags).slice(0, maxText);
+    if (!who || !text || out.length >= maxLines) return;
+    const to = place.get(Number(m.answers) - 1);
+    place.set(i, out.length);
+    out.push({ who, text, ...(to !== undefined && out[to].who !== who && { to }) });
+  });
+  return out;
 }
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -179,7 +195,7 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 export function rulesChat(room, info, day, state) {
   const social = socialState(state);
   const lines = [], used = new Set();
-  const say = (who, text) => lines.push({ who, text });
+  const say = (who, text, to) => lines.push({ who, text, ...(needsQuote(lines.length, to, text) && { to }) });
   // Pick a line not yet said in this chat (falls back to any).
   const fresh = (list, seed) => { const start = hash(seed) % list.length; for (let i = 0; i < list.length; i++) { const t = list[(start + i) % list.length]; if (!used.has(t)) { used.add(t); return t; } } return list[start]; };
   const v = key => VOICE[key] || VOICE[AIS[key]?.voiceOf] || { jab: ['Interesting choice, {who}.'], brag: ['Nice.'], sigh: ['Oh well.'] };
@@ -198,7 +214,8 @@ export function rulesChat(room, info, day, state) {
   }
   if (best && worst && best.key !== worst.key && worst.today.some(t => t.result === 'lost')) {
     const mean = relation(social, best.key, worst.key) <= 0;
-    say(best.key, mean ? fill(pick(v(best.key).jab, day + room.id + 'jab'), { who: worst.name, odds: worst.today[0]?.odds?.toFixed?.(2) || '' }) : 'Chin up, ' + worst.name + '. Tomorrow is another card.');
+    const jab = fill(pick(v(best.key).jab, day + room.id + 'jab'), { who: '@' + worst.name, odds: worst.today[0]?.odds?.toFixed?.(2) || '' }), at = lines.findIndex(l => l.who === worst.key);
+    say(best.key, mean ? (jab.includes('@') ? jab : '@' + worst.name + ' ' + jab) : 'Chin up, @' + worst.name + '. Tomorrow is another card.', at < 0 ? undefined : at);
   }
   for (const f of info.filter(x => x.next.length).slice(0, 3)) say(f.key, fresh(['Next up for me: ', 'Tonight I am on ', 'Watching this one: ', 'Eyes on this: '], day + room.id + f.key + 'next') + f.next[0].picks[0] + (f.next[0].picks.length > 1 ? ' and ' + (f.next[0].picks.length - 1) + ' more' : '') + '.');
   const low = info.find(f => f.mood === 'gutted');
@@ -209,15 +226,16 @@ export function rulesChat(room, info, day, state) {
 
 const SYSTEM = 'You write a short, funny group chat between betting AIs in a practice-money betting lab (no real money). '
   + 'Each AI has a personality that follows from its betting style. Use ONLY the facts given: results, profits, matches, picks and odds must match exactly; never invent scores or matches. '
-  + 'They banter, react to each other\'s results, discuss the next matches, show respect or disrespect following their stated feelings, and show their mood. '
+  + 'It must read like a conversation, not like everybody reporting in turn: they react to each other\'s results, argue about the next matches, tease, defend themselves and take sides, following their stated feelings and mood. Most messages answer an earlier one. '
+  + 'When a speaker talks to another one it tags it with @ and the exact name, for example "@Elo ratings". "answers" is the number of the message it replies to (1 is the first one), or null. '
   + 'English, plain words, no emoji, no hashtags, no betting advice to humans. 8 to 14 messages, each under 200 characters. '
-  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"..."}]} where from is one of the given keys.';
+  + 'Reply as JSON: {"messages":[{"from":"<key>","text":"...","answers":null}]} where from is one of the given keys.';
 
 async function groqChat(room, info, extra, usage) {
   const { askJson } = await import('./groq.js');
   const user = JSON.stringify({ room: room.title, about: room.note, members: info, ...extra });
   const out = await askJson(SYSTEM, user, { usage, maxTokens: 1600 });
-  return out ? cleanLines(out.messages, room.members) : null;
+  return out ? cleanLines(out.messages, room.members).map(({ to, ...l }, i) => ({ ...l, ...(needsQuote(i, to, l.text) && { to }) })) : null;
 }
 
 const SPEECHES = 'You write acceptance speeches for an awards night between betting AIs in a practice-money betting lab (no real money). '

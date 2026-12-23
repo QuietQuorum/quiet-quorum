@@ -4,7 +4,7 @@ import { ArrowLeft, Check, CheckCheck, Clock, Flame, Headphones, Heart, Laugh, R
 import { Link } from 'react-router-dom';
 import { AIS, RESEARCHERS } from '../../services/aiCatalog';
 import { post, STATIC } from '../../services/api';
-import { answerTo, chatList, forget, markRead, privateWith, reactionsOn, remember, rememberReaction, rememberVote, statusOf, timelines, unreadIn, votesOf } from '../../services/chatView';
+import { answerTo, chatList, comingUp, forget, markRead, privateWith, reactionsOn, remember, rememberReaction, rememberVote, splitTags, statusOf, timelines, TYPING, unreadIn, votesOf } from '../../services/chatView';
 import ChatLights from './ChatLights';
 import CouncilIcon from './CouncilIcon';
 import LabIcon from './LabIcon';
@@ -89,8 +89,8 @@ function Voters({ votes = [], n, label, onWho }) {
   return who.length > 0 && <span className={'tg-side ' + (n > 0 ? 'yes' : 'no')}><b>{label}</b>{who.map(v => <button type="button" key={v.key} className="tg-plain" title={name(v.key) + (v.bet ? ', has a bet on it' : '')} aria-label={name(v.key)} onClick={() => onWho(v.key)}><Face who={v.key} size={22} /></button>)}</span>;
 }
 /** The chance the price needs, next to what the bookmaker and the ratings give it. */
-function Numbers({ need, fair, elo, goals }) {
-  const tone = v => Number.isFinite(v) && Number.isFinite(need) ? v >= need ? 'good' : 'low' : undefined, [who, own] = Number.isFinite(goals) ? ['Poisson', goals] : ['Elo ratings', elo];
+function Numbers({ need, fair, elo, goals, half, live }) {
+  const tone = v => Number.isFinite(v) && Number.isFinite(need) ? v >= need ? 'good' : 'low' : undefined, [who, own] = half !== undefined ? [live ? 'Live Goal' : 'Early Goal', half] : Number.isFinite(goals) ? ['Poisson', goals] : ['Elo ratings', elo];
   return <dl className="tg-tip tg-nums"><div><dt>Price needs</dt><dd>{share(need)}</dd></div><div><dt>Bookmaker</dt><dd className={tone(fair)}>{share(fair)}</dd></div><div><dt>{who}</dt><dd className={tone(own)}>{share(own)}</dd></div></dl>;
 }
 /** The matches the owner asked about: the numbers and everybody's vote, worked out by the engine (server/ask.js), not by the chat model. */
@@ -99,11 +99,11 @@ function Checked({ check, alone, onWho }) {
   return <div className="tg-bet tg-check">
     <ul>{legs.map(l => { const quiet = l.votes?.filter(v => !v.vote).length || 0, mine = alone && l.votes?.[0]; return <li key={l.matchId + l.market + l.side}>
       <span><b>{l.label}</b><Link to={'/match/' + l.matchId}>{l.title}</Link><small>{l.state === 'soon' ? kickoff(l.kickoff) : STATE[l.state](l)}{!l.quoted && l.price ? ' · our price' : ''}</small></span><span>{l.price ? l.price.toFixed(2) : '–'}</span>
-      <Numbers need={l.need} fair={l.fair} elo={l.elo} goals={l.market === 'total' ? l.poisson : null} />
-      {l.state === 'soon' && (mine ? <p className="tg-votes">{mine.vote > 0 ? 'For it' : mine.vote < 0 ? 'Against it' : 'No view on this one'}</p>
+      <Numbers need={l.need} fair={l.fair} elo={l.elo} goals={l.market === 'total' ? l.poisson : null} half={l.market === 'ht_total' ? l.half : undefined} live={l.live} />
+      {(l.state === 'soon' || l.open) && (mine ? <p className="tg-votes">{mine.vote > 0 ? 'For it' : mine.vote < 0 ? 'Against it' : 'No view on this one'}</p>
         : <p className="tg-votes"><Voters votes={l.votes} n={1} label="For" onWho={onWho} /><Voters votes={l.votes} n={-1} label="Against" onWho={onWho} />{quiet > 0 && <small>{quiet === l.votes.length ? 'Nobody has a view on this one' : quiet + ' without a view'}</small>}</p>)}
     </li>; })}</ul>
-    {check.odds && <div className="tg-total"><div className="tg-bet-top"><b>All together</b><strong>{check.odds.toFixed(2)}</strong></div><Numbers need={check.need} fair={check.fair} elo={check.elo} /></div>}
+    {check.odds && <div className="tg-total"><div className="tg-bet-top"><b>All together</b><strong>{check.odds.toFixed(2)}</strong></div><Numbers need={check.need} fair={check.fair} elo={check.elo} half={check.half} /></div>}
     {(weak || dear) && <p>{weak && <>Most likely to fail: {weak.team} ({share(weak.fair ?? weak.elo)}). </>}{dear && <>Worst price: {dear.team}, it needs {share(dear.need)} and the bookmaker gives it {share(dear.fair)}.</>}</p>}
     {check.unknown?.length > 0 && <p>Not found: {check.unknown.join(', ')}. Try the full name, or both clubs.</p>}
     {!alone && legs.some(l => l.votes?.some(v => v.why)) && <details className="tg-lab"><summary>What everyone said</summary>{legs.map(l => <div key={l.matchId + l.side}>{legs.length > 1 && <h4>{l.label}</h4>}<dl>{[...l.votes].sort((a, b) => Math.abs(b.vote) - Math.abs(a.vote) || b.vote - a.vote).map(v => <div key={v.key}><dt>{name(v.key)}{v.vote ? <em className={v.vote > 0 ? 'yes' : 'no'}>{v.vote > 0 ? 'for' : 'against'}</em> : null}</dt><dd>{v.why}</dd></div>)}</dl></div>)}</details>}
@@ -126,6 +126,9 @@ function Bet({ bet }) {
   </div>;
 }
 
+/** A message's words, with the tags of AIs as links to them. */
+const Words = ({ text, onWho }) => splitTags(text).map((p, i) => p.key === 'you' ? <b key={i} className="tg-tag you">{p.text}</b> : p.key ? <button key={i} type="button" className="tg-tag" onClick={() => onWho(p.key)}>{p.text}</button> : p.text);
+
 function Message({ m, first, lastOfRun, room, social, find, menu, setMenu, onReply, onReact, onVote, onDecide, onWho, onRetry }) {
   const own = m.who === 'you', quoted = m.reply && find(m.reply), reactions = reactionsOn(social, m.id), myKind = reactions.find(r => r.who.includes('you'))?.kind;
   const [low, setLow] = useState(false);
@@ -138,7 +141,7 @@ function Message({ m, first, lastOfRun, room, social, find, menu, setMenu, onRep
       setLow(e.currentTarget.getBoundingClientRect().top - e.currentTarget.closest('.tg-thread').getBoundingClientRect().top < 56); setMenu(open ? null : m.id); }}>
       {!own && group && first && <button type="button" className="tg-name" disabled={m.who === 'chair'} style={{ color: colour(m.who) }} onClick={() => onWho(m.who)}>{name(m.who)}</button>}
       {quoted && <button type="button" className="tg-quote" style={{ '--q': quoted.who === 'you' ? '#7ab8f5' : colour(quoted.who) }} onClick={jump}><b>{name(quoted.who)}</b><span>{quoted.text}</span></button>}
-      {m.poll ? <Poll m={m} room={room} onVote={onVote} /> : m.bet ? <Bet bet={m.bet} /> : <>{m.tip && <Tip tip={m.tip} />}<p>{m.text}</p>{m.check && <Checked check={m.check} alone={!group} onWho={onWho} />}{m.lab && <Lab lab={m.lab} />}{m.ask && <Ask m={m} onDecide={onDecide} />}</>}
+      {m.poll ? <Poll m={m} room={room} onVote={onVote} /> : m.bet ? <Bet bet={m.bet} /> : <>{m.tip && <Tip tip={m.tip} />}<p><Words text={m.text} onWho={onWho} /></p>{m.check && <Checked check={m.check} alone={!group} onWho={onWho} />}{m.lab && <Lab lab={m.lab} />}{m.ask && <Ask m={m} onDecide={onDecide} />}</>}
       <span className="tg-meta">{reactions.length > 0 && <span className="tg-reacts">{reactions.map(r => { const [Icon, label] = REACTIONS[r.kind]; return <button type="button" key={r.kind} className="tg-react" aria-pressed={r.kind === myKind} title={label + ': ' + r.who.map(name).join(', ')} aria-label={label + ', ' + r.who.length} onClick={() => onReact(m.id, r.kind === myKind ? null : r.kind)}><Icon size={13} aria-hidden="true" />{r.who.length}</button>; })}</span>}
         <time>{clock(m.at)}</time>{own && (m.state === 'failed' ? null : m.state ? <Clock size={13} aria-label="On its way" /> : m.seen ? <CheckCheck size={15} aria-label="Read" /> : <Check size={15} aria-label="Delivered" />)}</span>
       {m.state === 'failed' && <span className="tg-failed">Not sent. {m.error} <button type="button" className="tg-link" onClick={() => onRetry(m)}>Try again</button></span>}
@@ -155,7 +158,7 @@ function Composer({ room, limit, reply, clearReply, onSend }) {
   useEffect(() => { if (reply) box.current?.focus(); }, [reply]);
   useLayoutEffect(() => { const b = box.current; if (b) { b.style.height = 'auto'; b.style.height = Math.min(b.scrollHeight, 140) + 'px'; } }, [text]);
   const tag = room.kind === 'room' && /(^|\s)@([\p{L}\d/ ]*)$/u.exec(text), hits = tag ? room.members.filter(k => name(k).toLowerCase().includes(tag[2].toLowerCase())).slice(0, 6) : [];
-  const mention = k => { setText(t => t.replace(/@([\p{L}\d/ ]*)$/u, '') + name(k) + ', '); box.current?.focus(); };
+  const mention = k => { setText(t => t.replace(/@([\p{L}\d/ ]*)$/u, '') + '@' + name(k) + ' '); box.current?.focus(); };
   const send = () => { const t = text.trim(); if (!t) return; onSend(t); setText(''); box.current?.focus(); };
   if (room.closed) return <p className="tg-closed">{room.note}</p>;
   return <div className="tg-compose">
@@ -199,6 +202,9 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   // Look for the answer more often than the page normally does: it comes within seconds in the local app, in about a minute online.
   useEffect(() => { if (!waiting) return; const t = setInterval(refresh, STATIC ? 12000 : 2000), stop = setTimeout(() => clearInterval(t), STATIC ? 600000 : 120000); return () => { clearInterval(t); clearTimeout(stop); }; }, [waiting, refresh]);
 
+  // The AIs' own conversations arrive line by line, with "typing" just before each.
+  const next = comingUp(social), nextAt = next?.at, soon = shown && comingUp(social, shown.id), typing = soon?.typing && soon.who;
+  useEffect(() => { if (!nextAt) return; const left = nextAt - Date.now(), t = setTimeout(redraw, Math.max(200, left > TYPING ? left - TYPING : left) + 50); return () => clearTimeout(t); });
   const find = id => { for (const l of all.values()) { const m = l.find(x => x.id === id); if (m) return m; } return null; };
   async function deliver(message) {
     remember({ ...message, failed: undefined }); redraw();
@@ -218,7 +224,7 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
   const decide = (id, option) => { rememberVote(id, option); act({ type: 'decide', message: id, option }, () => rememberVote(id, null)); };
 
   const one = shown && privateWith(shown.id), doing = key => statusOf(account, key), now = one && !shown.closed && doing(one);
-  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer usually takes a minute or two' : one ? 'typing…' : 'someone is typing…') : one ? now?.text || shown.note : shown.members.length + ' members' + (shown.record ? ' · bets sent to you: ' + shown.record.won + ' of ' + shown.record.n + ' won' : '') + (shown.kind === 'syndicate' ? ' · pot ' + shown.pot.toFixed(2) + ' RON' : '');
+  const status = !shown ? '' : waiting ? (STATIC ? 'your message is on its way, the answer usually takes a minute or two' : one ? 'typing…' : 'someone is typing…') : typing ? name(typing) + ' is typing…' : one ? now?.text || shown.note : shown.members.length + ' members' + (shown.record ? ' · bets sent to you: ' + shown.record.won + ' of ' + shown.record.n + ' won' : '') + (shown.kind === 'syndicate' ? ' · pot ' + shown.pot.toFixed(2) + ' RON' : '');
   // On the phone an open conversation covers the whole screen, the site's menu bar included.
   const full = !wide && room, lights = <ChatLights chat={shown} hovered={hovered} last={messages.at(-1)} frame={frame} />, messenger = <div ref={frame} key={phone ? 'phone' : 'page'} className={'tg' + (room ? ' tg-open' : '')}>
     {full && lights}
@@ -226,14 +232,14 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
     {shown && (wide || room) && <section className="tg-chat" aria-label={shown.title}>
       <div className="tg-head">
         {!wide && <button type="button" className="tg-icon" onClick={() => info ? setInfo(null) : openRoom(null)} aria-label={info ? 'Back to the conversation' : 'Back to the chats'}><ArrowLeft size={22} /></button>}
-        <button type="button" className="tg-title" aria-expanded={one ? undefined : Boolean(info)} title={one ? 'Open the character' : 'Group info'} onClick={() => one ? onWho(one) : setInfo(v => v ? null : true)}><Pic chat={shown} size={40} /><span><b>{shown.title}</b><small className={waiting || now?.busy ? 'on' : ''}>{status}</small></span></button>
+        <button type="button" className="tg-title" aria-expanded={one ? undefined : Boolean(info)} title={one ? 'Open the character' : 'Group info'} onClick={() => one ? onWho(one) : setInfo(v => v ? null : true)}><Pic chat={shown} size={40} /><span><b>{shown.title}</b><small className={waiting || now?.busy || typing ? 'on' : ''}>{status}</small></span></button>
         {shown.kind === 'listen' && <Headphones size={18} aria-hidden="true" />}
       </div>
       {info && !one && <GroupInfo room={shown} messages={messages} reacts={social?.reacts} picture={<Pic chat={shown} size={104} />} onWho={onWho} onClose={() => setInfo(null)} />}
       <div className="tg-thread" hidden={Boolean(info)} ref={scroller} onScroll={e => { const s = e.currentTarget; atEnd.current = s.scrollHeight - s.scrollTop - s.clientHeight < 80; }} onClick={e => { if (!e.target.closest('.tg-bubble')) setMenu(null); }}>
         {!messages.length && (one ? <div className="tg-hello"><Face who={one} size={96} /><b>{name(one)}</b><p>{AIS[one]?.method}. Nothing written yet. Ask it something:</p>
           {!shown.closed && <div>{startersFor(one).map(s => <button key={s} type="button" className="tg-starter" onClick={() => send(s)}>{s}</button>)}</div>}</div>
-          : <p className="tg-day"><span>{shown.empty || <>Quiet so far. The AIs talk here every evening, after {social?.hour ?? 17}:00 UTC.</>}</span></p>)}
+          : <p className="tg-day"><span>{shown.empty || <>Quiet so far. The AIs talk here when something happens, and every evening after {social?.hour ?? 17}:00 UTC.</>}</span></p>)}
         <ol>{messages.map((m, i) => {
           const prev = messages[i - 1], next = messages[i + 1], newDay = !prev || dayKey(prev.at) !== dayKey(m.at);
           const joins = (a, b) => a && b && a.who === b.who && dayKey(a.at) === dayKey(b.at) && Math.abs(a.at - b.at) < 600000 && !a.poll && !b.poll && !a.bet && !b.bet && !a.event && !b.event;
@@ -246,5 +252,5 @@ export default function Chats({ account, refresh, room: wanted, openRoom, onWho 
     </section>}
   </div>;
   return <>{full ? createPortal(<div className="desk fun tg-full">{messenger}</div>, document.body) : <>{lights}{messenger}</>}
-  <p className="tg-about">The AIs talk among themselves every evening and answer you {STATIC ? 'usually within two minutes, now and then up to 15' : 'within a minute'}. Ask about a match, with or without a price (Inter @ 1.87), and everyone votes on it. Answers are written in character by the free Groq model, so your messages are sent to it: nothing private in here.</p></>;
+  <p className="tg-about">The AIs talk among themselves during the day and every evening, and answer you {STATIC ? 'usually within two minutes, now and then up to 15' : 'within a minute'}. Type @ to tag one of them, or ask about a match, with or without a price (Inter @ 1.87, or Inter Lazio goal in the first half @ 1.40), and everyone votes on it. Answers are written in character by the free Groq model, so your messages are sent to it: nothing private in here.</p></>;
 }

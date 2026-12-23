@@ -3,6 +3,7 @@
 // bet with; Groq only puts them into sentences (chatroom.js), and its numbers are checked against these.
 import { COUNCIL_KEYS } from '../src/services/aiCatalog.js';
 import { plain, teamKeys } from '../src/services/copySlip.js';
+import { EARLY, LIVE, halfChance } from './ai/firstHalf.js';
 import { LADDERS } from './ai/ladder.js';
 import { marketProbability, predict } from './ai/ratings.js';
 import { SKEPTIC, readOptions } from './ai/strategies.js';
@@ -27,8 +28,10 @@ const OTHER = new Set(['gg', 'ng', 'btts', 'ambele', 'handicap', 'corner', 'corn
 // Words around a price that are not part of a club's name.
 const FILLER = new Set(('and si cu with at la odds odd cota cote plus then what do does you guys think about of on the a an i im me my is are it this that these for to in from pe ce cum ziceti zici parere credeti crezi despre un o '
   + 'bet bets pariu pariez bilet ticket slip total totala stake miza ron lei win wins to castiga wins victorie ok hey hi salut baieti also or sau maybe today tonight tomorrow azi maine diseara vs v how good value price prices pret '
-  + 'over under peste sub goals goluri draw egal x like would should can could pick picks single double combo acca').split(' '));
+  + 'gol goal prima repriza pauza first 1st half time ht fh 1h before intai fara no se da marcheaza over under peste sub goals goluri draw egal x like would should can could pick picks single double combo acca').split(' '));
 
+// "gol in prima repriza", "goal in the first half", "peste 0.5 la pauza", "over 1.5 HT".
+const FIRST_HALF = /\bprima (repriza|jumatate|parte)\b|\bgol\w* (in |pe |la )?prima\b|\brepriza (1|i|unu|intaia?)\b|\b(first|1st) half\b|\bhalf ?time\b|\bbefore (the )?(break|half)\b|\b(ht|fh|1h)\b|\bpauza\b/;
 const wordsOf = text => plain(text).replace(/&/g, ' and ').match(/\d+[.,]\d+|[a-z0-9]+/g) || [];
 const num = t => Number(String(t).replace(',', '.'));
 /** An odds-like number: 1.46, 1,87. A kick-off time such as 21.30 is not one. */
@@ -36,6 +39,15 @@ function isPrice(t) {
   if (!/^\d{1,2}[.,]\d{1,2}$/.test(t || '')) return false;
   const v = num(t), [h, m] = t.split(/[.,]/);
   return v >= 1.01 && v <= 60 && !(Number(h) >= 12 && Number(h) <= 23 && m.length === 2 && Number(m) < 60 && Number(m) % 5 === 0);
+}
+
+/** A goal (or none) before half-time in these words: { side, line, at } where `at` is the place of the line, or null. */
+function firstHalfGoal(words) {
+  const t = words.join(' ');
+  if (!FIRST_HALF.test(t) || /\b(gg|ng|btts|ambele|both|corner\w*|cards?|cartonase|handicap|scorer|marcator)\b/.test(t)) return null;
+  const at = words.findIndex((w, i) => /^[0-2][.,]5$/.test(w) && (/^0/.test(w) || OVER.has(words[i - 1]) || UNDER.has(words[i - 1])));
+  if (at < 0 && !/\bgo(l|luri|al|als)\b|\bse (da|marcheaza|inscrie)\b/.test(t)) return null;   // who leads at half-time is another bet
+  return { side: words.some(w => UNDER.has(w)) || /\b(fara|no|niciun|nici un|without( a)?) go/.test(t) ? 'under' : 'over', line: at < 0 ? 0.5 : num(words[at]), at };
 }
 
 const begun = (m, now) => (m.statusName && m.statusName !== 'STATUS_SCHEDULED') || Date.parse(m.commence_time) <= now;
@@ -77,19 +89,26 @@ export function readPicks(text, matches, now = Date.now()) {
   // "1.46 Braga, 1.87 Inter": the prices stand before the names.
   const last = groups.at(-1), firstPrice = words.findIndex(isPrice);
   const before = last && firstPrice >= 0 && firstPrice < groups[0].at && !words.slice(last.end).some(isPrice);
-  const used = new Set(), picks = [];
+  const used = new Set(), picks = [], part = i => words.slice(groups[i].end, groups[i + 1]?.at ?? words.length);
+  // "Goal in the first half in A, B and C" and "A, B, C: goal in the first half" mean all of them.
+  const halves = groups.map((_, i) => firstHalfGoal(part(i))), opening = groups.length ? firstHalfGoal(words.slice(0, groups[0].at)) : null;
+  const plainName = i => !part(i).some(w => isPrice(w) || DRAW.has(w) || OVER.has(w) || UNDER.has(w));
+  const all = opening || (halves.at(-1) && halves.slice(0, -1).every((h, i) => !h && plainName(i)) ? halves.at(-1) : null);
+  if (opening?.at >= 0) used.add(opening.at);
   groups.forEach((g, i) => {
     const from = before ? (groups[i - 1]?.end ?? 0) : g.end, to = before ? g.at : groups[i + 1]?.at ?? words.length;
     const after = words.slice(g.end, groups[i + 1]?.at ?? words.length);
     // "PSG Monaco over 2.5", or "over 2.5 in PSG Monaco" when it opens the message.
     const goalIn = (a, b) => { for (let k = a; k < b - 1; k++) if ((OVER.has(words[k]) || UNDER.has(words[k])) && /^\d[.,]5$/.test(words[k + 1])) return k; return -1; };
-    let goal = goalIn(g.end, g.end + after.length);
-    if (goal < 0 && i === 0) goal = goalIn(0, g.at);
-    const total = goal >= 0 ? { market: 'total', side: OVER.has(words[goal]) ? 'over' : 'under', line: num(words[goal + 1]) } : null;
-    if (total) used.add(goal + 1);
+    const half = halves[i] || all;
+    if (halves[i]?.at >= 0) used.add(g.end + halves[i].at);
+    let goal = half ? -1 : goalIn(g.end, g.end + after.length);
+    if (goal < 0 && i === 0 && !half) goal = goalIn(0, g.at);
+    const total = half ? { market: 'ht_total', side: half.side, line: half.line } : goal >= 0 ? { market: 'total', side: OVER.has(words[goal]) ? 'over' : 'under', line: num(words[goal + 1]) } : null;
+    if (goal >= 0) used.add(goal + 1);
     const at = [...Array(Math.max(0, to - from)).keys()].map(k => k + from).find(k => isPrice(words[k]) && !used.has(k));
     if (at !== undefined) used.add(at);
-    const other = after.some(w => OTHER.has(w)), price = at === undefined || other ? null : num(words[at]);
+    const other = !half && after.some(w => OTHER.has(w)), price = at === undefined || other ? null : num(words[at]);
     const h2h = side => ({ market: 'h2h', side });
     // How far the owner's price is from the one in our list, for one outcome.
     const off = (m, pick) => { const p = mainPrice(quotesOf(m, now, { ...pick })); return price && p ? Math.abs(Math.log(price / p)) : null; };
@@ -140,6 +159,25 @@ const ONLY = {
   alchemist: 'None of my own strategies covers this one.', rationmeal: 'I only follow the council, and it has not sent this one.',
 };
 
+/** A goal in the first half is the bet of two of them; null = the usual rules (the others have little to say about it). */
+function halfView(key, leg) {
+  if (leg.decided) return { vote: 0, why: leg.halfScore ? 'It was ' + leg.halfScore + ' at half-time.' : leg.state === 'live' && leg.scored ? 'There already was a goal, it is ' + leg.score + '.' : 'The first half is over.' };
+  if (key !== 'earlyGoal' && key !== 'liveGoal') return null;
+  const { half: c, price, need, goals, live } = leg, over = leg.side === 'over', what = leg.line === 0.5 ? (over ? 'one before half-time' : 'none before half-time') : leg.side + ' ' + leg.line + ' before half-time';
+  if (key === 'earlyGoal' && live) return { vote: 0, why: 'It has kicked off, so this one belongs to Live Goal now.' };
+  if (key === 'liveGoal' && !live) return { vote: 0, why: 'I only come in while it is being played, between minutes ' + LIVE.from + ' and ' + LIVE.to + '. Ask me again then.' };
+  if (!has(c)) return { vote: 0, why: 'There is no goals line for it, so I cannot say how many to expect.' };
+  const seen = (live ? 'Minute ' + live.minute + ', ' + (live.onTarget ?? 0) + ' shots on target' : goals.toFixed(1) + ' goals expected') + ', so ' + pct(c) + ' for ' + what + '. ';
+  if (!has(price)) return { vote: 0, why: seen + 'There is no price yet to set against it.' };
+  const at = price.toFixed(2), asks = at + ' needs ' + pct(need);
+  // Live the bookmaker keeps more: a usual price is worth 0.85 to 0.92 there (ai/firstHalf.js).
+  if (c * price < (live ? LIVE.minValue : 0.95)) return { vote: -1, why: seen + asks + '. Too expensive.' };
+  if (live) return live.minute >= LIVE.from && live.minute <= LIVE.to && live.onTarget >= LIVE.minOnTarget ? { vote: 1, why: seen + 'At ' + at + ' that is my kind of bet.' }
+    : { vote: 0, why: seen + (live.minute < LIVE.from ? 'Too early for me, I start in minute ' + LIVE.from + '.' : live.minute > LIVE.to ? 'After minute ' + LIVE.to + ' I stay out.' : 'I want ' + LIVE.minOnTarget + ' shots on target first.') };
+  if (c * price < EARLY.minValue) return { vote: 0, why: seen + asks + '. Close, but not enough for me.' };
+  return over && goals < EARLY.minGoals ? { vote: 0, why: seen + 'The price is fair, but I want at least ' + EARLY.minGoals + ' goals expected.' } : { vote: 1, why: seen + asks + '. Good enough for me.' };
+}
+
 /** One AI's view of one leg: { vote: 1 | 0 | -1, why, bet? }. Its own open ticket comes first, then its own rules. */
 function viewOf(state, key, leg, match, ctx) {
   const mine = state.tickets.filter(t => t.source === 'ai' && t.strategy === key && t.status === 'pending').flatMap(t => t.selections.filter(s => s.matchId === leg.matchId).map(s => ({ t, s })));
@@ -147,6 +185,8 @@ function viewOf(state, key, leg, match, ctx) {
   const same = alike.find(({ s }) => s.side === leg.side), opposite = alike.find(({ s }) => s.side && s.side !== leg.side);
   if (same) return { vote: 1, bet: true, why: 'I have it on an open ticket at ' + Number(same.s.price).toFixed(2) + ', ' + Number(same.t.stake).toFixed(2) + ' RON' + (same.t.selections.length > 1 ? ', with ' + (same.t.selections.length - 1) + ' more pick' + (same.t.selections.length > 2 ? 's' : '') : '') + '.' };
   if (opposite) return { vote: -1, bet: true, why: 'I have money on the other side: ' + opposite.s.selection + ' at ' + Number(opposite.s.price).toFixed(2) + '.' };
+  const early = leg.market === 'ht_total' && halfView(key, leg);
+  if (early) return early;
   if (leg.state !== 'soon') return { vote: 0, why: leg.state === 'live' ? 'It has already started. I only judge a match before kick-off.' : 'That one is over.' };
   if (ONLY[key]) return { vote: 0, why: ONLY[key] };
   const { price, fair } = leg, winner = leg.market === 'h2h' && leg.side !== 'draw', own = key === 'elo' ? leg.elo : key === 'poisson' ? leg.poisson : null;
@@ -185,9 +225,20 @@ function viewOf(state, key, leg, match, ctx) {
 const SIDE = { home: m => m.home_team, away: m => m.away_team, draw: () => 'Draw' };
 const product = (legs, f) => legs.every(l => has(f(l))) ? r4(legs.reduce((p, l) => p * f(l), 1)) : null;
 
+/** Expected goals by the Poisson ratings. */
+const meanGoals = matrix => matrix ? matrix.reduce((s, row, h) => s + row.reduce((r, p, a) => r + (h + a) * p, 0), 0) : null;
+/** The numbers of a first-half goal. `q` = what firstHalfPrices.js found: { over, under, goals } or { half: [1, 0] }. */
+function halfNumbers(m, { side, line }, q = {}, matrix, soon) {
+  const over = side === 'over', own = v => has(v) ? (over ? v : 1 - v) : null, model = meanGoals(matrix), goals = has(q.goals) ? q.goals : model;
+  const live = m.statusName === 'STATUS_FIRST_HALF' && m.live && has(m.live.minute) ? { minute: m.live.minute, scored: m.live.home + m.live.away, onTarget: m.live.onTarget } : null;
+  const decided = !soon && (!live || live.scored > line), main = line === 0.5 && q.over > 1 && q.under > 1;
+  return { price: line === 0.5 ? (over ? q.over : q.under) ?? null : null, fair: main ? (over ? 1 / q.over : 1 / q.under) / (1 / q.over + 1 / q.under) : null, poisson: soon && has(model) ? own(halfChance(model, line)) : null,
+    extra: { half: decided || !has(goals) ? null : r4(own(halfChance(goals, line, live))), ...(has(goals) && { goals: Math.round(goals * 10) / 10 }), ...(live && { live, scored: live.scored }), ...(q.half && { halfScore: q.half.join('-') }), ...(decided ? { decided: true } : { open: true }) } };
+}
+
 /**
  * Everything the room knows about the picks: the numbers of each leg, every member's vote, and the ticket as a whole.
- * ctx: { now, models, standings, tips }. Saved with the answer and shown under it as a card.
+ * ctx: { now, models, standings, tips, halves } (halves: Map of match id to firstHalfOf(), for first-half goals). Saved with the answer and shown under it as a card.
  */
 export function checkPicks(state, members, { picks, unknown = [] }, ctx) {
   const view = { ...ctx, model: modelView(ctx.models) };
@@ -196,13 +247,15 @@ export function checkPicks(state, members, { picks, unknown = [] }, ctx) {
     const chances = o => ({ quotes: quotesOf(m, ctx.now, o), elo: o.market === 'h2h' ? model?.elo?.[o.side] : undefined, poisson: model?.poisson ? marketProbability(model.poisson.matrix, o) : undefined });
     // No pick given: the favourite, by the bookmaker or else by the ratings.
     if (!pick.side) pick.side = ['home', 'away'].map(side => { const c = chances({ market: 'h2h', side }); return [c.quotes[0]?.fair ?? c.elo ?? 0, side]; }).sort((a, b) => b[0] - a[0])[0][1];
-    const { quotes, elo, poisson } = chances(pick), fair = quotes.length ? quotes.reduce((s, o) => s + o.fair, 0) / quotes.length : null;
-    const quoted = has(p.price) && p.price > 1, price = quoted ? p.price : mainPrice(quotes) ?? null;
+    const first = pick.market === 'ht_total' ? halfNumbers(m, pick, ctx.halves?.get(m.id), model?.poisson?.matrix, !begun(m, ctx.now)) : null;
+    const { quotes, elo, poisson } = first ? { quotes: [], poisson: first.poisson } : chances(pick), fair = first ? first.fair : quotes.length ? quotes.reduce((s, o) => s + o.fair, 0) / quotes.length : null;
+    const quoted = has(p.price) && p.price > 1, price = quoted ? p.price : first ? first.price : mainPrice(quotes) ?? null;
     const off = /POSTPONED|CANCEL|ABANDON|SUSPEND/.test(m.statusName || ''), state3 = off ? 'off' : !begun(m, ctx.now) ? 'soon' : m.score?.done ? 'done' : 'live';
-    const team = pick.market === 'total' ? (pick.side === 'over' ? 'Over ' : 'Under ') + pick.line + ' goals' : pick.side === 'draw' ? 'Draw' : SIDE[pick.side](m);
-    const leg = { matchId: m.id, title: m.home_team + ' vs ' + m.away_team, competition: m.sport_title, kickoff: m.commence_time, ...pick, team, label: pick.market === 'h2h' && pick.side !== 'draw' ? team + ' to win' : team,
+    const halfLabel = first && (pick.line === 0.5 ? (pick.side === 'over' ? 'A goal' : 'No goal') : (pick.side === 'over' ? 'Over ' : 'Under ') + pick.line + ' goals') + ' in the first half';
+    const team = first ? m.home_team + ' vs ' + m.away_team : pick.market === 'total' ? (pick.side === 'over' ? 'Over ' : 'Under ') + pick.line + ' goals' : pick.side === 'draw' ? 'Draw' : SIDE[pick.side](m);
+    const leg = { matchId: m.id, title: m.home_team + ' vs ' + m.away_team, competition: m.sport_title, kickoff: m.commence_time, ...pick, team, label: first ? halfLabel : pick.market === 'h2h' && pick.side !== 'draw' ? team + ' to win' : team,
       price, quoted, need: has(price) ? r4(1 / price) : null, fair: r4(fair), elo: r4(elo), poisson: r4(poisson), state: state3, ...(m.score && { score: m.score.home + '-' + m.score.away, clock: m.score.done ? undefined : m.score.clock }),
-      ...(p.other && { other: true }), ...(!p.side && { asked: 'match' }) };
+      ...first?.extra, ...(p.other && { other: true }), ...(!p.side && { asked: 'match' }) };
     const full = { ...leg, prices: quotes.map(o => o.price) };
     leg.votes = members.map(key => ({ key, ...viewOf(state, key, full, m, view) }));
     if (state3 === 'soon') leg.scouts = scoutReport(state, m).flags.slice(0, 3).map(f => f.text);
@@ -210,11 +263,11 @@ export function checkPicks(state, members, { picks, unknown = [] }, ctx) {
     return leg;
   });
   const out = { legs, unknown }, open = legs.filter(l => l.state === 'soon');
-  if (legs.length > 1 && product(legs, l => l.price)) Object.assign(out, { odds: Math.round(product(legs, l => l.price) * 100) / 100, fair: product(legs, l => l.fair), elo: product(legs, l => l.elo) });
+  if (legs.length > 1 && product(legs, l => l.price)) Object.assign(out, { odds: Math.round(product(legs, l => l.price) * 100) / 100, fair: product(legs, l => l.fair), elo: product(legs, l => l.elo), ...(legs.every(l => l.market === 'ht_total') && { half: product(legs, l => l.half) }) });
   if (out.odds) out.need = r4(1 / out.odds);
   if (open.length > 1) {
     // The leg most likely to go wrong, and the one whose price is furthest below fair.
-    const chance = l => l.fair ?? l.elo, known = open.filter(l => has(chance(l)));
+    const chance = l => l.fair ?? l.half ?? l.elo, known = open.filter(l => has(chance(l)));
     if (known.length > 1) out.weak = known.reduce((a, b) => chance(b) < chance(a) ? b : a).matchId;
     const dear = open.filter(l => has(l.fair) && has(l.price) && l.fair * l.price - 1 <= -0.03);
     if (dear.length) out.dear = dear.reduce((a, b) => b.fair * b.price < a.fair * a.price ? b : a).matchId;
@@ -238,11 +291,15 @@ export function panel(state, check, members, { named = [], everyone = false } = 
   const with_ = (test, n) => fresh(members.filter(k => votes(k).some(test))).sort((a, b) => say(b, n) - say(a, n));
   // Two versions of one idea say the same thing: a new family first.
   const best = list => list.find(k => families([...chosen, k].map(key => ({ key }))) > families(chosen.map(key => ({ key })))) || list[0];
+  // A first-half goal is the business of two of them.
+  const early = check.legs.filter(l => l.market === 'ht_total');
+  if (early.some(l => l.live)) add(members.find(k => k === 'liveGoal'));
+  if (early.some(l => !l.live)) add(members.find(k => k === 'earlyGoal'));
   add(best(with_(v => v.bet))); add(best(with_(v => v.vote > 0, 1))); add(best(with_(v => v.vote < 0, -1)));
   while (chosen.length < size) { const next = best(with_(v => v.vote)); if (!next) break; add(next); }
   // Few have a view: up to three speak anyway, those who at least looked at the match first.
   const looked = [...members].sort((a, b) => Boolean(ONLY[a]) - Boolean(ONLY[b]) || (w[b]?.weight ?? 0) - (w[a]?.weight ?? 0));
-  for (const k of ['elo', 'poisson', ...looked]) if (chosen.length < 3 && members.includes(k) && !chosen.includes(k)) add(k);
+  for (const k of [...(early.length ? ['earlyGoal', 'liveGoal'] : ['elo']), 'poisson', ...looked]) if (chosen.length < 3 && members.includes(k) && !chosen.includes(k)) add(k);
   return chosen;
 }
 
@@ -270,7 +327,7 @@ export function checkFacts(check, speakers) {
   return {
     asked: check.legs.map(l => ({ match: l.title, competition: l.competition, kickoffRomanianTime: when(l.kickoff), status: l.state === 'soon' ? 'not started' : l.state === 'off' ? 'postponed or cancelled' : score(l),
       pick: l.asked ? l.label + ' (the owner named the match, not a pick; this is the favourite)' : l.label, ...(l.other && { note: 'The owner asked about a special bet the AIs cannot work out; these numbers are for the winner only.' }),
-      [l.quoted ? 'ownersPrice' : 'price']: l.price ? l.price.toFixed(2) : 'none yet', chanceThePriceNeeds: chance(l.need), bookmakersOwnChance: chance(l.fair), eloChance: chance(l.elo), ...(has(l.poisson) && { poissonChance: chance(l.poisson) }),
+      [l.quoted ? 'ownersPrice' : 'price']: l.price ? l.price.toFixed(2) : 'none yet', chanceThePriceNeeds: chance(l.need), bookmakersOwnChance: chance(l.fair), ...(l.market === 'ht_total' ? { chanceByTheGoalsExpected: chance(l.half), goalsExpectedInTheWholeMatch: has(l.goals) ? l.goals.toFixed(1) : 'unknown', ...(l.live && { minute: l.live.minute, shotsOnTarget: l.live.onTarget }), ...(l.halfScore && { scoreAtHalfTime: l.halfScore }) } : { eloChance: chance(l.elo) }), ...(has(l.poisson) && { poissonChance: chance(l.poisson) }),
       votesInTheRoom: { for: count(l, 1), against: count(l, -1), noView: count(l, 0) }, ...(l.form?.some(Boolean) && { lastGames: { [l.title.split(' vs ')[0]]: l.form[0] || 'unknown', [l.title.split(' vs ')[1]]: l.form[1] || 'unknown' } }),
       ...(l.scouts?.length && { scouts: l.scouts }) })),
     ...(check.odds && { wholeTicket: { odds: check.odds.toFixed(2), chanceItNeeds: chance(check.need), bookmakersChance: chance(check.fair), eloChance: chance(check.elo) } }),

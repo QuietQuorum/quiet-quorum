@@ -1,6 +1,6 @@
 // The real first-half prices for Early Goal and Live Goal, asked for sparingly: ESPN refuses who asks too much.
 // Before kick-off a match is asked about once in 40 minutes, live matches only when they could be a bet right now.
-import { getFirstHalfPrice } from './feed.js';
+import { getFirstHalfPrice, getHalfTime } from './feed.js';
 import { EARLY, expectedGoals, liveNow } from './ai/firstHalf.js';
 import { readOptions, upcoming } from './ai/strategies.js';
 import { log } from './log.js';
@@ -13,6 +13,25 @@ const goalsLine = (match, now) => {
   const all = readOptions(match, now, { includeExtra: false }).filter(o => o.market === 'total'), total = all.filter(o => o.bookmaker === all[0].bookmaker);
   return expectedGoals({ line: total[0]?.line, over: total.find(o => o.side === 'over')?.price, under: total.find(o => o.side === 'under')?.price });
 };
+
+/**
+ * What is known about the first half of one match the owner asks about (ask.js): { over, under, goals } with today's price,
+ * or { half: [1, 0] } once it is over. An empty object when nobody can tell.
+ */
+export async function firstHalfOf(state, match, { now = Date.now(), get = getFirstHalfPrice, halfTime = getHalfTime } = {}) {
+  const seen = (state.firstHalf ||= { seen: {} }).seen, live = match.statusName === 'STATUS_FIRST_HALF', had = seen[match.id];
+  const line = goalsLine(match, now), goals = [had?.goals, line].find(Number.isFinite), known = goals === undefined ? {} : { goals };
+  try {
+    if (!live && match.statusName && match.statusName !== 'STATUS_SCHEDULED') {
+      const half = match.statusName === 'STATUS_HALFTIME' && match.score ? [match.score.home, match.score.away] : await halfTime(match.id);
+      return half ? { half } : {};
+    }
+    if (!live && had && now - had.at < KEEP) return had.over ? { over: had.over, under: had.under, goals: had.goals } : known;
+    const q = await get(match.id, { live }), sum = q ? Math.round(expectedGoals(q.goalsLine) * 100) / 100 : NaN, quote = q && { over: q.over, under: q.under, goals: Number.isFinite(sum) ? sum : goals };
+    if (!live) seen[match.id] = { at: now, ...quote };
+    return quote || known;
+  } catch (error) { log.warn('First-half price of ' + match.id + ' unavailable: ' + error.message); return known; }
+}
 
 /**
  * { early, live }: Maps of match id to { over, under, goals }. `taken(key)` gives the match ids an AI already bet on.

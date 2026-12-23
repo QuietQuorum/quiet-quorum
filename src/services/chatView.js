@@ -36,11 +36,37 @@ export function awaiting(social, now = Date.now()) {
   return load(KEYS.out, []).some(m => !m.failed && m.at > now - DAY / 8 && !live.get('you:' + m.id)?.seen);
 }
 
+/** The AIs' own conversations (server/talk.js) are saved in one go; each line shows when its time comes. */
+const unsaid = (m, now) => String(m.id).startsWith('talk:') && Date.parse(m.at) > now;
+/** How long before a line its author is seen typing. */
+export const TYPING = 9000;
+/** The next line somebody is about to send, in one room or anywhere: { who, room, at, typing } or null. */
+export function comingUp(social, room = null, now = Date.now()) {
+  const next = (social?.live || []).filter(m => unsaid(m, now) && (!room || m.room === room)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
+  return next ? { who: next.who, room: next.room, at: Date.parse(next.at), typing: Date.parse(next.at) - now <= TYPING } : null;
+}
+
+/** A text in parts, the tags apart: "@Elo ratings, no." -> [{ key: 'elo', text: '@Elo ratings' }, { text: ', no.' }]. "@boss" is the owner. */
+export function splitTags(text) {
+  if (!String(text).includes('@')) return [{ text: String(text) }];
+  const names = [['@boss', 'you'], ...Object.keys(AIS).map(k => ['@' + name(k), k])].sort((a, b) => b[0].length - a[0].length), out = [];
+  for (let rest = String(text), plain = ''; ;) {
+    const at = rest.indexOf('@');
+    if (at < 0) { if (plain + rest) out.push({ text: plain + rest }); return out; }
+    const tail = rest.slice(at), hit = names.find(([n]) => tail.toLowerCase().startsWith(n.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(tail.slice(n.length)));
+    plain += rest.slice(0, at);
+    if (!hit) { plain += '@'; rest = tail.slice(1); continue; }
+    if (plain) out.push({ text: plain });
+    out.push({ key: hit[1], text: tail.slice(0, hit[0].length) });
+    plain = ''; rest = tail.slice(hit[0].length);
+  }
+}
+
 /** All messages of all rooms: Map room -> [{ id, who, at, text, ... }], oldest first. */
 export function timelines(social, now = Date.now()) {
   const rooms = new Map(), put = (room, m) => { if (!rooms.has(room)) rooms.set(room, []); rooms.get(room).push(m); };
-  for (const c of social?.chats || []) c.lines.forEach((l, i) => put(c.room, { id: c.id + '#' + i, who: l.who, text: l.text, at: lineTime(c, i), by: c.by }));
-  for (const m of social?.live || []) put(m.room, { ...m, at: Date.parse(m.at) });
+  for (const c of social?.chats || []) c.lines.forEach((l, i) => put(c.room, { id: c.id + '#' + i, who: l.who, text: l.text, at: lineTime(c, i), by: c.by, ...(l.to !== undefined && { reply: c.id + '#' + l.to }) }));
+  for (const m of social?.live || []) if (!unsaid(m, now)) put(m.room, { ...m, at: Date.parse(m.at) });
   for (const s of social?.syndicates || []) for (const m of s.log) put('syn-' + s.id, { ...m, at: Date.parse(m.at) });
   const known = new Set((social?.live || []).map(m => m.id));
   for (const m of load(KEYS.out, [])) if (!known.has('you:' + m.id) && m.at > now - 2 * DAY) put(m.room, { id: 'you:' + m.id, who: 'you', text: m.text, reply: m.reply, at: m.at, state: m.failed ? 'failed' : now - m.at > DAY / 12 ? 'late' : 'sending', error: m.failed });

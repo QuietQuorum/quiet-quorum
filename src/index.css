@@ -1017,6 +1017,10 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .tg-msg:not(.own).tail .tg-bubble {border-bottom-left-radius:.25rem}
 .tg-msg.own.tail .tg-bubble {border-bottom-right-radius:.25rem}
 .tg-bubble > p {white-space:pre-wrap;color:var(--tg-text);display:inline}
+.desk .tg button.tg-tag {display:inline;padding:0;font:inherit;font-weight:600;color:var(--tg-blue);text-align:left;white-space:normal}
+.desk .tg button.tg-tag:hover {text-decoration:underline}
+.tg-tag.you {font-weight:600;color:#ffd479}
+.own .tg-bubble .tg-tag, .desk .tg .own button.tg-tag {color:#cfe8ff}
 .desk .tg button.tg-name {display:block;font-weight:600;font-size:.88rem;margin-bottom:.1rem}
 .tg-meta {float:right;display:inline-flex;align-items:center;gap:.3rem;margin:.35rem 0 -.1rem .7rem;font-size:.72rem;color:#7d93a6}
 .own .tg-meta {color:#9cc3e6}

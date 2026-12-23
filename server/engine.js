@@ -37,7 +37,7 @@ import { availableFunds } from '../src/services/practice.js';
 import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
 import { LADDERS, ladderAt } from './ai/ladder.js';
-import { firstHalfPrices } from './firstHalfPrices.js';
+import { firstHalfOf, firstHalfPrices } from './firstHalfPrices.js';
 import { correctExtended, correctionReport } from './corrections.js';
 import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
@@ -440,7 +440,7 @@ export async function tick({ force = false } = {}) {
     // The Alchemist: new strategies on old seasons at night, a strict exam once a week (alchemist.js).
     try { const lab = alchemistTick(state, chatState(state), { now: Date.now() }); councilNews.push(...lab.news); } catch (error) { log.error('Alchemist failed: ' + error.stack); }
     // The chats the owner writes in: answers, reactions, polls.
-    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai, ask: { matches, later: later.length ? later : getLaterFixtures, models, standings, tips: readTips() } }); } catch (error) { log.error('Chat failed: ' + error.stack); }
+    try { await chatTick(state, { now: Date.now(), usage: dailyState(state).ai, talk: true, ask: { matches, later: later.length ? later : getLaterFixtures, models, standings, tips: readTips(), firstHalf: m => firstHalfOf(state, m) } }); } catch (error) { log.error('Chat failed: ' + error.stack); }
     // You against the AIs: the weekly prediction game (game.js). No money involved.
     try {
       const opened = openWeek(state, [...matches, ...(betting ? later : await getLaterFixtures().catch(() => []))], { now: Date.now(), models });
@@ -524,7 +524,7 @@ export function answerChats() {
       if (chatWaiting(state)) {
         if (!models) await refit();
         const [matches, standings] = await Promise.all([getMatches({ maxAge: 5 * MINUTE }).catch(() => []), getStandings().catch(() => ({}))]);
-        ask = { matches, later: getLaterFixtures, models, standings, tips: readTips() };
+        ask = { matches, later: getLaterFixtures, models, standings, tips: readTips(), firstHalf: m => firstHalfOf(state, m) };
       }
       await chatTick(state, { now: Date.now(), usage: dailyState(state).ai, ask }); save();
     }

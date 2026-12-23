@@ -175,3 +175,60 @@ test('a very long answer still fits the message server, and old cards lose their
   assert.deepEqual(parts.flatMap(p => openMessage(key, p).messages.map(m => m.id)), ['a:0', 'a:1', 'a:2']);
   assert.ok(slimCheck(c).legs.every(l => l.votes.length === members.length && l.votes.every(v => v.why === undefined)));
 });
+
+// A goal in the first half (owner, 23 Dec 2026).
+const EG = { over: 1.36, under: 3.05, goals: 3.1 };
+const askHalf = async (text, matches, first, room = 'lounge', tickets = []) => {
+  const s = world(tickets), asked = []; ownerAction(s, { id: 'h1', type: 'message', room, text }, NOW);
+  await chatTick(s, { now: NOW, ask: { matches, later: [], models: null, standings: {}, tips: null, firstHalf: async m => { asked.push(m.id); return first[m.id] || {}; } } });
+  const lines = s.social.live.filter(m => m.who !== 'you' && !m.event); return { lines, asked, check: lines.find(l => l.check)?.check };
+};
+
+test('a goal in the first half is read in Romanian and in English', () => {
+  const half = text => read(text)[0];
+  const raw = text => readPicks(text, MATCHES, NOW).picks.map(p => [p.match.id, p.market, p.side, p.line, p.price]);
+  for (const text of ['inter - lazio gol in prima repriza @ 1.40', 'gol in prima la inter lazio @1.40?', 'Inter Lazio goal in the first half 1.40', 'inter vs lazio over 0.5 HT @ 1.40', 'peste 0,5 la pauza inter lazio 1.40', 'inter lazio, se marcheaza in repriza 1? cota 1.40'])
+    assert.deepEqual(raw(text), [['i', 'ht_total', 'over', 0.5, 1.4]], text);
+  assert.deepEqual(raw('fara gol in prima repriza la inter lazio @ 3.10'), [['i', 'ht_total', 'under', 0.5, 3.1]]);
+  assert.deepEqual(raw('inter lazio peste 1.5 in prima repriza @ 2.60'), [['i', 'ht_total', 'over', 1.5, 2.6]]);
+  assert.deepEqual(raw('inter lazio, sporting estoril gol in prima repriza?').map(p => p.slice(0, 3)), [['i', 'ht_total', 'over'], ['s', 'ht_total', 'over']], 'said once, meant for all');
+  assert.deepEqual(raw('gol in prima repriza la inter lazio @1.40 si sporting estoril @1.25').map(p => [p[0], p[1], p[4]]), [['i', 'ht_total', 1.4], ['s', 'ht_total', 1.25]]);
+  assert.deepEqual(raw('inter @ 1.80, sporting estoril gol in prima @1.25').map(p => [p[0], p[1]]), [['i', 'h2h'], ['s', 'ht_total']]);
+  assert.equal(raw('inter lazio over 2.5 @ 1.8')[0][1], 'total'); assert.equal(half('inter conduce la pauza @ 2.3').length, 1); assert.equal(raw('inter conduce la pauza @ 2.3')[0][1], 'h2h', 'who leads at half-time is another bet');
+  assert.equal(readPicks('inter lazio ambele marcheaza in prima repriza @ 4', MATCHES, NOW).picks[0].other, true);
+  assert.deepEqual(readPicks('gol in prima repriza @ 1.40?', MATCHES, NOW), { picks: [], unknown: [] });
+});
+
+test('Early Goal answers first, with its own numbers, also in a room it is not in', async () => {
+  const { lines, check, asked } = await askHalf('inter lazio gol in prima repriza @ 1.40', MATCHES, { i: EG }), [l] = check.legs;
+  assert.deepEqual(asked, ['i']); assert.equal(lines[0].who, 'earlyGoal'); assert.ok(lines.some(l => l.who === 'liveGoal'), 'then the one who bets on it during the match');
+  assert.match(lines[0].text, /3\.1 goals expected, so 76% for one before half-time\. 1\.40 needs 71%\. Good enough for me\./);
+  assert.deepEqual([l.label, l.price, l.goals, l.open, l.state], ['A goal in the first half', 1.4, 3.1, true, 'soon']); assert.ok(Math.abs(l.half - 0.76) < 0.01 && Math.abs(l.fair - 0.69) < 0.01);
+  assert.ok(l.votes.every(v => v.why && !/NaN|undefined|null/.test(v.why)));
+  assert.match(vote(check, 'i', 'liveGoal').why, /while it is being played/); assert.match(vote(check, 'i', 'price').why, /Fair is 1\.45 and you get 1\.40.*so I pass/); assert.match(vote(check, 'i', 'elo').why, /not goals/);
+  assert.equal(vote((await askHalf('inter lazio gol in prima repriza @ 1.15', MATCHES, { i: EG })).check, 'i', 'earlyGoal').vote, -1);
+  assert.match(vote((await askHalf('inter lazio gol in prima repriza?', MATCHES, {})).check, 'i', 'earlyGoal').why, /no goals line/);
+  assert.equal((await askHalf('inter lazio gol in prima repriza?', MATCHES, { i: EG })).check.legs[0].price, 1.36, 'without a price: the one of today');
+  assert.deepEqual((await askHalf('inter lazio gol in prima repriza @ 1.40', MATCHES, { i: EG }, 'you-elo')).lines.map(x => x.who), ['elo']);
+  const facts = JSON.stringify(checkFacts(check, ['earlyGoal', 'elo'])); assert.match(facts, /"goalsExpectedInTheWholeMatch":"3\.1"/); assert.ok(lines.every(x => truthful(x.text, facts) || !['earlyGoal', 'elo'].includes(x.who)));
+});
+
+test('during the match Live Goal takes over, and afterwards the half-time score answers', async () => {
+  const playing = (minute, onTarget, home = 0) => match('p', 'Porto', 'Braga B', -0.4, null, { statusName: 'STATUS_FIRST_HALF', live: { minute, home, away: 0, onTarget, shots: 7 }, score: { home, away: 0, clock: minute + "'", done: false } });
+  const live = async (m, first = { p: { over: 1.7, under: 2.05, goals: 2.9 } }) => askHalf('porto gol in prima repriza @ 1.70', [m], first);
+  const { lines, check } = await live(playing(20, 3));
+  assert.equal(lines[0].who, 'liveGoal'); assert.match(lines[0].text, /Minute 20, 3 shots on target, so 5\d% for one before half-time/); assert.deepEqual([check.legs[0].open, vote(check, 'p', 'liveGoal').vote, vote(check, 'p', 'earlyGoal').vote], [true, 1, 0]);
+  assert.match(vote((await live(playing(8, 3))).check, 'p', 'liveGoal').why, /Too early/); assert.match(vote((await live(playing(25, 1))).check, 'p', 'liveGoal').why, /shots on target/);
+  assert.match(vote((await live(playing(25, 3, 1))).check, 'p', 'liveGoal').why, /already was a goal, it is 1-0/);
+  const over = match('p', 'Porto', 'Braga B', -1.5, null, { statusName: 'STATUS_SECOND_HALF', score: { home: 1, away: 1, clock: "60'", done: false } });
+  assert.match(vote((await live(over, { p: { half: [0, 1] } })).check, 'p', 'earlyGoal').why, /It was 0-1 at half-time/); assert.match(vote((await live(over, {})).check, 'p', 'earlyGoal').why, /first half is over/);
+});
+
+test('the first-half price is asked for once, remembered before kick-off, and a refusal is not the end', async () => {
+  const { firstHalfOf } = await import('./firstHalfPrices.js'), s = {}, inter = MATCHES[1]; let n = 0;
+  const get = async () => { n++; return { over: 1.36, under: 3.05, goalsLine: { line: 2.5, over: 1.6, under: 2.35 } }; };
+  const a = await firstHalfOf(s, inter, { now: NOW, get }), b = await firstHalfOf(s, inter, { now: NOW + 600000, get });
+  assert.deepEqual([n, a, a.over, a.goals > 3], [1, b, 1.36, true]);
+  const failed = await firstHalfOf({}, inter, { now: NOW, get: async () => { throw new Error('HTTP 429'); } }); assert.ok(failed.goals > 2.5 && !failed.over, 'the goals line of the match list stays');
+  assert.deepEqual(await firstHalfOf({}, { ...inter, statusName: 'STATUS_FULL_TIME' }, { now: NOW, halfTime: async () => [1, 0] }), { half: [1, 0] });
+});

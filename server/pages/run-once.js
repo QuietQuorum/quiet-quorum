@@ -105,6 +105,8 @@ status.alchemist = { tried: state.alchemy?.tried || 0, exams: state.alchemy?.exa
 const week = state.council?.meetings?.[0];
 status.weekly = week ? { week: week.week, version: week.version || 1, heldAt: week.heldAt, picks: week.picks.length, tickets: week.tickets.length, reheld: Boolean(week.reheld), kept: week.reheld?.kept ?? null } : null;
 status.syndicates = { active: (state.social?.syndicates?.list || []).filter(s => s.status === 'active').length, tickets: state.tickets.filter(t => t.source === 'syndicate').length };
+// Conversations between the AIs today (talk.js), and how many of them Groq wrote.
+if (state.social?.talk) { const { day, count, byGroq } = state.social.talk; status.talks = { day, count, byGroq }; }
 // Old refunds put right (corrections.js), as counts only.
 if (state.corrections?.extended) { const { done, tries, tickets, won, lost, picks } = state.corrections.extended; status.corrected = { done: Boolean(done), tries, tickets, won, lost, picks }; }
 fs.writeFileSync(path.join(vaultDir, 'status.json'), JSON.stringify(status, null, 1));

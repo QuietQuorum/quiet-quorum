@@ -38,6 +38,17 @@ export function liveChance(goals, minute, onTarget) {
   return 1 - Math.exp(-0.98 * SHARE * goals * Math.max(0, 46 - minute) / 46 * (1 + 0.07 * Math.min(onTarget, 5)));
 }
 
+/** Chance of more than `line` goals before half-time; `live` = { minute, scored, onTarget } once the match is being played. */
+export function halfChance(goals, line = 0.5, live = null) {
+  const need = Math.floor(line) + 1 - (live?.scored || 0);
+  if (need <= 0) return 1;
+  if (need === 1) return live ? liveChance(goals, live.minute, live.onTarget || 0) : goalChance(goals);
+  const mean = live ? -Math.log(1 - liveChance(goals, live.minute, live.onTarget || 0)) : SHARE * goals;
+  let under = 0, p = Math.exp(-mean);
+  for (let k = 0; k < need; k++) { under += p; p *= mean / (k + 1); }
+  return 1 - under;
+}
+
 /** Could this match be a Live Goal bet right now? Its price is only asked for when it could. */
 export const liveNow = match => {
   const g = match.live;

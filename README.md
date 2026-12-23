@@ -20,6 +20,8 @@ the real results. A dashboard shows who is up, who is down, and why.
 - **Everything public is encrypted** (AES-256-GCM, key from PBKDF2 with 600k iterations).
   The dashboard decrypts the data in the browser after a password or a fingerprint (passkey) unlock.
   The same unlock opens the AI council. Only a numbers-only `status.json` is readable without the password.
+- **The AIs talk to each other** in their groups during the day (`server/talk.js`): about a ticket that just won or lost, a
+  coming match two of them see differently, or an old argument whose match is over. They tag each other with @, and so can you.
 - **The chats answer you** within a minute or two: between two passes the engine listens for messages. Ask about
   matches ("Inter @ 1.87, Braga 1.46?") and every AI in the room votes by its own rules; three or four of them
   write, or all of them if you ask "everyone", with a card of the numbers under the answer (`server/ask.js`).
