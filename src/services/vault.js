@@ -1,6 +1,6 @@
 // Decrypts the dashboard data published on GitHub Pages (see server/pages/vault.js).
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-const KEY_STORE = 'abm-key';
+export const KEY_STORE = 'abm-key';
 
 export async function deriveKey(password, box) {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);

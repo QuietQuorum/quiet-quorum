@@ -23,6 +23,7 @@ import MatchDetail from './pages/MatchDetail';
 import TicketDetail from './pages/TicketDetail';
 import { BetProvider } from './context/BetContext';
 import BetSlip from './components/BetSlip';
+import NewVersion from './components/NewVersion';
 
 /** Open every new page at the top (going back keeps the browser's own position). */
 function ScrollToTop() {
@@ -71,6 +72,7 @@ const App = () => {
           </main>
           
           <BetSlip />
+          <NewVersion />
         </div>
       </Router>
     </BetProvider></MotionConfig>

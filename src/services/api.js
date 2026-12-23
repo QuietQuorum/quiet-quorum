@@ -4,6 +4,7 @@
 // On GitHub Pages (built with VITE_STATIC=1) there is no server: the page reads
 // encrypted data published by GitHub Actions and is view-only.
 import { decrypt, deriveKey, forgetKey, inboxTopic, openMessage, sealMessage } from './vault';
+import { answerBox } from './answerBox';
 import { awaiting, withAnswers } from './chatView';
 import { parseSlipText } from './copySlip';
 import { INBOX_SERVERS } from './inboxServers';
@@ -138,29 +139,20 @@ async function reloadStatic(force = false) {
 }
 
 // Chat answers reach the page through the message servers, encrypted: the published data can be 5 minutes older than what the engine saved.
-// Read from ntfy.sh (it lets pages read), so the other server stays free for what the page sends; that one only when ntfy.sh fails.
+// Read from ntfy.sh (it lets pages read), so the other server stays free for what the page sends; that one only when ntfy.sh fails or has nothing new.
 const ANSWER_SERVERS = [...INBOX_SERVERS].sort((a, b) => b.endsWith('ntfy.sh') - a.endsWith('ntfy.sh'));
-let answers = [], answersAt = 0, answersSince = '3h';
-async function loadAnswers() {
-  if (Date.now() - answersAt < 8000) return;
-  answersAt = Date.now();
-  const topic = await inboxTopic(staticKey, 'chat-answers'), seen = [];
-  for (const server of ANSWER_SERVERS) {
-    try {
-      const response = await fetch(server + '/' + topic + '/json?poll=1&since=' + answersSince, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-      if (!response.ok) continue;
-      for (const line of (await response.text()).split('\n').filter(Boolean)) {
-        try { const event = JSON.parse(line); if (event.event === 'message') { answers.push(await openMessage(staticKey, event.message)); seen.push(event.time); } } catch { /* not ours */ }
-      }
-      break;
-    } catch { /* the next server, or the published data brings them later */ }
-  }
-  if (seen.length) answersSince = Math.max(...seen);
-  answers = [...new Map(answers.map(a => [a.messages?.map(m => m.id).join(), a])).values()].slice(-60);
-}
+const newBox = () => answerBox({
+  servers: ANSWER_SERVERS, open: text => openMessage(staticKey, text),
+  read: async (server, since) => {
+    const response = await fetch(server + '/' + await inboxTopic(staticKey, 'chat-answers') + '/json?poll=1&since=' + since, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return (await response.text()).split('\n').filter(Boolean);
+  },
+});
+let answers = newBox();
 
 function lock() {
-  answers = []; answersAt = 0; answersSince = '3h';
+  answers = newBox();
   forgetKey();
   window.location.reload();
 }
@@ -169,8 +161,9 @@ async function staticGet(path) {
   if (path === '/api/me') return { user: 'owner', csrf: '' };
   await reloadStatic();
   if (path === '/api/state') {
-    if (!answersAt || awaiting(withAnswers(staticData.state.social, answers))) await loadAnswers();
-    return { ...staticData.state, social: withAnswers(staticData.state.social, answers) };
+    const social = () => withAnswers(staticData.state.social, answers.all());
+    if (answers.due(awaiting(social()))) await answers.look();
+    return { ...staticData.state, social: social() };
   }
   if (path === '/api/matches') return { matches: staticData.matches, updatedAt: staticData.generatedAt, insights: staticData.insights || {} };
   throw new Error('Not available online');

@@ -1541,3 +1541,7 @@ main:has(> .fun-chat) {padding-bottom:0}
 .desk .division-tabs a {all:unset;cursor:pointer;padding:.45rem .9rem;border-radius:999px;border:1px solid var(--line);color:var(--text-2);font-size:.9rem}
 .desk .division-tabs a:hover {color:var(--text);border-color:var(--line-2)}
 .desk .division-tabs a[aria-current=page] {background:var(--accent);border-color:var(--accent);color:#16130c}
+
+/* A newer version is online while this tab was open (NewVersion.jsx); above a full-screen chat too. */
+.new-version {position:fixed;z-index:210;top:calc(.75rem + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.9rem;max-width:calc(100vw - 1.5rem);padding:.5rem .5rem .5rem 1.1rem;border:1px solid var(--line-2);border-radius:2rem;background:var(--bg);color:var(--text);font-size:.92rem;white-space:nowrap;box-shadow:0 .6rem 2rem rgba(0,0,0,.45)}
+.new-version button {padding:.5rem 1rem;border-radius:2rem;background:var(--accent);color:var(--ink);font-weight:600}
