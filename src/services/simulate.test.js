@@ -89,3 +89,13 @@ test('biggest win, highest odds and biggest loss come from the settled tickets',
   assert.ok(h.mostMoney.legs.every(l => l.won) && h.worstLoss.legs.some(l => !l.won));
   assert.ok(h.worstLoss.legs.every(l => /\d+–\d+/.test(l.result)));
 });
+
+test('Liga 1 games decode on their own and keep Romanian names apart from the European leagues', async () => {
+  const { decodeSeason } = await import('./simulate.js');
+  const row = ['ROU', 29000000, 'Universitatea Craiova', 'Otelul Galati', 6, 0, 1.22, 5.25, 12, 0, 0, null, 0, 0, 1.25, 6, 13, 0, 0, 0, 0, 1.25, 6, 13, 0, 0, 0, 0, 1.27, 6.4, 16, 1.21, 5.56, 10.88];
+  const file = { season: '2627', reference: 'Pinnacle', rows: [row] };
+  const [g] = decodeSeason(file, ['ROU']);
+  assert.equal(g.match.league, 'rou.1'); assert.equal(g.match.sport_title, 'Liga 1 (Romania)');
+  assert.equal(g.match.bookmakers[0].markets.length, 1, 'no goals line in the archive');
+  assert.equal(decodeSeason(file).length, 0, 'not part of the European leagues');
+});

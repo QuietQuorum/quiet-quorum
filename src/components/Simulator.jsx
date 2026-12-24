@@ -155,9 +155,9 @@ export default function Simulator() {
     };
     w.onerror = () => { setError('The simulation could not start in this browser.'); stop(); };
     const chosen = SIM_PERIODS.find(p => p.key === period);
-    setRan(chosen.name + ', ' + (leagues === 'all' ? '11 leagues' : 'top 5 leagues') + ', starting with ' + amount + ' RON');
+    setRan(chosen.name + ', ' + (leagues === 'all' ? '11 leagues' : leagues === 'rou' ? 'Liga 1 (Romania)' : 'top 5 leagues') + ', starting with ' + amount + ' RON');
     w.postMessage({ base: new URL(import.meta.env.BASE_URL + 'sim/', document.baseURI).href,
-      seasons: chosen.seasons, from: chosen.from, leagues: leagues === 'all' ? Object.keys(SIM_LEAGUES) : TOP5,
+      seasons: chosen.seasons, from: chosen.from, leagues: leagues === 'all' ? Object.keys(SIM_LEAGUES) : leagues === 'rou' ? ['ROU'] : TOP5,
       keys: ai === 'all' ? SIM_KEYS : [ai], start: amount, refill: refill === 'refill' });
   }
 
@@ -170,7 +170,7 @@ export default function Simulator() {
       <label>Period<select value={period} onChange={e => setPeriod(e.target.value)}>{SIM_PERIODS.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}</select></label>
     </div>
     <details className="more-options"><summary>More options: leagues, money</summary><div className="controls">
-      <label>Leagues<select value={leagues} onChange={e => setLeagues(e.target.value)}><option value="all">11 European leagues</option><option value="top5">Top 5 only</option></select></label>
+      <label>Leagues<select value={leagues} onChange={e => setLeagues(e.target.value)}><option value="all">11 European leagues</option><option value="top5">Top 5 only</option><option value="rou">Liga 1 (Romania)</option></select></label>
       <label>Starting money (RON)<input type="number" min="50" max="100000" step="50" value={start} onChange={e => setStart(e.target.value)} aria-invalid={!valid} /></label>
       <label>When the money runs out<select value={refill} onChange={e => setRefill(e.target.value)}><option value="stop">Stop betting</option><option value="refill">Add the starting amount again</option></select></label>
     </div></details>
@@ -197,6 +197,7 @@ export default function Simulator() {
     </div>}
     <details className="sim-notes"><summary>What this simulation can and cannot show</summary><ul>
       <li>Prices are Bet365 pre-match prices; Betano and DraftKings differ a little. Archived prices were collected a day or two before the weekend, so the AIs may see some of them slightly early. They never see results.</li>
+      <li>Liga 1 (Romania): the archive has closing prices only, so the AIs bet at the closing price there. Beating the close means nothing in those games, only the profit counts, and nothing on goals lines or handicaps. The 60/10 family and RATIONMEAL bet only in the big leagues, so they place nothing there.</li>
       <li>Domestic leagues only: no European cups and no domestic cups, so 60/10 REBORN cannot apply its European-game rule and has fewer matches. Its bombs look 72 hours ahead here, 7 days live.</li>
       <li>The Skeptic and The Skeptic Unhinged get the best price among all archived bookmakers here, including some that are hard to open accounts with; live they see about 20 bookmakers, for the Premier League and LaLiga.</li>
       <li>60/10 REBORN+ uses a worked-out X2 price and an estimated Bet Builder price, here and live.</li>

@@ -4,7 +4,7 @@
 //   - form, tables and models built from games that had already finished.
 // Results are kept apart (the `results` map) and used only to settle tickets.
 // Used by the Analytics page (in a worker) and by the tests.
-import { SIM_LEAGUES } from './simLeagues.js';
+import { ROU_LEAGUE, SIM_LEAGUES } from './simLeagues.js';
 import { AI, readOptions } from '../../server/ai/strategies.js';
 import { candidates, families, modelView, opinion, weights } from '../../server/council.js';
 import { composeMessage } from '../../server/messages.js';
@@ -37,7 +37,7 @@ export const SIM_PERIODS = [
 ];
 
 // football-data code -> ESPN league number and slug, as the live engine knows them.
-export { SIM_LEAGUES };
+export { ROU_LEAGUE, SIM_LEAGUES };
 export const TOP5 = ['E0', 'SP1', 'D1', 'I1', 'F1'];
 
 // Clubs named in the 60/10 rules: their ESPN ids, so the same rules apply.
@@ -63,7 +63,7 @@ export function decodeSeason(file, leagues = Object.keys(SIM_LEAGUES)) {
   const allowed = new Set(leagues);
   return file.rows.filter(r => allowed.has(r[0])).map(r => {
     const [code, minutes, h, a, homeScore, awayScore, ...o] = r;
-    const league = SIM_LEAGUES[code];
+    const league = SIM_LEAGUES[code] || ROU_LEAGUE[code];
     const [homeId, home] = club(code, h), [awayId, away] = club(code, a);
     const kickoff = minutes * 60000, line = o[5];
     return { kickoff, season: file.season,

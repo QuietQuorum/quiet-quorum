@@ -38,7 +38,7 @@ jobs:
 
       - name: Refresh this season's simulator data (the committed file is used if this fails)
         continue-on-error: true
-        run: node server/scripts/make-sim-data.js current && node server/scripts/make-sim-report.js
+        run: node server/scripts/make-sim-data.js current && node server/scripts/make-rou-sim.js current && node server/scripts/make-sim-report.js
 
       - name: Build the dashboard
         env:

@@ -7,3 +7,6 @@ export const SIM_LEAGUES = {
   T1: { id: '3946', slug: 'tur.1', title: 'Turkish Super Lig' }, SC0: { id: '735', slug: 'sco.1', title: 'Scottish Premiership' },
   G1: { id: '3955', slug: 'gre.1', title: 'Greek Super League' },
 };
+
+/** Liga 1 (Romania): in its own files (public/sim/rou-<season>.json), closing prices only. Never part of SIM_LEAGUES. */
+export const ROU_LEAGUE = { ROU: { id: 'rou.1', slug: 'rou.1', title: 'Liga 1 (Romania)' } };

@@ -11,7 +11,7 @@
     "server": "node server/index.js",
     "start": "node server/index.js --production",
     "create-user": "node server/scripts/create-user.js",
-    "sim-data": "node server/scripts/make-sim-data.js current && node server/scripts/make-sim-report.js",
+    "sim-data": "node server/scripts/make-sim-data.js current && node server/scripts/make-rou-sim.js current && node server/scripts/make-sim-report.js",
     "dry-run": "node server/scripts/dry-run.js",
     "test": "node --test \"server/**/*.test.js\" \"src/**/*.test.js\" \"film/*.test.js\"",
     "local": "vite build && node server/index.js",
