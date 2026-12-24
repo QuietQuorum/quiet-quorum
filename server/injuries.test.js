@@ -32,3 +32,20 @@ test('without a key nothing is asked; a plan error is kept', async () => {
   const s = await scoutInjuries(state, { key: 'k', now: NOW, fetchJson: async () => ({ errors: { plan: 'Free plans do not have access to this season.' }, response: [] }) });
   assert.match(s.error, /Free plans/);
 });
+
+test('the API-Football probe keeps the plan and counts, never the account', async () => {
+  const { probeApiFootball } = await import('./injuries.js');
+  const state = {};
+  const answers = {
+    '/status': { errors: [], response: { account: { email: 'x@y.z' }, subscription: { plan: 'Free' }, requests: { current: 5, limit_day: 100 } } },
+  };
+  const fetchJson = async path => answers[path] || (path.startsWith('/odds') ? { errors: [], results: 2, paging: { total: 1 }, response: [{ bookmakers: [{ name: 'Bet365' }, { name: 'Betano' }] }] }
+    : path.startsWith('/leagues') ? { errors: [], response: [{ seasons: [{ year: 2026, coverage: { odds: true, injuries: false, standings: true, predictions: true, fixtures: { lineups: true, statistics_fixtures: false } } }] }] }
+    : { errors: { plan: 'Free plans do not have access to this season.' } });
+  const p = await probeApiFootball(state, { key: 'k', now: Date.parse('2026-12-24T12:00:00Z'), fetchJson });
+  assert.equal(p.plan, 'Free'); assert.equal(p.perDay, 100); assert.equal(p.season, 2026);
+  assert.deepEqual(p.rou.bookmakers, ['Bet365', 'Betano']); assert.equal(p.rou.coverage.odds, true);
+  assert.match(p.epl.fixturesError, /Free plans/);
+  assert.ok(!JSON.stringify(p).includes('x@y.z'), 'no account details');
+  assert.equal(await probeApiFootball(state, { key: 'k', fetchJson: () => { throw new Error('asked again'); } }), p, 'once per version');
+});

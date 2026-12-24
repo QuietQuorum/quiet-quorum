@@ -100,6 +100,9 @@ const hurt = state.scouts?.injuries;
 status.injuries = { keySet: Boolean(config.apiFootballKey), lastTry: hurt?.at ? new Date(hurt.at).toISOString() : null, lastOk: hurt?.okAt ? new Date(hurt.okAt).toISOString() : null,
   teams: Object.keys(hurt?.teams || {}).length, players: Object.values(hurt?.teams || {}).reduce((s, l) => s + l.length, 0), callsToday: hurt?.calls || 0,
   error: hurt?.error ? hurt.error.replace(/[0-9a-f]{20,}/gi, '...') : null };
+// What API-Football's free plan gives (one look, see probeApiFootball): plan, counts, bookmaker names, API errors.
+if (state.scouts?.apiProbe) { const p = state.scouts.apiProbe, clean = v => typeof v === 'string' ? v.replace(/[0-9a-f]{20,}/gi, '...').slice(0, 200) : v;
+  status.apiFootball = JSON.parse(JSON.stringify(p, (k, v) => clean(v))); }
 status.alchemist = { tried: state.alchemy?.tried || 0, exams: state.alchemy?.exams.length || 0, passed: state.alchemy?.exams.filter(e => e.passed).length || 0 };
 // The weekly meeting: when it was held, numbers only.
 const week = state.council?.meetings?.[0];

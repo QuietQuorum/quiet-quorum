@@ -55,6 +55,46 @@ export async function scoutInjuries(state, { key, now = Date.now(), fetchJson } 
   return s;
 }
 
+/**
+ * One look at what the free plan really gives (owner, 24 Dec 2026), run once per PROBE.version: the plan and its
+ * daily allowance, the Romanian league's coverage, and whether pre-match odds come back (and from which bookmakers)
+ * for the Premier League and Liga 1. About 7 requests. Kept as counts, names of bookmakers and the API's own error
+ * words only: never the account details /status also returns.
+ */
+export const PROBE = { version: 1, leagues: { epl: 39, rou: 283 } };
+export async function probeApiFootball(state, { key, now = Date.now(), fetchJson } = {}) {
+  state.scouts ||= {};
+  if (!key || state.scouts.apiProbe?.version === PROBE.version) return state.scouts.apiProbe || null;
+  const get = fetchJson || (async path => {
+    const res = await fetch(INJURY.url + path, { headers: { 'x-apisports-key': key } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  });
+  const errOf = d => d?.errors && (Array.isArray(d.errors) ? d.errors.join('; ') : Object.values(d.errors).join('; ')) || null;
+  const ask = async path => { try { const d = await get(path); return { d, error: errOf(d) }; } catch (e) { return { d: null, error: e.message }; } };
+  const out = { version: PROBE.version, at: new Date(now).toISOString() };
+  const st = await ask('/status');
+  out.plan = st.d?.response?.subscription?.plan || null;
+  out.perDay = st.d?.response?.requests?.limit_day ?? null;
+  out.usedToday = st.d?.response?.requests?.current ?? null;
+  out.statusError = st.error;
+  const season = new Date(now).getUTCMonth() >= 6 ? new Date(now).getUTCFullYear() : new Date(now).getUTCFullYear() - 1;
+  out.season = season;
+  for (const [name, id] of Object.entries(PROBE.leagues)) {
+    const lg = await ask('/leagues?id=' + id + '&season=' + season);
+    const cov = lg.d?.response?.[0]?.seasons?.find(s => s.year === season)?.coverage;
+    const odds = await ask('/odds?league=' + id + '&season=' + season);
+    const books = new Set();
+    for (const r of odds.d?.response || []) for (const b of r.bookmakers || []) books.add(b.name);
+    const fix = await ask('/fixtures?league=' + id + '&season=' + season + '&next=5');
+    out[name] = { coverage: cov ? { odds: Boolean(cov.odds), injuries: Boolean(cov.injuries), lineups: Boolean(cov.fixtures?.lineups), stats: Boolean(cov.fixtures?.statistics_fixtures), predictions: Boolean(cov.predictions), standings: Boolean(cov.standings) } : null,
+      leagueError: lg.error, oddsGames: odds.d?.results ?? null, oddsPages: odds.d?.paging?.total ?? null, oddsError: odds.error, bookmakers: [...books].sort(),
+      nextFixtures: fix.d?.results ?? null, fixturesError: fix.error };
+  }
+  state.scouts.apiProbe = out;
+  return out;
+}
+
 /** Players listed out of this match for one team (same game: within 6 hours of the kick-off). */
 export function injuriesFor(state, match, side) {
   const s = state.scouts?.injuries;
