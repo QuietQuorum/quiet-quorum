@@ -10,6 +10,8 @@ export const TABLE_LEAGUES = [
   ['3946', 'tur.1', 'Turkish Super Lig'], ['735', 'sco.1', 'Scottish Premiership'], ['3955', 'gre.1', 'Greek Super League'],
   ['3907', 'aut.1', 'Austrian Bundesliga'], ['3913', 'den.1', 'Danish Superliga'],
   ['3945', 'swe.1', 'Allsvenskan'], ['3960', 'nor.1', 'Eliteserien'],
+  // Not on ESPN: worked out from the football-data results file (server/romania.js romanianTable).
+  ['rou.1', null, 'Liga 1 (Romania)'],
 ];
 
 /** Reads one ESPN standings response into rows, best first. Null when there is no table. */

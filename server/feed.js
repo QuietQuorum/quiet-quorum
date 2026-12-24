@@ -118,45 +118,78 @@ async function fetchFixtures(now = new Date(), offsets = [-1, 0, 1, 2], european
 }
 
 /* ------------------------------------------------- optional Odds API --- */
-// Free plan: 500 credits a month, 1 credit per sport per call (one region, one market).
-// The cache lives on disk so the online engine (a new process every pass) does not
-// refetch every 15 minutes, and a budget guard stops before the monthly allowance runs out.
+// Free plan: 500 credits a month, 1 credit per league per call (one region, one market).
+// Since 24 Dec 2026 (owner) more leagues share the same 500: a league is asked for only when ESPN shows it has a
+// match in the next ODDS_PLAN.window hours, at most every ODDS_PLAN.every hours, and the day's share of what is left
+// this month goes first to the league whose prices are oldest. A league with no games costs nothing.
+// The cache lives on disk so the online engine (a new process every pass) keeps it between passes.
+export const ODDS_PLAN = {
+  window: 36, every: 3, staleAfter: 12,
+  // Odds API key -> ESPN league number, in order of priority when the day's share runs short.
+  leagues: { soccer_epl: '700', soccer_spain_la_liga: '740', soccer_italy_serie_a: '730', soccer_germany_bundesliga: '720',
+    soccer_france_ligue_one: '710', soccer_uefa_champs_league: '775' },
+};
 
 const oddsCacheFile = () => path.join(config.dataDir, 'odds-cache.json');
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const thisMonth = (now = Date.now()) => new Date(now).toISOString().slice(0, 7);
+const today = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
 
 function readOddsCache() {
-  try { return JSON.parse(fs.readFileSync(oddsCacheFile(), 'utf8')); } catch { return { at: 0, data: [], remaining: null, month: null }; }
+  try {
+    const c = JSON.parse(fs.readFileSync(oddsCacheFile(), 'utf8'));
+    // The old cache was one snapshot for all leagues: split it by league.
+    if (!c.sports) { c.sports = {}; for (const r of c.data || []) (c.sports[r.sport_key] ||= { at: c.at, data: [] }).data.push(r); }
+    return c;
+  } catch { return { sports: {}, remaining: null, month: null, day: null, spentToday: 0 }; }
 }
 
-async function fetchQuotes() {
+/**
+ * Which leagues to ask for now, oldest prices first, within the day's share of the month's credits.
+ * fixtures: the ESPN matches (league = ESPN number). Pure, for the tests.
+ */
+export function oddsDue(cache, fixtures, { now = Date.now(), sports = config.oddsApiSports, reserve = config.oddsApiReserve } = {}) {
+  const soon = new Set(fixtures.filter(m => { const t = Date.parse(m.commence_time); return t > now && t - now < ODDS_PLAN.window * 3600000; }).map(m => String(m.league)));
+  const due = sports.filter(k => soon.has(ODDS_PLAN.leagues[k] || k) && now - (cache.sports?.[k]?.at || 0) >= ODDS_PLAN.every * 3600000)
+    .sort((x, y) => (cache.sports?.[x]?.at || 0) - (cache.sports?.[y]?.at || 0) || sports.indexOf(x) - sports.indexOf(y));
+  if (cache.month !== thisMonth(now) || cache.remaining === null) return due;          // a new month: the full 500 again
+  const d = new Date(now), daysLeft = Math.round((Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())) / 86400000);
+  const spent = cache.day === today(now) ? cache.spentToday || 0 : 0;
+  const share = Math.floor((cache.remaining + spent - reserve) / daysLeft) - spent;
+  return due.slice(0, Math.max(0, share));
+}
+
+async function fetchQuotes(fixtures = []) {
   if (!config.oddsApiKey) return [];
-  const cached = readOddsCache();
-  if (Date.now() - cached.at < config.oddsApiIntervalMinutes * 60000) return cached.data;
-  if (cached.month === thisMonth() && cached.remaining !== null && cached.remaining < config.oddsApiReserve) {
-    log.warn('Odds API: only ' + cached.remaining + ' requests left this month, pausing until next month.');
-    return cached.data;
-  }
-  const data = [];
-  let remaining = cached.month === thisMonth() ? cached.remaining : null;
-  for (const sport of config.oddsApiSports) {
+  const cache = readOddsCache(), now = Date.now();
+  if (cache.month !== thisMonth(now)) { cache.month = thisMonth(now); cache.remaining = null; }
+  if (cache.day !== today(now)) { cache.day = today(now); cache.spentToday = 0; }
+  if (cache.remaining !== null && cache.remaining < config.oddsApiReserve) log.warn('Odds API: only ' + cache.remaining + ' requests left this month, pausing until next month.');
+  else for (const sport of oddsDue(cache, fixtures, { now })) {
     try {
       const url = 'https://api.the-odds-api.com/v4/sports/' + encodeURIComponent(sport) +
         '/odds/?regions=eu&markets=h2h&oddsFormat=decimal&apiKey=' + encodeURIComponent(config.oddsApiKey);
       const res = await fetch(url, { signal: AbortSignal.timeout(15000) });
       const left = Number(res.headers.get('x-requests-remaining'));
-      if (Number.isFinite(left)) remaining = left;
+      if (Number.isFinite(left)) cache.remaining = left;
+      cache.spentToday = (cache.spentToday || 0) + 1;
       if (!res.ok) { log.warn('Odds API ' + sport + ': HTTP ' + res.status); continue; }
       const rows = await res.json();
-      if (Array.isArray(rows)) data.push(...rows.map(r => ({ ...r, sport_key: sport })));
+      if (Array.isArray(rows)) cache.sports[sport] = { at: now, data: rows.map(r => ({ ...r, sport_key: sport })) };
     } catch (error) {
       log.warn('Odds API request failed for ' + sport + ': ' + error.message);
     }
   }
-  const next = { at: Date.now(), data: data.length ? data : cached.data, remaining, month: thisMonth() };
-  try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(oddsCacheFile(), JSON.stringify(next)); } catch { /* cache is optional */ }
-  log.info('Odds API: ' + data.length + ' events' + (remaining !== null ? ', ' + remaining + ' requests left this month' : ''));
-  return next.data;
+  // Prices older than staleAfter hours are not used: a stale price could look like value that is not there.
+  const data = Object.values(cache.sports).filter(x => now - x.at < ODDS_PLAN.staleAfter * 3600000).flatMap(x => x.data);
+  const { data: _old, at: _at, ...keep } = cache;
+  try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(oddsCacheFile(), JSON.stringify(keep)); } catch { /* cache is optional */ }
+  return data;
+}
+
+/** Counts for status.json: leagues with fresh prices, credits left, spent today. */
+export function oddsStatus(now = Date.now()) {
+  const c = readOddsCache();
+  return { leagues: Object.entries(c.sports || {}).filter(([, x]) => now - x.at < ODDS_PLAN.staleAfter * 3600000).map(([k]) => k), remaining: c.remaining, spentToday: c.day === today(now) ? c.spentToday || 0 : 0 };
 }
 
 const STOP = new Set(['fc', 'afc', 'cf', 'sc', 'ac', 'ssc', 'the', 'club', 'de', 'cd', 'ud', 'rc', 'sv', 'vfb', 'vfl', 'calcio', 'football']);
@@ -203,7 +236,8 @@ export function recallMatches(file) {
 export function getMatches({ force = false, maxAge = 60000 } = {}) {
   if (pending) return pending;
   if (!force && Date.now() - cache.at < maxAge) return Promise.resolve(cache.matches);
-  pending = Promise.all([fetchFixtures(), fetchQuotes().catch(() => [])]).then(([fixtures, extra]) => {
+  // The fixtures first: they say which leagues have games soon, so only those leagues' prices are asked for.
+  pending = fetchFixtures().then(async fixtures => [fixtures, await fetchQuotes(fixtures).catch(() => [])]).then(([fixtures, extra]) => {
     cache = { at: Date.now(), error: null,
       matches: mergeQuotes(fixtures, extra).sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time)) };
     return cache.matches;

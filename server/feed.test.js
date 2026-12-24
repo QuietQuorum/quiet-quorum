@@ -79,3 +79,17 @@ test('a match decided in extra time or on penalties settles on its 90 minutes', 
   assert.equal(results.real.firstGoal, 32);
   assert.equal(grade({ stake: 5, selections: [leg] }, { real: { ...results.real, htHome, htAway } }), 'won');
 });
+
+test('the Odds API is asked only for leagues with games soon, within the day\'s share of the month', async () => {
+  const { oddsDue } = await import('./feed.js');
+  const now = Date.parse('2026-12-24T12:00:00Z'), at = h => new Date(now + h * 3600000).toISOString();
+  const sports = ['soccer_epl', 'soccer_spain_la_liga', 'soccer_italy_serie_a'];
+  const fixtures = [{ league: '700', commence_time: at(5) }, { league: '730', commence_time: at(20) }, { league: '740', commence_time: at(90) }];
+  assert.deepEqual(oddsDue({ sports: {} }, fixtures, { now, sports, reserve: 20 }), ['soccer_epl', 'soccer_italy_serie_a'], 'LaLiga plays in 90 h: no call');
+  const fresh = { sports: { soccer_epl: { at: now - 3600000 } } };
+  assert.deepEqual(oddsDue(fresh, fixtures, { now, sports, reserve: 20 }), ['soccer_italy_serie_a'], 'asked an hour ago: not yet');
+  // 8 days left (24-31 Dec), 36 credits above the reserve: 4 a day, 3 spent already.
+  const tight = { sports: {}, month: '2026-12', remaining: 53, day: '2026-12-24', spentToday: 3 };
+  assert.deepEqual(oddsDue(tight, fixtures, { now, sports, reserve: 20 }), ['soccer_epl']);
+  assert.deepEqual(oddsDue({ ...tight, spentToday: 5 }, fixtures, { now, sports, reserve: 20 }), []);
+});

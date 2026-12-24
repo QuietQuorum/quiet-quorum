@@ -5,6 +5,7 @@ import path from 'node:path';
 import { parseStandings, TABLE_LEAGUES } from '../src/services/standings.js';
 import { config } from './config.js';
 import { log } from './log.js';
+import { romanianTable } from './romania.js';
 
 const MAX_AGE = 3 * 3600000;
 const URL_FOR = slug => 'https://site.api.espn.com/apis/v2/sports/soccer/' + slug + '/standings';
@@ -28,12 +29,17 @@ export async function getStandings(now = Date.now()) {
   if (now - cache.at < MAX_AGE) return cache.leagues;
   const leagues = { ...cache.leagues };
   let failed = 0;
-  await Promise.all(TABLE_LEAGUES.map(async ([id, slug, name]) => {
+  await Promise.all(TABLE_LEAGUES.filter(([, slug]) => slug).map(async ([id, slug, name]) => {
     try {
       const rows = await download(slug);
       if (rows) leagues[id] = { name, updatedAt: now, rows };
     } catch (error) { failed++; log.warn('Standings ' + slug + ': ' + error.message); }
   }));
+  // Liga 1: from the results file the models already download once a day (romania.csv).
+  try {
+    const t = romanianTable(fs.readFileSync(path.join(config.dataDir, 'romania.csv'), 'utf8'));
+    if (t?.rows.length) leagues['rou.1'] = { name: 'Liga 1 (Romania) ' + t.season, updatedAt: now, lastGame: t.lastGame, rows: t.rows, source: 'football-data.co.uk results' };
+  } catch { /* no file yet: the next pass after the models download it */ }
   // After a failure, try again in 30 minutes rather than 3 hours.
   cache = { at: failed ? now - MAX_AGE + 30 * 60000 : now, leagues };
   try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.writeFileSync(file(), JSON.stringify(cache)); } catch { /* cache is optional */ }

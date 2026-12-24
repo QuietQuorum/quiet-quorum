@@ -37,7 +37,7 @@ export const config = {
   apiFootballKey: env.API_FOOTBALL_KEY || '',
   groqModel: env.GROQ_MODEL || 'openai/gpt-oss-120b',
   // Free plan: 500 requests a month. Two leagues every 3 hours = 2 × 8 × 30 = 480.
-  oddsApiSports: (env.ODDS_API_SPORTS || 'soccer_epl,soccer_spain_la_liga').split(',').map(s => s.trim()).filter(Boolean),
+  oddsApiSports: (env.ODDS_API_SPORTS || 'soccer_epl,soccer_spain_la_liga,soccer_italy_serie_a,soccer_germany_bundesliga,soccer_france_ligue_one,soccer_uefa_champs_league').split(',').map(s => s.trim()).filter(Boolean),
   oddsApiIntervalMinutes: Number(env.ODDS_API_INTERVAL_MINUTES) || 180,
   // Stop fetching when fewer requests than this are left in the month.
   oddsApiReserve: Number(env.ODDS_API_RESERVE) || 20,

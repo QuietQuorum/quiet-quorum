@@ -61,6 +61,25 @@ function MatchRow({ match, bets, ruling, onPick }) {
   </li>;
 }
 
+/**
+ * When the filter finds little: the three matches nearest to a good bet, with how far off they are. Most matches have
+ * one bookmaker and its margin, so a real good bet is rare; this shows what came closest and what price would do it.
+ */
+function Closest({ matches, rulings, filtered, worth }) {
+  const good = filtered.length;
+  if (worth === 'fair' ? good > 3 : good > 0) return null;
+  const now = Date.now();
+  const near = matches.filter(m => Date.parse(m.commence_time) > now && Number.isFinite(rulings[m.id]?.value) && rulings[m.id].grade !== 'good')
+    .sort((a, b) => rulings[b.id].value - rulings[a.id].value).slice(0, 3);
+  if (!near.length) return null;
+  return <section className="mk-closest" aria-label="Closest to a good bet">
+    <h2>Closest to a good bet</h2>
+    <p className="muted">No match clears the bar right now. Most games here have one bookmaker, and its margin of about 5% hides most value. These came nearest; a better price at your own bookmaker could turn them.</p>
+    <ol>{near.map(m => { const r = rulings[m.id], at = r.price * (1.03 / (1 + r.value));
+      return <li key={m.id}><Link to={'/match/' + m.id}><b>{m.home_team} vs {m.away_team}</b></Link><span>{r.label} at {r.price.toFixed(2)}: {((1 + r.value)).toFixed(2)} RON back per 1 RON. {r.value >= 0.03 ? 'The price is enough, but too few AIs back it.' : 'Good from about ' + at.toFixed(2) + '.'}</span></li>; })}</ol>
+  </section>;
+}
+
 export default function AllBets() {
   const { addBet, bets, oddsFeed, account } = useBetContext();
   const { matches, loading, error: feedError, refreshing, updatedAt } = oddsFeed;
@@ -160,6 +179,7 @@ export default function AllBets() {
       ? 'Good bet: the AIs together give an outcome a better chance than its price needs, and enough of them back it.'
       : 'Good bet: the price beats the chance and enough AIs back it. Fair bet: no edge either way, a fair price for fun.'} The verdict is the conclave’s, the same as on each match page.</p>}
 
+    {worth !== 'all' && rulings && <Closest matches={matches} rulings={rulings} filtered={filtered} worth={worth} />}
     {loading ? <p className="muted">Loading fixtures…</p>
       : !filtered.length ? <p className="mk-empty">{feedError ? String(feedError) : 'No fixtures match these filters. The feed refreshes every minute.'}</p>
       : <>

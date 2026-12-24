@@ -6,8 +6,10 @@ import { useBetContext } from '../context/BetContext';
 import { SPRING } from '../services/motion';
 import { AIS, COUNCIL_KEYS } from '../services/aiCatalog';
 import { legOutcome } from '../services/betAnalysis';
+import YourPrice from './YourPrice';
 
 const SEATS = COUNCIL_KEYS;
+
 const EASE = [0.76, 0, 0.24, 1];
 
 /** The opening: the room goes dark, one seat lights up per AI, then the doors part. Tap or any key skips it. */
@@ -116,6 +118,8 @@ export default function Conclave({ query, matchId, choices, ticket, onClose }) {
           {sitting && !sitting.failed && <>
             <section className="conclave-chair">{sitting.chair.map((line, i) => <p key={i}><b>{i === 0 ? 'Chair' : ''}</b>{line}</p>)}</section>
             {sitting.ruling && <section className="conclave-ruling" data-grade={sitting.ruling.grade}><small>The chair’s verdict · {sitting.ruling.grade} bet</small><h3>{sitting.ruling.headline}</h3><p>{sitting.ruling.detail}</p></section>}
+
+            {lib.priceCheck && <YourPrice outcomes={sitting.outcomes} check={lib.priceCheck} />}
 
             <section className="conclave-outcomes">{sitting.outcomes.map(o => <article key={o.side} data-side={o.side}>
               <div className="conclave-head"><h3>{o.label}</h3><strong>{o.price.toFixed(2)}</strong></div>

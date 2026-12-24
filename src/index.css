@@ -1549,3 +1549,18 @@ main:has(> .fun-chat) {padding-bottom:0}
 /* A newer version is online while this tab was open (NewVersion.jsx); above a full-screen chat too. */
 .new-version {position:fixed;z-index:210;top:calc(.75rem + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.9rem;max-width:calc(100vw - 1.5rem);padding:.5rem .5rem .5rem 1.1rem;border:1px solid var(--line-2);border-radius:2rem;background:var(--bg);color:var(--text);font-size:.92rem;white-space:nowrap;box-shadow:0 .6rem 2rem rgba(0,0,0,.45)}
 .new-version button {padding:.5rem 1rem;border-radius:2rem;background:var(--accent);color:var(--ink);font-weight:600}
+
+/* Your own price (conclave panel) and the closest calls (Markets). */
+.your-price {border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.1rem;margin:1rem 0;background:var(--surface)}
+.your-price h3 {margin:0 0 .25rem}
+.your-price-row {display:flex;gap:.6rem;flex-wrap:wrap;margin:.6rem 0}
+.your-price-row select, .your-price-row input {background:var(--raised);border:1px solid var(--line);border-radius:.45rem;padding:.5rem .6rem;color:var(--text)}
+.your-price-row input {width:7rem}
+.your-price-result b {text-transform:capitalize;margin-right:.4rem}
+.your-price-result[data-grade=good] b {color:var(--accent)}
+.mk-closest {border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.2rem;margin:0 0 1.5rem;background:var(--surface)}
+.mk-closest h2 {margin:0 0 .3rem;font-size:1.1rem}
+.mk-closest ol {margin:.6rem 0 0;padding-left:1.2rem;display:grid;gap:.5rem}
+.mk-closest li span {display:block;color:var(--text-2);font-size:.9rem}
+.desk .mk-closest a {all:unset;cursor:pointer;color:var(--text)}
+.desk .mk-closest a:hover {color:var(--accent)}

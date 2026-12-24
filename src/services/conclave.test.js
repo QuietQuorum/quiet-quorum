@@ -58,3 +58,13 @@ test('the chair gives a verdict on a match and on a ticket', async () => {
   assert.equal(r.ruling.grade, 'bad');                    // 0.5 x 0.25 x 6 = 0.75 back per 1 RON
   assert.match(r.ruling.detail, /take out C \(C vs D\)/); // the 3.00 pick at 25% is the costly one
 });
+
+test('your own price is graded with the conclave chance', async () => {
+  const { priceCheck } = await import('./conclave.js');
+  const o = { chance: 0.5, price: 1.9 };
+  assert.equal(priceCheck(o, '1,95').grade, 'fair');
+  const good = priceCheck(o, '2.10');
+  assert.equal(good.grade, 'good'); assert.ok(Math.abs(good.value - 0.05) < 1e-9);
+  assert.match(priceCheck(o, '1.80').text, /turns good from about 2\.06/);
+  assert.equal(priceCheck(o, 'abc'), null);
+});

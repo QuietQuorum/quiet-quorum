@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import ConclaveTrigger from '../components/ConclaveTrigger';
+import YourPrice from '../components/YourPrice';
 import ScoutReport from '../components/ScoutReport';
 import { useBetContext } from '../context/BetContext';
 import { AIS } from '../services/aiCatalog';
@@ -54,6 +55,10 @@ export default function MatchDetail() {
   const insight = oddsFeed.insights?.[id];
   const tickets = account.tickets.filter(t => t.selections.some(s => String(s.matchId) === String(id)));
   const leg = tickets[0]?.selections.find(s => String(s.matchId) === String(id));
+  // Your own price: graded with the conclave's chance, the same rule as the Markets filter (loaded only here).
+  const [lib, setLib] = useState(null);
+  useEffect(() => { import('../services/conclave').then(setLib).catch(() => {}); }, []);
+  const sitting = useMemo(() => { try { return lib && match ? lib.conclave(match, { state: account, insight }) : null; } catch { return null; } }, [lib, match, account, insight]);
 
   if (!match) {
     return <div className="desk detail"><Link to="/bets" className="back"><ArrowLeft size={15} aria-hidden="true" /> Markets</Link>
@@ -94,6 +99,7 @@ export default function MatchDetail() {
         })}</tbody>
       </table></div>
       {!insight?.elo && !insight?.poisson && <p className="muted">No model numbers for this match (teams without enough recent results).</p>}
+      {lib && sitting && <YourPrice outcomes={sitting.outcomes} check={lib.priceCheck} />}
     </Reveal>
 
     {p && <Reveal>

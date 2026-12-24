@@ -206,9 +206,26 @@ function verdict(chance, value, yes, no, opinions) {
   return 'Rejected: not enough voices for it.';
 }
 
+/**
+ * Your own price (owner, 24 Dec 2026): Superbet or Betano often pay a little more than the one bookmaker the feed
+ * has. The same rule as the chair's: value = the conclave's chance x your price - 1, graded the same way.
+ */
+export function priceCheck(outcome, price) {
+  const p = Number(String(price).replace(',', '.'));
+  if (!outcome || !(p > 1.01 && p < 1000)) return null;
+  const value = outcome.chance * p - 1, g = grade(value), needs = 1 / p;
+  const lead = g === 'good' ? 'A good price.' : g === 'fair' ? 'A fair price: no edge either way.' : g === 'poor' ? 'A poor price.' : 'A bad price.';
+  const edgeAt = (1.03 / outcome.chance);
+  return { grade: g, value, needs, edgeAt, text: lead + ' At ' + odds(p) + ' it needs ' + pct(needs) + '; the conclave gives it ' + pct(outcome.chance) + '. About ' + perRon(value) + '.'
+    + (g === 'good' ? '' : ' It turns good from about ' + odds(edgeAt) + '.') };
+}
+
 /** The chair's verdict on a match: which outcome, if any, is worth a bet. */
 function matchRuling(outcomes) {
   const best = [...outcomes].sort((a, b) => b.value - a.value)[0];
+  return { ...ruleOn(best), value: best.value, side: best.side, price: best.price, label: best.side === 'draw' ? 'The draw' : best.label };
+}
+function ruleOn(best) {
   const g = grade(best.value);
   const name = best.side === 'draw' ? 'the draw' : best.label;
   const carried = best.verdict.startsWith('Carried');

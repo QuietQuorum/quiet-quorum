@@ -39,7 +39,7 @@ if (fs.existsSync(stateFile)) {
 
 // The engine reads DATA_DIR when it is imported, so import it only now.
 const engine = await import('../engine.js');
-const { getMatches, keepMatches } = await import('../feed.js');
+const { getMatches, keepMatches, oddsStatus } = await import('../feed.js');
 // Tickets copied on the online dashboard wait in an encrypted ntfy inbox.
 const { inboxTopic, postAnswers, processInbox } = await import('../inbox.js');
 const { takeFresh } = await import('../chatroom.js');
@@ -103,6 +103,8 @@ status.injuries = { keySet: Boolean(config.apiFootballKey), lastTry: hurt?.at ? 
 // What API-Football's free plan gives (one look, see probeApiFootball): plan, counts, bookmaker names, API errors.
 if (state.scouts?.apiProbe) { const p = state.scouts.apiProbe, clean = v => typeof v === 'string' ? v.replace(/[0-9a-f]{20,}/gi, '...').slice(0, 200) : v;
   status.apiFootball = JSON.parse(JSON.stringify(p, (k, v) => clean(v))); }
+// The Odds API: which leagues have fresh prices, credits left this month, spent today.
+status.oddsApi = oddsStatus();
 status.alchemist = { tried: state.alchemy?.tried || 0, exams: state.alchemy?.exams.length || 0, passed: state.alchemy?.exams.filter(e => e.passed).length || 0 };
 // The weekly meeting: when it was held, numbers only.
 const week = state.council?.meetings?.[0];
