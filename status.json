@@ -1,0 +1,259 @@
+{
+ "lastPass": "2026-12-26T22:17:05.420Z",
+ "fixtures": 90,
+ "models": "ready",
+ "notifications": true,
+ "council": true,
+ "test": {
+  "id": "month-1",
+  "days": 30,
+  "start": 1795089492810,
+  "end": 1797681492810,
+  "lastWeekly": 1797511181454,
+  "finished": true,
+  "finishedAt": 1797941164958
+ },
+ "feedError": null,
+ "ais": {
+  "favorites": {
+   "open": 3,
+   "settled": 1,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "price": {
+   "open": 1,
+   "settled": 3,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "slips": {
+   "open": 0,
+   "settled": 0,
+   "placedLast24h": 0,
+   "enabled": false
+  },
+  "elo": {
+   "open": 6,
+   "settled": 12,
+   "placedLast24h": 4,
+   "enabled": true
+  },
+  "poisson": {
+   "open": 8,
+   "settled": 13,
+   "placedLast24h": 10,
+   "enabled": true
+  },
+  "manual": {
+   "open": 0,
+   "settled": 66,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "favSingles": {
+   "open": 5,
+   "settled": 8,
+   "placedLast24h": 6,
+   "enabled": true
+  },
+  "sharpSingles": {
+   "open": 5,
+   "settled": 7,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "slipsScaled": {
+   "open": 2,
+   "settled": 3,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "reborn": {
+   "open": 0,
+   "settled": 1,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rebornScaled": {
+   "open": 0,
+   "settled": 1,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rebornPlus": {
+   "open": 0,
+   "settled": 1,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "skeptic": {
+   "open": 1,
+   "settled": 5,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "unhinged": {
+   "open": 0,
+   "settled": 2,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "tester": {
+   "open": 0,
+   "settled": 0,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "rationmeal": {
+   "open": 1,
+   "settled": 0,
+   "placedLast24h": 1,
+   "enabled": true
+  },
+  "alchemist": {
+   "open": 0,
+   "settled": 0,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "ladder": {
+   "open": 0,
+   "settled": 4,
+   "placedLast24h": 2,
+   "enabled": true
+  },
+  "ladderTwo": {
+   "open": 0,
+   "settled": 2,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "comeback": {
+   "open": 2,
+   "settled": 1,
+   "placedLast24h": 0,
+   "enabled": true
+  },
+  "earlyGoal": {
+   "open": 1,
+   "settled": 8,
+   "placedLast24h": 6,
+   "enabled": true
+  },
+  "liveGoal": {
+   "open": 0,
+   "settled": 11,
+   "placedLast24h": 9,
+   "enabled": true
+  },
+  "nb1": {
+   "open": 5,
+   "settled": 1,
+   "placedLast24h": 4,
+   "enabled": true
+  }
+ },
+ "daily": {
+  "chairReady": true,
+  "lastSitting": "2026-12-26",
+  "discussed": 64,
+  "shortlisted": 3,
+  "byGroq": 3,
+  "questions": 25,
+  "questionsDay": "2026-12-26",
+  "tokens": 42932,
+  "chairError": false
+ },
+ "research": {
+  "studying": false,
+  "seasonsRead": null,
+  "findings": 14,
+  "pricesWatched": 0,
+  "alerts": 1,
+  "ready": true
+ },
+ "injuries": {
+  "keySet": true,
+  "lastTry": "2026-12-26T17:16:16.695Z",
+  "lastOk": "2026-12-26T17:16:16.695Z",
+  "teams": 71,
+  "players": 306,
+  "callsToday": 4,
+  "error": null
+ },
+ "apiFootball": {
+  "version": 1,
+  "at": "2026-12-24T13:25:47.329Z",
+  "plan": "Free",
+  "perDay": 100,
+  "usedToday": 2,
+  "statusError": null,
+  "season": 2026,
+  "epl": {
+   "coverage": null,
+   "leagueError": "Free plans do not have access to this season, try from 2022 to 2024.",
+   "oddsGames": 0,
+   "oddsPages": 1,
+   "oddsError": "Free plans do not have access to this season, try from 2022 to 2024.",
+   "bookmakers": [],
+   "nextFixtures": 0,
+   "fixturesError": "Free plans do not have access to this season, try from 2022 to 2024."
+  },
+  "rou": {
+   "coverage": null,
+   "leagueError": "Free plans do not have access to this season, try from 2022 to 2024.",
+   "oddsGames": 0,
+   "oddsPages": 1,
+   "oddsError": "Free plans do not have access to this season, try from 2022 to 2024.",
+   "bookmakers": [],
+   "nextFixtures": 0,
+   "fixturesError": "Free plans do not have access to this season, try from 2022 to 2024."
+  }
+ },
+ "oddsApi": {
+  "leagues": [
+   "soccer_epl"
+  ],
+  "remaining": 114,
+  "spentToday": 8
+ },
+ "alchemist": {
+  "tried": 20880,
+  "exams": 2,
+  "passed": 0
+ },
+ "weekly": {
+  "week": "2026-12-21",
+  "version": 9,
+  "heldAt": "2026-12-22T12:06:05.369Z",
+  "picks": 0,
+  "tickets": 0,
+  "reheld": false,
+  "kept": null
+ },
+ "syndicates": {
+  "active": 4,
+  "tickets": 7
+ },
+ "talks": {
+  "day": "2026-12-26",
+  "count": 10,
+  "byGroq": 7
+ },
+ "groqTexts": {
+  "day": "2026-12-26",
+  "calls": 25,
+  "texts": 112,
+  "dropped": 20,
+  "names": 9
+ },
+ "corrected": {
+  "done": true,
+  "tries": 1,
+  "tickets": 8,
+  "won": 0,
+  "lost": 8,
+  "picks": 0
+ }
+}
