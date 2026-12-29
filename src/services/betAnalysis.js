@@ -1,6 +1,6 @@
 // Analysis of your own (manual) bets: what worked, what cost money, and what to change.
 import { settledAt, ticketClv, ticketProfit } from './aiStats.js';
-import { EXTRA_MARKETS, readScore, settleExtra } from './legRules.js';
+import { EXTRA_MARKETS, readScore, settleExtra, settleTotal } from './legRules.js';
 
 /** Win / lose for one leg from its final score ("2-1"), or null before it is known. */
 export function legOutcome(leg) {
@@ -16,7 +16,7 @@ export function legOutcome(leg) {
     const r = settleExtra(leg, { home: h, away: a, htHome: ht[0], htAway: ht[1], firstGoal: leg.firstGoal });
     return r === 'won' || r === 'lost' ? r : null;
   }
-  if (leg.market === 'total') return (leg.side === 'over' ? h + a > leg.line : h + a < leg.line) ? 'won' : 'lost';
+  if (leg.market === 'total') { const r = settleTotal(leg, h + a, leg.firstGoal); return r === 'void' ? null : r; }
   if (leg.market === 'handicap') return (leg.side === 'home' ? h - a : a - h) + leg.line > 0 ? 'won' : 'lost';
   const winner = h > a ? home : h < a ? away : 'Draw';
   return leg.selection === winner ? 'won' : 'lost';

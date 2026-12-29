@@ -53,9 +53,9 @@ function readBookmakers(game, home, away) {
 
 const leagueOf = event => event.uid?.match(/l:(\d+)/)?.[1] || 'unknown';
 
-/** Minute, score and shots of a match in its first half (Live Goal reads them); undefined otherwise. */
-function firstHalfNow(event, home, away) {
-  if (event.status?.type?.name !== 'STATUS_FIRST_HALF') return undefined;
+/** Minute, score and shots of a match in its first half or from half-time on (Live Goal reads them); undefined otherwise. */
+function playing(event, home, away, ...names) {
+  if (!names.includes(event.status?.type?.name)) return undefined;
   const both = name => [home, away].reduce((sum, c) => sum + Number(c.statistics?.find(s => s.name === name)?.displayValue ?? NaN), 0);
   const stat = name => { const n = both(name); return Number.isFinite(n) ? n : undefined; };
   return { minute: parseInt(event.status.displayClock, 10), home: Number(home.score), away: Number(away.score),
@@ -67,7 +67,7 @@ export function parseEvent(event, leagueId) {
   const home = game?.competitors?.find(c => c.homeAway === 'home');
   const away = game?.competitors?.find(c => c.homeAway === 'away');
   if (!home?.team || !away?.team || !Number.isFinite(Date.parse(event.date))) return null;
-  const live = firstHalfNow(event, home, away), stage = event.status?.type?.state;
+  const live = playing(event, home, away, 'STATUS_FIRST_HALF'), second = playing(event, home, away, 'STATUS_HALFTIME', 'STATUS_SECOND_HALF'), stage = event.status?.type?.state;
   return { id: event.id, league: leagueOf(event), leagueId, sport_title: game.altGameNote || 'Football',
     commence_time: event.date, home_team: home.team.name, away_team: away.team.name,
     homeId: home.team.id, awayId: away.team.id,
@@ -75,6 +75,7 @@ export function parseEvent(event, leagueId) {
     // An abandoned game that will be finished later: still "scheduled", but its clock already ran. Bookmakers do not offer it.
     ...(event.status?.type?.name === 'STATUS_SCHEDULED' && event.status?.clock > 0 && { resumed: true }),
     ...(live && { live }),
+    ...(second && { second: { ...second, ...(event.status.type.name === 'STATUS_HALFTIME' && { minute: 45, pause: true }) } }),
     // The score of a match in play or finished (the chats mention it when the owner asks about one).
     ...(['in', 'post'].includes(stage) && home.score !== undefined && { score: { home: Number(home.score), away: Number(away.score), clock: event.status.displayClock, done: stage === 'post' } }),
     bookmakers: readBookmakers(game, home.team.name, away.team.name) };
@@ -92,7 +93,8 @@ async function fetchFixtures(now = new Date(), offsets = [-1, 0, 1, 2], european
     const data = await getJson(scoreboard(league, day));
     return (data.events || []).flatMap(e => {
       const m = parseEvent(e, league === 'all' ? undefined : league);
-      return m && fixtureDay(m.commence_time) >= fixtureDay(now) ? [m] : [];
+      // A match that kicked off before midnight stays until it is over.
+      return m && (m.live || m.second || fixtureDay(m.commence_time) >= fixtureDay(now)) ? [m] : [];
     });
   }));
   if (batches[1].status === 'rejected') throw new Error('Fixture feed unavailable');
@@ -359,6 +361,14 @@ export async function getFirstHalfPrice(id, { live = false } = {}) {
   return price && { ...price, goalsLine: { line: Number(main.overUnder), over: american(main.overOdds), under: american(main.underOdds) } };
 }
 
+/** DraftKings' live goals line of a match in play, with its line from before kick-off: { line, over, under, goalsLine }, or null. One request. */
+export async function getLatePrice(id) {
+  const event = encodeURIComponent(id), read = b => ({ line: Number(b.overUnder), over: american(b.overOdds), under: american(b.underOdds) });
+  const books = ((await getJson(CORE + event + '/competitions/' + event + '/odds')).items || []).filter(b => /draftkings/i.test(b.provider?.name || ''));
+  const isLive = b => /live/i.test(b.provider.name), live = books.find(isLive), main = books.find(b => !isLive(b));
+  return live && main ? { ...read(live), goalsLine: read(main) } : null;
+}
+
 /**
  * For copying a betslip: the normal feed plus fixtures up to ten days ahead
  * (tickets often hold later games, e.g. next week's Champions League).
@@ -397,10 +407,12 @@ export const feedStatus = () => ({ updatedAt: cache.at || null, error: cache.err
 
 /* ------------------------------------------------------------ results --- */
 
+/** The minutes of the goals, in order. */
+const goalMinutes = game => (game.details || []).filter(d => d.scoringPlay && !d.shootout).map(d => parseInt(d.clock?.displayValue, 10)).filter(Number.isFinite).sort((a, b) => a - b);
 /** Minute of the first goal, null for a match without goals, undefined when ESPN does not list the goals. */
 function firstGoal(game) {
-  const goals = (game.details || []).filter(d => d.scoringPlay && !d.shootout).map(d => parseInt(d.clock?.displayValue, 10)).filter(Number.isFinite);
-  if (goals.length) return Math.min(...goals);
+  const goals = goalMinutes(game);
+  if (goals.length) return goals[0];
   return game.competitors.every(c => Number(c.score) === 0) ? null : undefined;
 }
 
@@ -432,7 +444,7 @@ function parseResult(event, periods) {
   const [homeScore, awayScore] = !beyondNinety(event.status) ? [final(home), final(away)] : ninetyMinutes(game, home, away) || [halves('home'), halves('away')];
   if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) return null;
   return { homeTeam: home.team.name, awayTeam: away.team.name, homeId: home.team.id, awayId: away.team.id,
-    homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date), firstGoal: firstGoal(game), ...(beyondNinety(event.status) && { extended: true }),
+    homeScore, awayScore, league: leagueOf(event), date: Date.parse(event.date), firstGoal: firstGoal(game), goals: goalMinutes(game), ...(beyondNinety(event.status) && { extended: true }),
     winningSelection: homeScore > awayScore ? home.team.name : homeScore < awayScore ? away.team.name : 'Draw' };
 }
 

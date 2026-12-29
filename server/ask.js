@@ -155,7 +155,7 @@ function priceView(key, price, fair) {
 
 const HUNTERS = new Set(['price', 'sharpSingles', 'skeptic', 'unhinged']);
 const ONLY = {
-  comeback: 'I only play half-time turnarounds in Asia.', earlyGoal: 'I only bet on goals before half-time.', liveGoal: 'I only bet on a goal in the first half, while it is being played.',
+  comeback: 'I only play half-time turnarounds in Asia.', earlyGoal: 'I only bet on goals before half-time.', liveGoal: 'I only bet while it is being played: on a goal before half-time, or on one more after it.',
   alchemist: 'None of my own strategies covers this one.', rationmeal: 'I only follow the council, and it has not sent this one.',
 };
 

@@ -3,7 +3,7 @@
 // council's shortlisted picks and the bets it sent. Nothing else is touched: a match that was really cancelled stays
 // refunded, and every ticket keeps the day it was settled. Balances follow, they are worked out from the tickets.
 import { ticketProfit } from '../src/services/aiStats.js';
-import { HALF_TIME_MARKETS, readScore } from '../src/services/legRules.js';
+import { HALF_TIME_MARKETS, decidingGoal, readScore } from '../src/services/legRules.js';
 import { grade, oddsWithoutVoid } from '../src/services/practice.js';
 
 const DAY = 86400000, TRIES = 3;
@@ -92,7 +92,7 @@ export async function correctExtended(state, { now = Date.now(), results, halfTi
     if (!legs.length) continue;
     let ready = true;
     for (const leg of legs) {
-      if (leg.live && Number.isFinite(found[leg.matchId].firstGoal)) leg.firstGoal = found[leg.matchId].firstGoal;
+      const goal = leg.live && (decidingGoal(leg, found[leg.matchId].goals) ?? found[leg.matchId].firstGoal); if (Number.isFinite(goal)) leg.firstGoal = goal;
       if (!HALF_TIME_MARKETS.has(leg.market) || leg.halfTime) continue;
       const half = await halfTime(leg.matchId);
       if (half === undefined) ready = false; else leg.halfTime = half ? half[0] + '–' + half[1] : 'unknown';

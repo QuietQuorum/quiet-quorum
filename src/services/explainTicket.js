@@ -45,6 +45,7 @@ INTRO.comeback = () => 'A small bet that the favourite trails at half-time and s
 INTRO.earlyGoal = (n, t) => 'A bet on at least one goal before half-time' + (finite(t.selections[0].expectedGoals) ? '. The bookmaker’s goals line says about ' + t.selections[0].expectedGoals.toFixed(1) + ' goals in the whole match, and close to half of the goals come in the first half' : '') + '. It bets only when the price is close to fair.';
 INTRO.liveGoal = (n, t) => {
   const g = t.selections[0].live;
+  if (g?.since) return 'Placed during the match: ' + g.score + ' in minute ' + g.minute + ', with ' + g.since.onTarget + ' shots on target in the ' + g.since.minutes + ' minutes since half-time. It needs one more goal. If the goal comes within 3 minutes of the bet, the stake is refunded, because the live price reaches the AI late.';
   return (g ? 'Placed during the match: 0-0 in minute ' + g.minute + ', with ' + g.onTarget + ' shots on target' + (finite(g.shots) ? ' (' + g.shots + ' shots' + (finite(g.corners) ? ', ' + g.corners + ' corners' : '') + ')' : '') + '. ' : '') +
     'It needs a goal before half-time. If the goal comes within 3 minutes of the bet, the stake is refunded, because the live price reaches the AI late.';
 };

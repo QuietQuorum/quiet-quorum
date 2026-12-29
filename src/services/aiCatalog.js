@@ -154,8 +154,8 @@ Object.assign(AIS, {
     secondDivision: true,
     noSim: true,      // there are no old live prices
     noCouncil: true,
-    method: 'A goal in the first half, live at 0-0, 5 RON each',
-    description: 'Watches matches while they are played. When it is still 0-0 between minutes 15 and 30 and the teams already have at least 2 shots on target, it bets 5 RON on a goal before half-time, at DraftKings’ live price. There is no limit on the number of bets. In 1,694 matches, a 0-0 with 2 or more shots on target at minute 20 had a goal before half-time in 58% of cases, against 53% with fewer, a gap small enough to be luck. The bookmaker keeps about 9% on live prices, so it should lose 5% to 9% over time; there are no old live prices to test it on. The score and the price reach it a few minutes late, so a bet is refunded when the goal comes within 3 minutes of it. Never changes its rules. Started on 21 Dec 2026.',
+    method: 'Live: a goal before half-time, or one more after it, 5 RON each',
+    description: 'Watches matches while they are played and bets 5 RON at DraftKings’ live price. First half: when it is still 0-0 between minutes 15 and 30 and the teams already have at least 2 shots on target, it bets on a goal before half-time. Second half: at 2-0, 1-1 or 2-1 between minutes 55 and 75, with at least 2 shots on target since the break, it bets on one more goal in the match (over 2.5 or over 3.5), at prices from 1.25 to 2.60 where chance times price is at least 0.92. There is no limit on the number of bets, and a match can get one in each half. In 1,694 matches, a 0-0 with 2 or more shots on target at minute 20 had a goal before half-time in 58% of cases, against 53% with fewer, a gap small enough to be luck. At 2-0 in minute 60, another goal came in 70% of 348 matches. The bookmaker keeps about 9% on live prices, so it should lose 5% to 9% over time; there are no old live prices to test it on. The score and the price reach it a few minutes late, so a bet is refunded when the goal comes within 3 minutes of it. Started on 21 Dec 2026; the owner added the second half on 30 Dec 2026.',
   },
 });
 
@@ -166,7 +166,7 @@ export const AI_GROUPS = [
   { key: 'favourites', name: 'Favourites', hint: 'Back the market’s strong favourites', ais: ['favSingles', 'favorites'] },
   { key: 'models', name: 'Statistical models', hint: 'Work out their own chances', ais: ['poisson', 'elo', 'alchemist'] },
   { key: 'tips', name: 'Tipsters', hint: 'Bet on someone else’s tips', ais: ['tester', 'rationmeal'] },
-  { key: 'challenges', name: 'Challenges', hint: 'All-in ladders, half-time turnarounds and first-half goals', ais: ['ladder', 'ladderTwo', 'comeback', 'earlyGoal', 'liveGoal'] },
+  { key: 'challenges', name: 'Challenges', hint: 'All-in ladders, half-time turnarounds, first-half and live goals', ais: ['ladder', 'ladderTwo', 'comeback', 'earlyGoal', 'liveGoal'] },
 ];
 
 /** AIs the simulator can replay on past seasons. */

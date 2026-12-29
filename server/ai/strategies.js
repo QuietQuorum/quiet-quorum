@@ -8,6 +8,7 @@ import { alchemist } from './alchemist.js';
 import { ladder } from './ladder.js';
 import { comeback } from './comeback.js';
 import { earlyGoal, liveGoal } from './firstHalf.js';
+import { secondHalfGoal } from './secondHalf.js';
 import { blend, kellyStake, median, powerDevig } from './math.js';
 import { marketProbability, predict } from './ratings.js';
 
@@ -92,8 +93,9 @@ function walletState(wallet) {
  * matches while the combined odds stay under `maxOdds`. Every ticket has at
  * least 2 matches: a pick left without a partner waits for the next scan.
  */
-export function place(wallet, candidates, { strategy, exposure, perScan, stake, now, maxLegs = 4, maxOdds = 10, minLegs = 2 }) {
+export function place(wallet, candidates, { strategy, exposure, perScan, stake, now, maxLegs = 4, maxOdds = 10, minLegs = 2, used }) {
   const state = walletState(wallet);
+  if (used) state.used = used;   // the matches this kind of bet may not take again, instead of all with a ticket
   let capacity = Math.min(state.cash, Math.floor(state.bankroll * exposure) - state.reserved);
   const pool = [];
   for (const c of candidates.sort((a, b) => b.score - a.score)) {
@@ -352,5 +354,6 @@ export const AI = {
   comeback: { run: (w, m, ctx) => comeback(w, m, ctx) },
   // A goal in the first half: before kick-off, and live at 0-0 (see firstHalf.js).
   earlyGoal: { run: (w, m, ctx) => earlyGoal(w, m, ctx) },
-  liveGoal: { run: (w, m, ctx) => liveGoal(w, m, ctx) },
+  // Live Goal plays both halves: a goal before half-time at 0-0, and one more goal after it (see secondHalf.js).
+  liveGoal: { run: (w, m, ctx) => { const first = liveGoal(w, m, ctx); return [...first, ...secondHalfGoal({ ...w, tickets: [...first, ...w.tickets] }, m, ctx)]; } },
 };

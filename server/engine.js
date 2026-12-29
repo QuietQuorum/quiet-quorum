@@ -9,7 +9,7 @@ import { config } from './config.js';
 import { feedStatus, findPrice, getCopyFixtures, getHalfTime, getHistory, getLaterFixtures, getMatches, getResults, getTsdbResults, isTsdb } from './feed.js';
 import { explainTicket } from '../src/services/explainTicket.js';
 import { getStandings, knownStandings } from './standings.js';
-import { HALF_TIME_MARKETS } from '../src/services/legRules.js';
+import { HALF_TIME_MARKETS, decidingGoal } from '../src/services/legRules.js';
 import { log } from './log.js';
 import { notifyChanges, sendReport } from './notify.js';
 import { testTick } from './testPeriod.js';
@@ -38,6 +38,8 @@ import { alive, nurseryPublic, registerNewborns } from './nursery.js';
 import { bred } from './ai/bred.js';
 import { LADDERS, ladderAt } from './ai/ladder.js';
 import { firstHalfOf, firstHalfPrices } from './firstHalfPrices.js';
+import { rememberBreak, secondHalfPrices } from './secondHalfPrices.js';
+import { secondHalfBets } from './ai/secondHalf.js';
 import { correctExtended, correctionReport } from './corrections.js';
 import { gamePublic, gameState, openWeek, settleGame, submitPicks } from './game.js';
 
@@ -216,13 +218,14 @@ export async function settle(now) {
   }
   const tsdb = tsdbDays.size ? await getTsdbResults([...tsdbDays]) : { results: {}, checked: new Set() };
   Object.assign(results, tsdb.results);
+  // Bets placed during a match keep the minute of the goal that decided them (a goal right after the bet is a refund).
+  for (const ticket of open) for (const leg of ticket.selections) { const goal = leg.live && decidingGoal(leg, results[leg.matchId]?.goals); if (Number.isFinite(goal)) leg.firstGoal = goal; }
   // Half-time picks: fetch the half-time score once the final score is in, and keep it on the leg.
   for (const ticket of open) for (const leg of ticket.selections) {
     if (!HALF_TIME_MARKETS.has(leg.market) || leg.halfTime || !results[leg.matchId] || results[leg.matchId].void) continue;
     const half = await getHalfTime(leg.matchId);
     // The page can lag behind the final score: "unknown" (a refund) only after a few hours.
     if (half || (half === null && now - Date.parse(leg.matchDate || ticket.matchDate) > 6 * 3600000)) leg.halfTime = half ? half[0] + '–' + half[1] : 'unknown';
-    if (leg.live && Number.isFinite(results[leg.matchId].firstGoal)) leg.firstGoal = results[leg.matchId].firstGoal;
   }
   const changed = [];
   for (const ticket of state.tickets) {
@@ -366,6 +369,12 @@ export async function tick({ force = false } = {}) {
       try { firstHalf = await firstHalfPrices(state, matches, { now: Date.now(), taken: key => new Set(walletTickets(key).flatMap(t => t.selections.map(s => s.matchId))) }); }
       catch (error) { log.error('First-half prices failed: ' + error.stack); }
     }
+    // The shots at half-time are kept on every pass; live prices are asked for only when Live Goal is about to look.
+    let secondHalf;
+    try {
+      if (!state.ais.liveGoal.enabled || (!force && Date.now() - state.ais.liveGoal.lastScan < SCAN_EVERY)) rememberBreak(state, matches, Date.now());
+      else secondHalf = await secondHalfPrices(state, matches, { now: Date.now(), taken: secondHalfBets(walletTickets('liveGoal')) });
+    } catch (error) { log.error('Second-half prices failed: ' + error.stack); }
     for (const [key, ai] of Object.entries(AI)) {
       const wallet = state.ais[key];
       // The AIs that joined straight in the second division were not in the test: they do not wait for its last tickets.
@@ -374,7 +383,7 @@ export async function tick({ force = false } = {}) {
       if (['elo', 'poisson', 'reborn', 'rebornScaled', 'rebornPlus'].includes(key) && !models) { wallet.note = 'Learning team ratings from past results…'; continue; }
       try {
         const own = { deposit: wallet.deposit, tickets: walletTickets(key) };
-        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, firstHalf, tips: key === 'tester' ? readTips() : undefined, ...(key === 'alchemist' ? { strategies: playing(state) } : {}),
+        const tickets = applyTactic(state, key, ai.run(own, matches, { now: Date.now(), models, later, standings, firstHalf, secondHalf, tips: key === 'tester' ? readTips() : undefined, ...(key === 'alchemist' ? { strategies: playing(state) } : {}),
           ...(key === 'rationmeal' ? { messages: messagesOf(state), lessons: teach(state), advice: (coach(state), activeAdvice(state.rationmeal)), teachers: (school(state, Date.now(), { rows: classRows(), messages: messagesOf(state) }), activeTeachers(state.rationmeal)), sitting: dailyState(state).meetings[0] || null } : {}) }), availableFunds(own) / 100)
           .map(t => ({ ...t, season: wallet.season, explanation: explainTicket(t) }));
         wallet.lastScan = Date.now();
@@ -479,7 +488,7 @@ function noBetNote(key, matches) {
   }
   if (key === 'comeback') return 'Waiting for a favourite with odds in Saudi Arabia or Australia (Japan and China when they play).';
   if (key === 'earlyGoal') return 'Waiting for a match with many goals expected and a fair first-half price, in the two hours before kick-off.';
-  if (key === 'liveGoal') return 'Waiting for a 0-0 in minutes 15 to 30 with at least 2 shots on target and a live price.';
+  if (key === 'liveGoal') return 'Waiting for a live price on a 0-0 in minutes 15 to 30, or on a 2-0, 1-1 or 2-1 in minutes 55 to 75, with at least 2 shots on target in that half.';
   if (key === 'alchemist' && !playing(state).length) return 'No strategy has passed its exam yet, so it does not bet.';
   if (!priced.length) return 'No priced fixtures in the next 72 hours.';
   if (['price', 'skeptic', 'unhinged'].includes(key) && !priced.some(m => m.bookmakers.length > 1)) return 'Waiting for a second bookmaker. Add an Odds API key to switch it on.';

@@ -43,6 +43,7 @@ the real results. A dashboard shows who is up, who is down, and why.
 | Challenges | Ladder, Ladder x2 | All-in ladders: 20 RON on short favourites, then everything the ticket paid on the next one, 6 steps with one match or 5 steps with two |
 | Challenges | The Comeback | 2 RON on a favourite trailing at half-time and winning (1/2, 2/1) in Asian leagues, at estimated prices |
 | Challenges | Early Goal, Live Goal | A goal in the first half: 10 RON before kick-off when the price is close to fair, 5 RON live at 0-0 in minutes 15-30 with 2+ shots on target |
+| Challenges | Live Goal, second half | 5 RON live on one more goal at 2-0, 1-1 or 2-1 in minutes 55-75, with 2+ shots on target since half-time |
 
 Each AI has one bet per match and only looks 72 hours ahead; all but the Challenges also cap how much of the wallet is at risk.
 

@@ -1,5 +1,5 @@
 import { jointProbability } from './jointMarket.js';
-import { EXTRA_MARKETS, settleExtra } from './legRules.js';
+import { EXTRA_MARKETS, decidingGoal, settleExtra, settleTotal } from './legRules.js';
 
 export function availableFunds(account) {
   return account.tickets.filter(t => t.autoRun).reduce((sum,t) =>
@@ -18,10 +18,7 @@ export function grade(ticket, results) {
       const difference = leg.side === 'home' ? r.homeScore - r.awayScore : r.awayScore - r.homeScore;
       return difference + leg.line > 0 ? 'won' : 'lost';
     }
-    if (leg.market === 'total') {
-      const goals = r.homeScore + r.awayScore;
-      return (leg.side === 'over' ? goals > leg.line : goals < leg.line) ? 'won' : 'lost';
-    }
+    if (leg.market === 'total') return settleTotal(leg, r.homeScore + r.awayScore, decidingGoal(leg, r.goals) ?? leg.firstGoal);
     if (![r.homeTeam, r.awayTeam, 'Draw'].includes(leg.selection)) return 'pending';
     return leg.selection === r.winningSelection ? 'won' : 'lost';
   });

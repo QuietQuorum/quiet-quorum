@@ -6,10 +6,20 @@ export const HALF_TIME_MARKETS = new Set(['ht_total', 'ht_h2h', 'half_or_full', 
 export const EXTRA_MARKETS = new Set(['btts', 'double', 'team_total', ...HALF_TIME_MARKETS]);
 
 /**
- * A bet placed during the first half counts only when the goal comes more than this many minutes after it. The score and the
+ * A bet placed during the match counts only when the goal comes more than this many minutes after it. The score and the
  * price reach the engine late, so an earlier goal could already be in: the bet is refunded, as if it had been refused.
  */
 export const LIVE_DELAY = 3;
+const tooSoon = (leg, goalMinute) => leg.live && !(goalMinute > leg.live.minute + LIVE_DELAY);
+
+/** Over or under a number of goals. `goalMinute` is the minute of the goal that decides a bet placed during the match. */
+export function settleTotal(leg, goals, goalMinute) {
+  if (leg.side === 'over' ? goals <= leg.line : goals >= leg.line) return 'lost';
+  return leg.side === 'over' && tooSoon(leg, goalMinute) ? 'void' : 'won';
+}
+
+/** The minute of the goal that takes a match over the line of this leg, from the minutes of all goals. */
+export const decidingGoal = (leg, goals) => goals?.[Math.floor(leg.line)];
 
 /** "2–1" (any dash) to [2, 1], or null. */
 export function readScore(text) {
@@ -54,7 +64,7 @@ export function settleExtra(leg, s) {
     }
     case 'ht_total':
       if (!ht) return s.htHome === null ? 'void' : null;
-      if (leg.live && s.htHome + s.htAway > 0 && !(s.firstGoal > leg.live.minute + LIVE_DELAY)) return 'void';
+      if (s.htHome + s.htAway > 0 && tooSoon(leg, s.firstGoal)) return 'void';
       return (leg.side === 'over' ? s.htHome + s.htAway > leg.line : s.htHome + s.htAway < leg.line) ? 'won' : 'lost';
     case 'ht_h2h':
       if (!ht) return s.htHome === null ? 'void' : null;
